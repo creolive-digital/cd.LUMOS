@@ -176,3 +176,26 @@ gh repo list creolive-digital --limit 100 --json nameWithOwner,url,visibility --
 No token or credential value is recorded here. No application code changed after the successful build and four passing test cases; verification was not repeated for this journal-only addition.
 
 Authorized local commit procedure (execution results are reported in the owner response and Git history): stage only the foundation files, inspect staged changes and whitespace, then commit as `feat: establish Phase 01 solution foundation`. No force push, deployment or unrelated repository changes are authorized.
+
+### Publication preparation results
+
+Owner supplied GitHub owner `creolive-digital`. The repository name `cd.LUMOS` was selected to match the local repository folder. The foundation commit was created as **8f76cfb** (`feat: establish Phase 01 solution foundation`), containing 22 files, 712 insertions and 16 deletions. The working tree was clean afterward. Staged whitespace checks passed. Git emitted only existing LF-to-CRLF notices.
+
+Actual staging and commit commands (both invocations exited 0):
+
+```powershell
+git diff --check; if ($LASTEXITCODE -ne 0) { throw 'Whitespace check failed.' }; git add -- .gitignore global.json Lumos.slnx README.md docs/ARCHITECTURE.md docs/CODE_REFERENCE.md docs/CONCEPTS.md docs/DECISIONS.md docs/DEV_LOG.md docs/PHASE_01.md docs/PROGRESS.md docs/PROJECT_SPEC.md docs/RUNBOOK.md src/Lumos.Cloud src/Lumos.Agent src/Lumos.Contracts tests/Lumos.Tests; if ($LASTEXITCODE -ne 0) { throw 'Staging failed.' }; git diff --cached --check; if ($LASTEXITCODE -ne 0) { throw 'Staged whitespace check failed.' }; git diff --cached --stat; git diff --cached --name-status
+git commit -m 'feat: establish Phase 01 solution foundation'; if ($LASTEXITCODE -ne 0) { throw 'Commit failed.' }; git status --short; git log -1 --oneline
+```
+
+Before creation, `gh repo view creolive-digital/cd.LUMOS --json nameWithOwner,url,visibility` exited 1: GitHub could not resolve that repository. The GitHub connector has no repository-creation operation; the already authenticated GitHub CLI was used instead. The following invocation exited 0, created the repository, confirmed **PRIVATE** visibility, configured `origin` as `https://github.com/creolive-digital/cd.LUMOS.git` and confirmed remote access. The remote had no main branch yet; no existing remote history was overwritten.
+
+```powershell
+gh repo create creolive-digital/cd.LUMOS --private --source . --remote origin; if ($LASTEXITCODE -ne 0) { throw 'GitHub repository creation failed.' }; gh repo view creolive-digital/cd.LUMOS --json nameWithOwner,url,visibility; if ($LASTEXITCODE -ne 0) { throw 'Repository verification failed.' }; git remote -v; git ls-remote origin refs/heads/main; if ($LASTEXITCODE -ne 0) { throw 'Remote access verification failed.' }
+```
+
+Repository: https://github.com/creolive-digital/cd.LUMOS. The commands below commit this publication record, push normally and verify that remote main equals local HEAD; their execution outcome is provided in the final owner response. No phase status or application behavior is changed by publication, so the earlier successful build and four passing tests remain the applicable code evidence.
+
+```powershell
+git add -- docs/DEV_LOG.md; if ($LASTEXITCODE -ne 0) { throw 'Journal staging failed.' }; git diff --cached --check; if ($LASTEXITCODE -ne 0) { throw 'Journal whitespace check failed.' }; git commit -m 'docs: record owner-authorized GitHub publication'; if ($LASTEXITCODE -ne 0) { throw 'Journal commit failed.' }; git push --set-upstream origin main; if ($LASTEXITCODE -ne 0) { throw 'Push failed.' }; $remoteHead = git ls-remote origin refs/heads/main; if ($LASTEXITCODE -ne 0) { throw 'Remote verification failed.' }; $localHead = git rev-parse HEAD; if (($remoteHead -split '\s+')[0] -ne $localHead) { throw 'Local and remote heads differ.' }; Write-Output "Verified remote main: $localHead"; git status --short; git log -2 --oneline
+```
