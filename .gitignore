@@ -1,0 +1,25 @@
+# Build and test output
+**/bin/
+**/obj/
+TestResults/
+artifacts/
+*.nupkg
+*.snupkg
+
+# Local IDE state
+.vs/
+.idea/
+*.user
+*.suo
+*.sln.docstates
+
+# Local logs and credentials (never a substitute for reviewing git diff)
+*.log
+.env
+.env.*
+secrets.json
+appsettings.Local.json
+*.pfx
+*.p12
+*.pem
+*.key

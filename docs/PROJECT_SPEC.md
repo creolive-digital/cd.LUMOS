@@ -17,4 +17,10 @@ Voice streaming, basic Sinhala/English evaluation, task history, app launch, exp
 - Documentation and tests match the implemented version.
 
 ## Assumptions / unknowns
-Windows version, SDK availability, VPS OS/domain/TLS setup, Gemini key and supported voice models, Codex CLI auth, and Sinhala latency/accuracy are not verified. Validate these before dependent phases. PWA microphone generally requires HTTPS; foreground voice is the initial target, not continuous background listening on iOS.
+Observed locally on 2026-12-20: Windows 10 build 19045 x64, .NET SDK 10.0.404, .NET runtime 10.0.15, PowerShell 7.7.1, Git 2.50.1.windows.1 and Codex CLI 0.179.0. The owner reported ChatGPT CLI authentication; it was not rechecked and no credentials were accessed. Repository branch was `main`, initially clean, with no configured remote; hosting privacy remains unverified.
+
+VPS OS/domain/TLS setup, Gemini key and supported voice models, and Sinhala latency/accuracy remain unverified. Validate these before dependent phases. PWA microphone generally requires HTTPS; foreground voice is the initial target, not continuous background listening on iOS.
+
+## Active implementation boundary — 2026-12-20
+
+The owner requested Phase 01 **Solution Foundation** only: four projects, references, configuration, initial architecture tests, build and documentation. This narrows the original Phase 01 connectivity plan without changing the MVP success criteria. SignalR, Gemini, desktop automation and Contabo deployment are deferred. The completed foundation does not establish the authenticated MVP; owner review is required before further work. See PHASE_01 for both sets of acceptance criteria.

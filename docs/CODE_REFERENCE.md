@@ -1,5 +1,5 @@
 # Code reference
-No implemented code yet. The following interfaces are proposed; exact names/signatures may change during Phase 01.
+Implemented as of 2026-12-20: solution foundation only. The following interfaces remain proposed; exact names/signatures may change during later connectivity work. None is implemented by this task.
 
 | Proposed item | Responsibility | Inputs | Output / effects |
 |---|---|---|---|
@@ -20,3 +20,122 @@ No implemented code yet. The following interfaces are proposed; exact names/sign
 - Last changed date / commit (when available)
 
 Maintain XML documentation in code and this searchable catalog together. Never mark proposed functions as implemented until source and tests exist.
+
+## Implemented project and dependency catalog — Phase 01
+
+All entries below were introduced on 2026-12-20; no implementation commit has been created. Paths are repository-relative. Build verification uses Debug/net10.0. Source contains no hand-written public production classes, methods, endpoints, messages or tools yet. An empty Contracts library deliberately avoids inventing a protocol ahead of the deferred design.
+
+| Project / SDK / output | Purpose and inputs | Outputs, dependencies and side effects | Errors, security and verification |
+|---|---|---|---|
+| `src/Lumos.Contracts/Lumos.Contracts.csproj`, `Microsoft.NET.Sdk`, Library (default) | Shared dependency boundary; C# source and SDK configuration | `Lumos.Contracts.dll` and `.xml`; implicit `Microsoft.NETCore.App` framework reference; no NuGet or project references | Build/SDK errors propagate; no runtime input or effects; dependency theory Contracts case |
+| `src/Lumos.Cloud/Lumos.Cloud.csproj`, `Microsoft.NET.Sdk.Web`, executable (Web SDK default) | ASP.NET Core Web API host; framework host configuration and startup arguments | `Lumos.Cloud.dll`, apphost, `.deps.json`, `.runtimeconfig.json`, `.xml` and settings; references Contracts; implicit `Microsoft.NETCore.App` and `Microsoft.AspNetCore.App`; no direct NuGet packages | Startup/configuration/bind errors propagate; local listener, no application endpoints; dependency theory Cloud case; build verified, host startup not exercised |
+| `src/Lumos.Agent/Lumos.Agent.csproj`, `Microsoft.NET.Sdk`, `OutputType=Exe` | User-session console foundation; no operational arguments accepted | `Lumos.Agent.dll`, apphost, runtime metadata and `.xml`; references Contracts and implicit `Microsoft.NETCore.App`; no direct NuGet packages | Standard console output only; build, run and Agent reference case verified |
+| `tests/Lumos.Tests/Lumos.Tests.csproj`, `Microsoft.NET.Sdk`, Library | xUnit architecture checks against checkout metadata | References all three production projects plus test packages below; produces test assembly and runner output; no production dispatch | Reads local project XML; checkout required; all four cases pass |
+
+### Exact project reference edges
+
+| Declaring project | `ProjectReference Include` value | Purpose / output / limitation |
+|---|---|---|
+| Cloud | `..\Lumos.Contracts\Lumos.Contracts.csproj` | Future use of shared contracts; build dependency and assembly reference |
+| Agent | `..\Lumos.Contracts\Lumos.Contracts.csproj` | Same shared boundary; no Cloud dependency |
+| Tests | `..\..\src\Lumos.Cloud\Lumos.Cloud.csproj` | Builds and makes Cloud available to future tests |
+| Tests | `..\..\src\Lumos.Agent\Lumos.Agent.csproj` | Builds and makes Agent available to future tests |
+| Tests | `..\..\src\Lumos.Contracts\Lumos.Contracts.csproj` | Builds and makes Contracts available to future tests |
+
+Contracts has zero reference edges. References do not launch an executable or establish network communication. `ProjectStructureTests` verifies the exact declared edges; it does not evaluate conditional/imported references or runtime assembly behavior. SDK errors include missing referenced files and cyclic graphs.
+
+### NuGet dependencies (resolved inventory)
+
+Only Tests has explicit packages. Versions below were observed with `dotnet list Lumos.slnx package --include-transitive`; all production projects reported no packages. The SDK's framework references are separate from these packages. Installation/restore reads configured NuGet feeds and writes local caches plus ignored `obj/`; no credentials were added. Restore may fail on unavailable feeds, TLS, package resolution or cache permissions. Test dependencies are not runtime dependencies of Cloud or Agent.
+
+| Dependency | Version | Scope / purpose |
+|---|---|---|
+| Microsoft.NET.Test.Sdk | 17.14.1 | Direct; integrates VSTest discovery/execution into `dotnet test` |
+| xunit | 2.9.3 | Direct; framework, attributes and assertions |
+| xunit.runner.visualstudio | 3.1.4 | Direct; VSTest adapter; `PrivateAssets=all` prevents propagation to consumers |
+| Microsoft.CodeCoverage | 17.14.1 | Transitive test SDK instrumentation support; coverage collection not run |
+| Microsoft.TestPlatform.ObjectModel | 17.14.1 | Transitive runner/test discovery types |
+| Microsoft.TestPlatform.TestHost | 17.14.1 | Transitive test process host |
+| Newtonsoft.Json | 13.0.3 | Transitive test-platform serialization; no production JSON dependency |
+| xunit.abstractions | 2.0.3 | Transitive runner/framework interfaces |
+| xunit.analyzers | 1.18.0 | Transitive compile-time xUnit checks |
+| xunit.assert | 2.9.3 | Transitive assertion implementation |
+| xunit.core | 2.9.3 | Transitive xUnit core package |
+| xunit.extensibility.core | 2.9.3 | Transitive core attributes and extensibility types |
+| xunit.extensibility.execution | 2.9.3 | Transitive theory discovery and execution |
+
+The unused template coverage collector was removed. No OpenAPI package, SignalR client, Gemini SDK or desktop automation package was added. Versions are direct PackageReference pins with restored transitive versions above; no package lock file or vulnerability audit was introduced, and no vulnerability-free claim is made.
+
+## Implemented startup blocks and methods
+
+### Cloud top-level entry block — `src/Lumos.Cloud/Program.cs`
+
+- **Signature/module:** compiler-generated `Program` entry point from top-level statements; no hand-written public API. Phase 01.
+- **Purpose/call flow:** `WebApplication.CreateBuilder(args)` loads framework defaults, configuration and services; `builder.Build()` constructs the host; `app.Run()` starts the listener and blocks until framework-managed shutdown. No application routes, authentication or custom middleware are registered.
+- **Inputs/validation:** `string[] args` from the process; standard ASP.NET Core configuration (JSON, environment and command-line providers). The framework parses configuration; this scaffold accepts no task messages or user API input. Configuration overrides are trusted local developer input.
+- **Outputs/effects:** long-running web host, console lifecycle logs and default HTTP loopback binding. No task storage or execution. Default requests have no application endpoint (runtime HTTP responses were not tested).
+- **Dependencies:** Web SDK shared frameworks, settings, launch profile when used; Contracts is a declared future shared dependency but no types are consumed yet.
+- **Errors/cancellation/retry:** framework configuration, service construction, I/O and address-in-use errors propagate; no application retry or timeout. `Run()` uses framework lifetime shutdown (Ctrl+C); there is no custom asynchronous I/O requiring an application cancellation token.
+- **Security/permissions:** standard-user local listener; HTTP is for local development only. URLs and host filtering are defaults that local overrides can change; they are not authentication. No secrets are logged by application code. Hosting is not production-ready.
+- **Example/test:** `dotnet run --project src/Lumos.Cloud/Lumos.Cloud.csproj --no-build --no-restore`; build and reference theory verified, actual host startup/HTTP behavior untested.
+
+### Agent top-level entry block — `src/Lumos.Agent/Program.cs`
+
+- **Signature/module:** compiler-generated entry point from top-level statements; no hand-written public API. Phase 01.
+- **Purpose:** `Console.WriteLine(string? value)` displays `LUMOS Agent foundation ready. Task execution is not configured.` and lets the process exit normally.
+- **Inputs/outputs:** fixed literal only; command-line arguments are unused; one line on stdout, normal process exit code 0. No task acceptance or return DTO.
+- **Dependencies/effects:** .NET console facilities and inherited stdout handle; declared Contracts reference remains unused. Synchronous output only, no network/process launch/background loop.
+- **Errors/cancellation/retry:** output I/O failures propagate; no retry, timeout or async cancellation. Normal startup was actually run and exited 0.
+- **Security/example/test:** no external data or secrets in output, no elevation required. Run with `dotnet run --project src/Lumos.Agent/Lumos.Agent.csproj --no-build --no-restore`; reference theory Agent case and manual stdout check.
+
+### `public sealed class Lumos.Tests.ProjectStructureTests`
+
+- **Path/module:** `tests/Lumos.Tests/ProjectStructureTests.cs`, Tests, Phase 01.
+- **Purpose:** xUnit fixture guarding declared project layering. Implicit public parameterless constructor `ProjectStructureTests()` has no inputs, custom dependencies, effects or application exception behavior; xUnit creates the instance. XML summary documents the class.
+- **Security:** fixed checkout paths, no shell or network operations. It does not verify runtime authorization.
+
+### `public void ProjectReferencesRespectLayerBoundaries(string projectPath, string[] expectedReferences)`
+
+- **Path:** `tests/Lumos.Tests/ProjectStructureTests.cs`; XML summary, parameters and remarks in source.
+- **Purpose/concept:** one theory with four inline cases prevents infrastructure dependencies entering Contracts, Cloud/Agent referencing each other, or the expected test references disappearing.
+- **Inputs/validation:** fixed repository-relative project path plus array of allowed repository-relative references. The cases are Cloud→Contracts, Agent→Contracts, Contracts→empty, Tests→all production projects. An absent/blank `Include` fails an assertion. These parameters are test fixtures, not an external API.
+- **Output/call flow:** returns `void` on success; resolves root via `FindRepositoryRoot`, loads `.csproj` with `XDocument.Load`, reads `ProjectReference` entries, resolves Include paths relative to each project, sorts both sets using `StringComparer.OrdinalIgnoreCase`, then calls `Assert.Equal`. Ignores source ordering; compares exact edge sets, including unexpected/duplicate references. Does not mutate XML or launch referenced applications.
+- **Dependencies:** `System.Xml.Linq`, `System.IO`, LINQ and xUnit; .NET SDK implicitly supplies framework assemblies and the test project adds a global `Xunit` using.
+- **Effects/errors:** bounded ancestor reads plus project-file reads; missing checkout/files, access failures, malformed XML and invalid paths propagate as test failures; xUnit throws assertion failures on mismatches. No retries, network calls, asynchronous I/O or cancellation parameters.
+- **Security/example/verification:** source checkout is trusted test input; run through `dotnet test Lumos.slnx --no-build --no-restore`. Four cases passed (0 failed/0 skipped) on 2026-12-20. Does not inspect evaluated MSBuild imports/conditions, source behavior, authentication or connectivity.
+
+### `private static string FindRepositoryRoot()`
+
+- **Path:** `tests/Lumos.Tests/ProjectStructureTests.cs`; non-obvious root selection is explained in a source comment.
+- **Purpose/inputs:** locate the checkout without depending on shell working directory; no parameters, starts from `AppContext.BaseDirectory` (test output directory).
+- **Output/dependencies:** absolute path of the first ancestor containing `Lumos.slnx`; uses `DirectoryInfo.Parent`, `File.Exists` and `Path.Combine`. Walk terminates at the filesystem root.
+- **Effects/errors:** reads directory/file metadata only; throws `DirectoryNotFoundException` if the marker is absent; invalid or inaccessible filesystem state can fail discovery. No retry, timeout or cancellation; synchronous bounded metadata checks only.
+- **Security/test/limitations:** never executes file contents or searches unrelated repository trees; expects the test assembly to remain beneath this checkout. Exercised by all four theory cases; not tested as a standalone private function or from a detached test artifact.
+
+## Configuration catalog
+
+Every entry is local development configuration introduced in Phase 01. No secret values, user/device credentials or API keys exist in these files.
+
+| Path / setting | Input / value and purpose | Output, side effects, errors / security / verification |
+|---|---|---|
+| `Lumos.slnx` / Solution, Folder, Project Path | Four relative `.csproj` paths grouped under `/src/` and `/tests/` | SDK solution traversal/build graph; no execution on read; malformed/missing files fail SDK operations; list/build verified |
+| `global.json` / `sdk.version` | `10.0.404` | Selects verified SDK; installation required; `dotnet --info` observed same version |
+| `global.json` / `sdk.rollForward`, `sdk.allowPrerelease` | `disable`, `false` | Exact stable SDK selection; fails when unavailable rather than silently choosing another version; no auto-install |
+| All four `.csproj` / `TargetFramework`, `LangVersion` | `net10.0`, `14.0` | .NET 10 API/runtime target and C# 14 compiler mode; unsupported SDK fails compilation; build verified |
+| All four `.csproj` / `Nullable`, `ImplicitUsings` | `enable`, `enable` | Compile-time null analysis and generated common imports; warnings are not globally treated as errors; no runtime validation implied; build has no warnings |
+| Three production `.csproj` / `GenerateDocumentationFile` | `true` | Emits `bin/<configuration>/net10.0/<assembly>.xml`; compiler warns for undocumented public members; output verified; build output ignored |
+| Agent `.csproj` / `OutputType` | `Exe` | Console process entry point/apphost; run verified |
+| Tests `.csproj` / `IsPackable`, `IsTestProject` | `false`, `true` | Avoid packing test artifacts, enable test tooling; test runner verified |
+| Tests `.csproj` / `Using Include` | `Xunit` | Global xUnit namespace import, build-time only; test source compiles |
+| Tests `.csproj` / PackageReference Version and PrivateAssets | Exact versions above; adapter `PrivateAssets=all` | NuGet test dependencies; adapter assets remain private to Tests; restore/list/build/test verified |
+| Cloud `appsettings.json` / `Logging:LogLevel:Default`, `Microsoft.AspNetCore` | `Information`, `Warning` | Framework console log filtering; no application secret logging; other framework configuration can override; startup not exercised |
+| Cloud `appsettings.json` / `Urls` | `http://localhost:5140` | Loopback HTTP default even without launch profile; port conflicts fail startup; local trusted environment/CLI overrides allowed; no remote transport security implied |
+| Cloud `appsettings.json` / `AllowedHosts` | `localhost;127.0.0.1;[::1]` | Host-header allowlist; distinct from network binding and authentication; no authorization mechanism; untested runtime filtering |
+| Cloud `Properties/launchSettings.json` / `$schema` | JSON Schema Store launch settings URI | Editor validation hint; app does not fetch schema at runtime |
+| Same / `profiles:http:commandName` | `Project` | `dotnet run`/IDE launch profile uses this project, not a shell command |
+| Same / `dotnetRunMessages`, `launchBrowser` | `true`, `false` | CLI launch messages enabled; automatic browser opening disabled |
+| Same / `applicationUrl` | `http://localhost:5140` | Development launcher supplies local URL; matches appsettings; startup not run |
+| Same / `environmentVariables:ASPNETCORE_ENVIRONMENT` | `Development` | Enables framework development environment only when profile used; not an authentication setting; do not expose remotely |
+| `.gitignore` | Build/test/package output, IDE state, local logs, `.env*`, `secrets.json`, `appsettings.Local.json`, private certificate/key extensions | Git omits matching untracked files; does not untrack existing files or prevent every secret; `git check-ignore` verified representative paths; review diff manually. `appsettings.Local.json` is only an ignore convention and is not automatically loaded |
+
+`appsettings.Development.json` was removed because it duplicated the base logging settings. Default framework environment/command-line providers remain available; do not place credentials on command lines. No custom configuration loader, CLI tool or application command was introduced. Commands and error results are cataloged in DEV_LOG; reusable recipes are in RUNBOOK.
