@@ -199,3 +199,15 @@ Repository: https://github.com/creolive-digital/cd.LUMOS. The commands below com
 ```powershell
 git add -- docs/DEV_LOG.md; if ($LASTEXITCODE -ne 0) { throw 'Journal staging failed.' }; git diff --cached --check; if ($LASTEXITCODE -ne 0) { throw 'Journal whitespace check failed.' }; git commit -m 'docs: record owner-authorized GitHub publication'; if ($LASTEXITCODE -ne 0) { throw 'Journal commit failed.' }; git push --set-upstream origin main; if ($LASTEXITCODE -ne 0) { throw 'Push failed.' }; $remoteHead = git ls-remote origin refs/heads/main; if ($LASTEXITCODE -ne 0) { throw 'Remote verification failed.' }; $localHead = git rev-parse HEAD; if (($remoteHead -split '\s+')[0] -ne $localHead) { throw 'Local and remote heads differ.' }; Write-Output "Verified remote main: $localHead"; git status --short; git log -2 --oneline
 ```
+
+The publication-record commit succeeded as `cd13320`. The first normal push then waited on Git Credential Manager without reporting completion. The diagnostic command below exited 0 and showed the push/HTTPS helper plus credential-manager process. The waiting execution was interrupted through the execution tool (exit 1); the verification commands following that push did not run. No build/test failed and no force push was used.
+
+```powershell
+Get-CimInstance Win32_Process -Filter "Name='git.exe' OR Name='git-credential-manager.exe' OR Name='git-remote-https.exe'" | Select-Object ProcessId,ParentProcessId,Name,CommandLine
+```
+
+Retry uses the already authenticated GitHub CLI credential helper only for these Git invocations; tokens are not printed or stored in the repository, and global Git configuration is unchanged. This retry record is committed separately before pushing. Final command/outcome verification is reported to the owner:
+
+```powershell
+git add -- docs/DEV_LOG.md; if ($LASTEXITCODE -ne 0) { throw 'Retry journal staging failed.' }; git diff --cached --check; if ($LASTEXITCODE -ne 0) { throw 'Retry journal whitespace check failed.' }; git commit -m 'docs: record GitHub authentication retry'; if ($LASTEXITCODE -ne 0) { throw 'Retry journal commit failed.' }; git -c credential.helper= -c 'credential.helper=!gh auth git-credential' -c credential.interactive=never push --set-upstream origin main; if ($LASTEXITCODE -ne 0) { throw 'Authenticated push failed.' }; $remoteHead = git -c credential.helper= -c 'credential.helper=!gh auth git-credential' -c credential.interactive=never ls-remote origin refs/heads/main; if ($LASTEXITCODE -ne 0) { throw 'Remote verification failed.' }; $localHead = git rev-parse HEAD; if (($remoteHead -split '\s+')[0] -ne $localHead) { throw 'Local and remote heads differ.' }; Write-Output "Verified remote main: $localHead"; git status --short; git log -3 --oneline
+```
