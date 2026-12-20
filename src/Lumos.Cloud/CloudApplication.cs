@@ -1,0 +1,93 @@
+using System.Net;
+using Lumos.Contracts;
+using Microsoft.AspNetCore.Authentication;
+
+namespace Lumos.Cloud;
+
+/// <summary>Builds the isolated loopback host; also used by real-socket integration tests.</summary>
+internal static class CloudApplication
+{
+    internal static WebApplication Build(LocalCredentials credentials, int port = 5140,
+        TimeProvider? clock = null, ILoggerProvider? logProvider = null)
+    {
+        ArgumentNullException.ThrowIfNull(credentials);
+        if (port is < 0 or > 65535) throw new InvalidOperationException("Invalid local port.");
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            Args = [], EnvironmentName = "Production", ContentRootPath = AppContext.BaseDirectory
+        });
+        // Ignore ambient Kestrel/URL/command-line settings: they must not add public listeners.
+        builder.Configuration.Sources.Clear();
+        builder.Configuration.AddInMemoryCollection();
+        builder.WebHost.UseSetting(WebHostDefaults.ServerUrlsKey, "");
+        builder.WebHost.UseSetting(WebHostDefaults.HttpPortsKey, "");
+        builder.WebHost.UseSetting(WebHostDefaults.HttpsPortsKey, "");
+        builder.WebHost.ConfigureKestrel(options =>
+        {
+            options.Listen(IPAddress.Loopback, port);
+            options.Limits.MaxRequestBodySize = 8192;
+        });
+        builder.Logging.ClearProviders();
+        builder.Logging.AddSimpleConsole();
+        // Framework diagnostics can contain remote method names/URLs; keep only allowlisted application logs.
+        builder.Logging.AddFilter("Microsoft", LogLevel.None);
+        if (logProvider is not null) builder.Logging.AddProvider(logProvider);
+        builder.Services.AddSingleton(credentials);
+        builder.Services.AddSingleton(clock ?? TimeProvider.System);
+        builder.Services.AddSingleton<TaskCoordinator>();
+        builder.Services.AddAuthentication("Local").AddScheme<AuthenticationSchemeOptions, LocalAuthenticationHandler>("Local", _ => { });
+        builder.Services.AddAuthorization(options =>
+        {
+            options.AddPolicy("Owner", policy => policy.RequireAuthenticatedUser().RequireRole("Owner"));
+            options.AddPolicy("Device", policy => policy.RequireAuthenticatedUser().RequireRole("Device"));
+        });
+        builder.Services.AddSignalR(options =>
+        {
+            options.EnableDetailedErrors = false;
+            options.MaximumReceiveMessageSize = 8192;
+            options.HandshakeTimeout = TimeSpan.FromSeconds(5);
+        });
+        var app = builder.Build();
+        app.Use(async (context, next) =>
+        {
+            if (context.Connection.RemoteIpAddress is not { } remote || !IPAddress.IsLoopback(remote))
+            {
+                context.Response.StatusCode = 403;
+                return;
+            }
+            // The .NET client sends headers. Query-string bearer credentials are never accepted.
+            if (context.Request.Query.ContainsKey("access_token"))
+            {
+                context.Response.StatusCode = 400;
+                return;
+            }
+            await next(context);
+        });
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.MapGet("/api/agents", (TaskCoordinator tasks) => Results.Ok(tasks.Agents())).RequireAuthorization("Owner");
+        app.MapPost("/api/tasks", SubmitAsync).RequireAuthorization("Owner");
+        app.MapGet("/api/tasks/{taskId:guid}", (Guid taskId, TaskCoordinator tasks) =>
+            tasks.Get(taskId) is { } task ? Results.Ok(task) : Error(ProtocolErrorCode.UnknownTask)).RequireAuthorization("Owner");
+        app.MapHub<AgentHub>("/agentHub");
+        return app;
+    }
+
+    private static async Task<IResult> SubmitAsync(TaskRequest request, TaskCoordinator tasks, CancellationToken cancellationToken)
+    {
+        var (code, snapshot) = await tasks.SubmitAsync(request, cancellationToken);
+        return code == ProtocolErrorCode.None
+            ? Results.Accepted($"/api/tasks/{request.TaskId}", snapshot)
+            : Error(code);
+    }
+
+    private static IResult Error(ProtocolErrorCode code) => Results.Json(new ProtocolError(code), statusCode: code switch
+    {
+        ProtocolErrorCode.UnknownTask => 404,
+        ProtocolErrorCode.Forbidden => 403,
+        ProtocolErrorCode.DuplicateTask or ProtocolErrorCode.InvalidState => 409,
+        ProtocolErrorCode.Expired => 410,
+        ProtocolErrorCode.AgentOffline or ProtocolErrorCode.CapacityExceeded or ProtocolErrorCode.DispatchUnavailable => 503,
+        _ => 400
+    });
+}

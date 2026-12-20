@@ -1,6 +1,61 @@
 # Architecture — implemented foundation and proposed runtime
 
-## Implemented foundation (2026-12-20)
+## Task 02 — implemented local connectivity
+
+The owner authorized Steps 2–4 on 2026-12-20. Project references are unchanged. Contracts contains transport-independent immutable DTOs, lifecycle/error enums and pure validation. Cloud composes a singleton credential set, singleton TaskCoordinator (registry plus atomic task store), header authentication, Owner/Device policies, HTTP routes and AgentHub. Agent has validated environment settings, outbound WebSocket SignalR lifecycle and PingExecutor/PingTool. The shared ASP.NET framework supplies server SignalR; Agent explicitly references SignalR.Client and Logging.Console 10.0.15. Tests use real sockets, not TestServer or transport mocks.
+
+```mermaid
+flowchart LR
+    O[Local owner client] -->|Bearer owner token / HTTP| A[Owner policy / API]
+    D[Windows standard-user Agent] -->|Bearer device token / outbound WebSocket| H[Device policy / AgentHub]
+    A --> S[TaskCoordinator / locked task state]
+    H --> S
+    S --> R[Current authenticated connection registry]
+    S -->|ReceiveTask / typed DTO| D
+    D --> V[Shared validation / bounded deduplication]
+    V --> P[PingTool / fixed pong]
+    P -->|Acknowledge then correlated result| H
+    C[Environment credential mapping] --> A
+    C --> H
+```
+
+All Cloud listeners are explicitly IPv4 loopback. Ambient URL/Kestrel configuration and command-line overrides cannot add listeners. Environment credentials are loaded before building/listening; no query-string auth or free-form instruction fields exist. Connection identity is derived from validated claims. A second simultaneous connection for the same device is rejected; old disconnect callbacks cannot remove another current connection.
+
+```mermaid
+sequenceDiagram
+    participant O as Owner HTTP client
+    participant C as Cloud API / coordinator
+    participant H as Device-only AgentHub
+    participant A as Authenticated Agent
+    participant P as PingExecutor / PingTool
+    A->>H: Connect / Authorization bearer device token
+    H->>C: Register validated identity and connection
+    A->>H: GetConnectionInfo
+    H-->>A: Validated identity / version / UTC connection time
+    O->>C: POST /api/tasks with owner token and TaskRequest
+    C->>C: Validate UTC/version/tool, online device, unique ID; reserve Dispatched
+    C->>A: ReceiveTask(request) over WebSocket
+    C-->>O: 202 / Location / snapshot
+    A->>A: Validate task and target identity
+    A->>H: Acknowledge(taskId)
+    H->>C: Verify current connection, assignment, expiry; transition Running
+    H-->>A: None
+    A->>P: Deduplicate ID; execute allowed ping
+    P-->>A: Cache TaskResult(taskId, Succeeded, pong)
+    A->>H: ReportResult(result)
+    H->>C: Verify identity, correlation, payload and Running state
+    C->>C: Store terminal result atomically
+    H-->>A: None
+    O->>C: GET /api/tasks/taskId with owner token
+    C-->>O: Succeeded / matching taskId / pong
+    Note over H,A: Reconnect registers identity again and resends cached results only
+```
+
+The 202 response can race acknowledgment/completion: the snapshot may already be Running or terminal. Dispatched and Running are nonterminal; query/ack/report lazily transitions expired work to Expired. No timer is needed to prevent expired execution: both boundaries check wall-clock expiry. Identical terminal reports are accepted; altered terminal reports cannot change state. Disconnect/send timeout is an unknown outcome, not proof of failure; submitted state remains queryable. Offline submissions return 503 AgentOffline and reserve nothing.
+
+Cloud caps tasks at 4096 and keeps IDs for its process lifetime; reaching capacity requires operator review/restart rather than silently forgetting deduplication history. Agent caps unexpired cached successes at 1024, purges only expired IDs and rejects capacity overflow. There is no durable task store, retransmission queue, restart-safe deduplication, automatic task replay or execution beyond ping. Terminal results from a restarted Cloud may be UnknownTask; this is logged as a safe code and cannot trigger tool execution. Remaining model/mobile/automation architecture below is still proposed.
+
+## Historical foundation checkpoint (2026-12-20)
 
 `Lumos.slnx` contains three production projects under `src/` and one test project under `tests/`, all targeting `net10.0` with C# 14. Each project explicitly enables nullable analysis and implicit usings. Each production project generates its own XML documentation file.
 
@@ -13,7 +68,7 @@
 
 Cloud and Agent do not reference each other. Contracts does not depend on either executable. Tests read checked-in project metadata to guard the declared reference graph, including references that an empty assembly would not emit. See CODE_REFERENCE for exact signatures and dependencies, and DECISIONS ADR-007 through ADR-010 for rationale.
 
-The owner narrowed the active task to solution foundation. The original Phase 01 transport plan below remains proposed. No task state, protocol messages, hub, authentication, tools, model integration, background agent, mobile project or infrastructure deployment is implemented.
+At the foundation checkpoint, the owner narrowed scope to scaffolding only. Task 02 now supersedes that restriction for local transport. Model integration, mobile and infrastructure deployment remain proposed.
 
 ## Proposed runtime architecture
 

@@ -1,0 +1,146 @@
+using System.Threading.Channels;
+using Lumos.Contracts;
+using Microsoft.AspNetCore.Http.Connections;
+using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace Lumos.Agent;
+
+/// <summary>Outbound, cancellable SignalR lifecycle with cached-result replay.</summary>
+internal sealed class AgentRuntime
+{
+    private readonly AgentSettings _settings;
+    private readonly ILogger<AgentRuntime> _logger;
+    private readonly Channel<bool> _restart = Channel.CreateBounded<bool>(1);
+    private readonly TimeProvider _clock;
+    private readonly HubConnection _connection;
+    private CancellationToken _stopping;
+    private int _started;
+    internal PingExecutor Executor { get; }
+    internal event Action<AgentConnectionInfo>? Registered;
+
+    internal AgentRuntime(AgentSettings settings, ILogger<AgentRuntime> logger, TimeProvider? clock = null)
+    {
+        _settings = settings;
+        _logger = logger;
+        _clock = clock ?? TimeProvider.System;
+        Executor = new(settings.DeviceId);
+        _connection = new HubConnectionBuilder()
+            .WithUrl(new Uri(settings.CloudAddress, "/agentHub"), options =>
+            {
+                options.Headers["Authorization"] = "Bearer " + settings.Token;
+                options.Transports = HttpTransportType.WebSockets;
+                options.HttpMessageHandlerFactory = handler =>
+                {
+                    if (handler is HttpClientHandler client) client.AllowAutoRedirect = false;
+                    return handler;
+                };
+            })
+            .WithAutomaticReconnect([TimeSpan.Zero, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5)])
+            .Build();
+        _connection.On<TaskRequest>("ReceiveTask", ReceiveAsync);
+        _connection.Reconnected += async _ =>
+        {
+            try { await RegisterAsync(_stopping); }
+            catch (Exception) when (!_stopping.IsCancellationRequested)
+            {
+                _logger.LogWarning("Agent registration unavailable");
+                _restart.Writer.TryWrite(true);
+            }
+        };
+        _connection.Closed += _ =>
+        {
+            _restart.Writer.TryWrite(true);
+            return Task.CompletedTask;
+        };
+    }
+
+    internal async Task RunAsync(CancellationToken cancellationToken)
+    {
+        if (Interlocked.Exchange(ref _started, 1) != 0) throw new InvalidOperationException("Agent runtime can run only once.");
+        _stopping = cancellationToken;
+        var delay = TimeSpan.FromMilliseconds(250);
+        try
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                while (_restart.Reader.TryRead(out _)) { }
+                try
+                {
+                    using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    deadline.CancelAfter(TimeSpan.FromSeconds(5));
+                    await _connection.StartAsync(deadline.Token);
+                    await RegisterAsync(cancellationToken);
+                    delay = TimeSpan.FromMilliseconds(250);
+                    await _restart.Reader.ReadAsync(cancellationToken);
+                }
+                catch (Exception) when (!cancellationToken.IsCancellationRequested)
+                {
+                    // Do not log transport exceptions: they may include remote-supplied content.
+                    _logger.LogWarning("Agent connection unavailable; retrying");
+                }
+                if (cancellationToken.IsCancellationRequested) break;
+                using var stopDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                await _connection.StopAsync(stopDeadline.Token);
+                await Task.Delay(delay, cancellationToken);
+                delay = TimeSpan.FromMilliseconds(Math.Min(delay.TotalMilliseconds * 2, 5000));
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        finally
+        {
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            try { await _connection.StopAsync(deadline.Token); }
+            finally { await _connection.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5)); }
+            _logger.LogInformation("Agent stopped");
+        }
+    }
+
+    private async Task RegisterAsync(CancellationToken cancellationToken)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(5));
+        var info = await _connection.InvokeAsync<AgentConnectionInfo>("GetConnectionInfo", deadline.Token);
+        if (info.DeviceId != _settings.DeviceId || info.ProtocolVersion != Protocol.Version)
+            throw new InvalidOperationException("Agent registration rejected.");
+        _logger.LogInformation("Agent registered");
+        Registered?.Invoke(info);
+        // Reconcile cached results only. Reconnect never calls the tool again.
+        foreach (var result in Executor.Results(_clock.GetUtcNow()))
+            await ReportAsync(result, deadline.Token);
+    }
+
+    private async Task ReceiveAsync(TaskRequest request)
+    {
+        try
+        {
+            var validation = ProtocolRules.Validate(request, _clock.GetUtcNow());
+            if (validation != ProtocolErrorCode.None || request.TargetDeviceId != _settings.DeviceId)
+            {
+                _logger.LogWarning("Agent rejected invalid task");
+                return;
+            }
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(_stopping);
+            deadline.CancelAfter(TimeSpan.FromSeconds(5));
+            var code = await _connection.InvokeAsync<ProtocolErrorCode>("Acknowledge", request.TaskId, deadline.Token);
+            if (code != ProtocolErrorCode.None)
+            {
+                _logger.LogWarning("Task {TaskId} acknowledgment rejected with {Code}", request.TaskId, code);
+                return;
+            }
+            var result = Executor.Execute(request, _clock.GetUtcNow());
+            await ReportAsync(result, deadline.Token);
+        }
+        catch (Exception)
+        {
+            _logger.LogWarning("Agent task reporting unavailable");
+        }
+    }
+
+    private async Task ReportAsync(TaskResult result, CancellationToken cancellationToken)
+    {
+        var code = await _connection.InvokeAsync<ProtocolErrorCode>("ReportResult", result, cancellationToken);
+        _logger.LogInformation("Task {TaskId} report response {Code}", result.TaskId, code);
+    }
+}

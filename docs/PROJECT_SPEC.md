@@ -23,4 +23,4 @@ VPS OS/domain/TLS setup, Gemini key and supported voice models, and Sinhala late
 
 ## Active implementation boundary — 2026-12-20
 
-The owner requested Phase 01 **Solution Foundation** only: four projects, references, configuration, initial architecture tests, build and documentation. This narrows the original Phase 01 connectivity plan without changing the MVP success criteria. SignalR, Gemini, desktop automation and Contabo deployment are deferred. The completed foundation does not establish the authenticated MVP; owner review is required before further work. See PHASE_01 for both sets of acceptance criteria.
+Task 01 initially authorized Solution Foundation only. The owner subsequently authorized Phase 01 / Task 02, authenticated local SignalR Steps 2–4. The implemented loopback-only owner/device ping establishes the local transport slice; it does not establish the full mobile/voice MVP. Gemini, Codex runtime, mobile, desktop automation, databases and Contabo deployment remain deferred. Task 02 has no automatic commit/push authorization. See PHASE_01 for current evidence and owner exit review.

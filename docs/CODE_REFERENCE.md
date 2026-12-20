@@ -1,5 +1,12 @@
 # Code reference
-Implemented as of 2026-12-20: solution foundation only. The following interfaces remain proposed; exact names/signatures may change during later connectivity work. None is implemented by this task.
+
+## Current Task 02 catalog
+
+Authenticated local SignalR connectivity is implemented. See [CODE_REFERENCE_TASK_02.md](CODE_REFERENCE_TASK_02.md) for every current class/function, DTO field, configuration, dependency, endpoint, call flow, validation rule, exception/cancellation behavior and related test. [LOCAL_API.md](LOCAL_API.md) is the HTTP/wire contract. XML documentation accompanies public contract APIs and source summaries describe infrastructure/test members. Task 02 introduces no shell/model/desktop tools; only PingTool returns fixed pong.
+
+## Historical foundation catalog — retained for documentation history
+
+The following table and foundation implementation entries describe Task 01, before Task 02 authorization. TaskRequest, TaskResult, AgentHub and PingTool are now implemented as cataloged above; ITaskExecutor remains a proposed future abstraction, not a current API.
 
 | Proposed item | Responsibility | Inputs | Output / effects |
 |---|---|---|---|

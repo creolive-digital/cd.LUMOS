@@ -3,14 +3,18 @@
 |---|---|---|---|
 | ADR-001 | LUMOS name; second orbital light-beam logo | User approved | Distinct from star logo |
 | ADR-002 | Mobile PWA rather than telephone gateway | User approved | No telephony dependency; mobile background limitations |
-| ADR-003 | C#/.NET cloud and Windows agent | Foundation implemented; runtime roles still proposed | .NET 10/C# 14 scaffold verified; desktop session constraints remain |
+| ADR-003 | C#/.NET cloud and Windows agent | Foundation and local transport implemented | .NET 10/C# 14 verified; desktop automation remains deferred |
 | ADR-004 | Gemini conversational model + Codex CLI | Proposed | Existing resources; verify API/model/account capabilities |
-| ADR-005 | Outbound SignalR; local first | Proposed | Minimize exposed PC surface; requires reliable reconnect logic |
-| ADR-006 | Typed allowlisted tools; no arbitrary remote shell | Proposed | Limits blast radius; more integration work |
-| ADR-007 | Scope current task to solution foundation | Implemented; owner review pending | Preserve original connectivity gate while obeying current explicit exclusions |
+| ADR-005 | Outbound SignalR; local first | Local transport implemented in Task 02; remote deferred | Minimize exposed PC surface; reconnect tested locally |
+| ADR-006 | Typed allowlisted tools; no arbitrary remote shell | Ping allowlist implemented; other tools deferred | Limits blast radius; more integration work |
+| ADR-007 | Scope Task 01 to solution foundation | Historical; Task 02 authorization supersedes scope restriction | Original gate preserved while each task followed owner authorization |
 | ADR-008 | Four-project SLNX, shared contract boundary, exact SDK pin | Implemented | Small local build graph with verified .NET 10.0.404/C# 14 |
-| ADR-009 | Empty host/library and inert console startup | Implemented | Avoid speculative protocol and template endpoints; local host defaults only |
+| ADR-009 | Empty host/library and inert console startup | Historical Task 01; superseded by Task 02 | Avoided speculative protocol before connectivity authorization |
 | ADR-010 | Architecture test as initial meaningful test | Implemented | Protect reference boundaries without introducing an artificial production feature |
+| ADR-011 | Loopback-only header credentials and identity roles | Implemented in Task 02; owner review pending | Small local mechanism; deliberately unsuitable for remote deployment |
+| ADR-012 | Bounded atomic in-memory state and explicit acknowledgments | Implemented in Task 02 | Distinguish receipt, execution result and unknown outcome |
+| ADR-013 | Reconnect reconciles results without task replay | Implemented in Task 02 | Preserve live deduplication without promising durable delivery |
+| ADR-014 | Verify real Kestrel/WebSockets and separate processes | Implemented in Task 02 | Transport evidence, repeatable tests and local-only saved HTTP checks |
 
 New ADR: context, alternatives, decision, consequences, status, date and affected files.
 
@@ -49,3 +53,21 @@ New ADR: context, alternatives, decision, consequences, status, date and affecte
 - **Decision:** xUnit theory reads the four `.csproj` files and checks the exact permitted references using canonical paths. Discover checkout root from the test assembly's ancestors. Use template-provided test SDK/xUnit/adapter versions; remove unused coverage collector; keep adapter private.
 - **Consequences:** guard detects missing/unexpected/reverse project edges without needing runtime contract types. Source checkout is required; raw XML checks do not evaluate imported or conditional MSBuild references, nor validate runtime behavior. No code coverage percentage is claimed.
 - **Affected files:** ProjectStructureTests.cs, Tests `.csproj`, CODE_REFERENCE, CONCEPTS, PHASE_01 and DEV_LOG.
+
+## Task 02 decisions — 2026-12-20
+
+### ADR-011 — Local credentials and enforced loopback
+
+Context: owner authorized isolated local HTTP with separate high-entropy identities, fail-closed startup and no public listener. Alternatives: disable auth, share one token, browser query tokens, full production identity now. Decision: canonical 32-byte Base64 owner/per-device tokens from process environment; established fixed-time equality; authenticated NameIdentifier and Owner/Device policies; .NET client header authentication. Validate all configuration before listening. Build a coded IPv4 loopback listener and discard ambient Kestrel/URL configuration; command-line configuration is refused. Suppress framework diagnostics that can expose untrusted method names/URLs and use safe application templates. Consequences: no secret files or query credentials, small local setup, but no production identity, rotation protocol or encryption; operators must generate random values and restart for changes. Affected: LocalAuthentication, CloudApplication/Program, AgentSettings/Program, SECURITY, RUNBOOK and tests. Status: implemented, Task 02 owner review pending.
+
+### ADR-012 — Explicit lifecycle and bounded atomic state
+
+Context: delivery can race receipt, offline transitions and HTTP cancellation. Alternatives: mark send completion as success, unbounded dictionaries, evict IDs and risk re-execution, or durable storage (excluded). Decision: one lock protects registry and task state; reserve ID before sending, release lock for network I/O. Require Acknowledge before result; Dispatched→Running→Succeeded/Failed and nonterminal→Expired. Late/conflicting results are rejected; exact terminal replay is idempotent. No background expiry timer: every decision checks current UTC. Retain 4096 Cloud IDs for process lifetime; reject new work when full. Consequences: receipt is distinguishable from result, expiry is safe, memory bounded; no capacity reclamation until restart, and send timeout/disconnect remains an unknown outcome. Affected: Contracts.Protocol, TaskCoordinator, AgentHub, LOCAL_API, tests. Status: implemented and exercised.
+
+### ADR-013 — Live deduplication and reconnect reconciliation
+
+Context: automatic reconnect does not retry initial connection and does not guarantee delivery. Alternatives: blindly resend tasks, restart executor state per connection, add durable outbox (excluded). Decision: 250 ms initial retry, doubling to at most five seconds, plus SignalR automatic reconnect 0/1/2/5 seconds. Keep PingExecutor outside the connection lifecycle. Cache 1024 unexpired successful executions, atomically reuse exact requests, reject conflicts/capacity, purge expired IDs only. Register authenticated identity after each connection and resend cached results without re-executing. Consequences: live reconnect/repeated delivery cannot duplicate ping execution; server/agent restarts still lose volatile state. Exhausted automatic reconnect falls back to cancellable initial retry. Affected: AgentRuntime, PingExecutor, ProtocolRules, TaskCoordinator, tests. Status: implemented; actual Cloud restart and manual replay tested.
+
+### ADR-014 — Real local verification and saved contract checks
+
+Context: owner explicitly requires real end-to-end SignalR, deterministic bounded tests, no mocked substitution. Alternatives: mocked hub context only, TestServer only, or real Kestrel sockets plus actual executable smoke checks. Decision: preserve architecture tests and add pure boundary/idempotency tests plus real Kestrel/WebSocket tests. Synchronize registration/delivery with channels/TCS and poll externally visible state with deadlines. Add Windows PowerShell verification with ephemeral environment-only credentials, separate processes and listener inspection. Save three credential-free Postman v3 HTTP boundary requests; run signed out with --no-report-events. No cloud workspace/init is needed for this local-only task. Consequences: actual transport/security coverage and reviewable evidence; Windows executable script is platform-specific, Postman optional for normal .NET tests, runtime failure injection not exhaustive. Affected: Tests, scripts/Verify-LocalConnectivity.ps1, postman/collections/local-security, LOCAL_API, DEV_LOG. Status: implemented; results recorded in journal.

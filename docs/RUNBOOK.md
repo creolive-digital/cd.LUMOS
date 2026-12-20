@@ -1,5 +1,132 @@
 # Setup and operations runbook
-Phase 01 foundation runs locally only. See PHASE_01 for the active scope and deferred connectivity gate. The commands below are development recipes; DEV_LOG distinguishes commands actually executed from recipes. Run as a standard Windows user in `F:\My\cd\cd.LUMOS`.
+Task 02 runs locally only. See PHASE_01 for authorization and final review gate. Current procedures precede the retained historical foundation runbook below. Commands here are recipes; DEV_LOG distinguishes actual verification runs. Run as a standard Windows user in `F:\My\cd\cd.LUMOS`.
+
+## Task 02 — build and automated verification
+
+```powershell
+Set-Location -LiteralPath 'F:\My\cd\cd.LUMOS'
+dotnet restore Lumos.slnx
+dotnet build Lumos.slnx --no-restore
+dotnet test Lumos.slnx --no-build --no-restore --results-directory artifacts/task02 --logger 'trx;LogFileName=connectivity.trx'
+./scripts/Verify-LocalConnectivity.ps1
+# Optional saved HTTP checks; requires the installed Postman CLI, no login:
+postman collection lint postman/collections/local-security
+./scripts/Verify-LocalConnectivity.ps1 -RunPostman
+```
+
+The script starts only its own built DLL processes with fresh RNG credentials in child process environments, uses an ephemeral loopback port, submits/retrieves a correlated pong, inspects actual Windows listener bindings and checks captured process logs for its credentials. It stops only its own temporary children in finally. Its 60-second overall deadline bounds polling and optional Postman execution; shutdown cleanup is separate. It does not change User credentials, write secret files or deploy. Postman checks send no credentials, use --no-report-events and are supplementary to the full real-SignalR xUnit suite. CLI 1.74.0 reports no authorization data but still runs these local requests; no login/update/workspace creation is needed. Normal .NET tests do not depend on Postman.
+
+## Task 02 — configure operator development credentials
+
+The following optional manual setup writes **User-scope environment variables outside this repository** so separate terminals can retrieve the same values without putting credentials in process arguments or command history. Execute deliberately as the owner; these commands were not executed by the implementation agent. User-scope environment is not an encrypted secret vault and persists until cleanup; restrict this to isolated local development. Do not print variables, enable transcripts containing expanded secret values, or paste tokens into chat/logs. Production requires another identity mechanism and TLS.
+
+Run once in a setup PowerShell terminal (no token values are printed):
+
+```powershell
+$taskOwnerToken = [Convert]::ToBase64String([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+$taskDeviceToken = [Convert]::ToBase64String([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+[Environment]::SetEnvironmentVariable('LUMOS_OWNER_TOKEN', $taskOwnerToken, 'User')
+[Environment]::SetEnvironmentVariable('LUMOS_DEVICE_TOKENS', (@{ 'pc-one' = $taskDeviceToken } | ConvertTo-Json -Compress), 'User')
+[Environment]::SetEnvironmentVariable('LUMOS_DEVICE_TOKEN', $taskDeviceToken, 'User')
+[Environment]::SetEnvironmentVariable('LUMOS_DEVICE_ID', 'pc-one', 'User')
+Remove-Variable taskOwnerToken, taskDeviceToken
+```
+
+Cloud token mapping format is a JSON object from device ID to token, 1–16 entries. Every token must be a distinct canonical Base64 encoding of exactly 32 random bytes. Device IDs allow 1–64 ASCII letters/digits/._-. No default/reusable credentials exist. Both programs reject command-line application configuration; the .NET CLI's own --project/--no-build options are unaffected.
+
+## Task 02 — Terminal 1: Cloud
+
+```powershell
+Set-Location -LiteralPath 'F:\My\cd\cd.LUMOS'
+$env:LUMOS_OWNER_TOKEN = [Environment]::GetEnvironmentVariable('LUMOS_OWNER_TOKEN', 'User')
+$env:LUMOS_DEVICE_TOKENS = [Environment]::GetEnvironmentVariable('LUMOS_DEVICE_TOKENS', 'User')
+$env:LUMOS_DEVICE_TOKEN = $null
+$env:LUMOS_DEVICE_ID = $null
+$env:LUMOS_PORT = '5140'
+dotnet run --project src/Lumos.Cloud/Lumos.Cloud.csproj --no-build --no-restore --no-launch-profile
+```
+
+Only `127.0.0.1:5140` listens. LUMOS_PORT can select another port (1–65535); update the Agent/client URL accordingly. ASPNETCORE_URLS, Kestrel settings, launch profile applicationUrl and appsettings do not override the coded listener. Port 0 is reserved for the internal integration fixture. No forwarded-header trust or public binding exists. The host deliberately runs Production environment semantics to avoid detailed development exception responses, even when launched from the Development profile. Framework diagnostic logs are suppressed; safe application task IDs/statuses remain visible. Missing credentials or port/startup failure prints a fixed generic error and exits 2 before serving authenticated work.
+
+## Task 02 — Terminal 2: Agent
+
+```powershell
+Set-Location -LiteralPath 'F:\My\cd\cd.LUMOS'
+$env:LUMOS_DEVICE_ID = [Environment]::GetEnvironmentVariable('LUMOS_DEVICE_ID', 'User')
+$env:LUMOS_DEVICE_TOKEN = [Environment]::GetEnvironmentVariable('LUMOS_DEVICE_TOKEN', 'User')
+$env:LUMOS_OWNER_TOKEN = $null
+$env:LUMOS_DEVICE_TOKENS = $null
+$env:LUMOS_CLOUD_URL = 'http://127.0.0.1:5140'
+dotnet run --project src/Lumos.Agent/Lumos.Agent.csproj --no-build --no-restore
+```
+
+Wait for `Agent registered`. This process stays running until Ctrl+C. It opens only an outbound WebSocket. The URL must use a literal loopback IP and HTTP, with no credentials/query/fragment/custom path. Initial connection failures retry with delay 250 ms doubling to at most five seconds; each start/register operation has a five-second deadline. Established disconnects use automatic delays 0/1/2/5 seconds and re-register; exhausted reconnect restarts the initial retry loop. Ctrl+C cooperatively stops the worker; stop/disposal each have bounded deadlines. The only tool is fixed pong; no shell, filesystem, GUI, Codex or model operation exists.
+
+## Task 02 — Terminal 3: owner ping and retrieval
+
+```powershell
+$taskBaseUrl = 'http://127.0.0.1:5140'
+$taskOwnerHeaders = @{ Authorization = 'Bearer ' + [Environment]::GetEnvironmentVariable('LUMOS_OWNER_TOKEN', 'User') }
+Invoke-RestMethod -Uri "$taskBaseUrl/api/agents" -Headers $taskOwnerHeaders -TimeoutSec 5
+$taskId = [guid]::NewGuid()
+$taskCreated = [DateTimeOffset]::UtcNow
+$taskBody = @{
+    taskId = $taskId.ToString()
+    protocolVersion = 1
+    targetDeviceId = 'pc-one'
+    tool = 'system.ping'
+    createdAtUtc = $taskCreated.ToString('O')
+    expiresAtUtc = $taskCreated.AddMinutes(1).ToString('O')
+} | ConvertTo-Json -Compress
+$taskAccepted = Invoke-RestMethod -Method Post -Uri "$taskBaseUrl/api/tasks" -Headers $taskOwnerHeaders -ContentType 'application/json' -Body $taskBody -TimeoutSec 5
+$taskWaitUntil = [DateTimeOffset]::UtcNow.AddSeconds(10)
+do {
+    $taskSnapshot = Invoke-RestMethod -Uri "$taskBaseUrl/api/tasks/$taskId" -Headers $taskOwnerHeaders -TimeoutSec 5
+    if ($taskSnapshot.status -notin @('Dispatched', 'Running')) { break }
+    if ([DateTimeOffset]::UtcNow -ge $taskWaitUntil) { throw 'Timed out waiting for ping result.' }
+    Start-Sleep -Milliseconds 100
+} while ($true)
+$taskSnapshot
+if ($taskSnapshot.status -ne 'Succeeded' -or $taskSnapshot.result.output -ne 'pong' -or $taskSnapshot.result.taskId -ne $taskId.ToString()) { throw 'Ping correlation or status failed.' }
+Remove-Variable taskOwnerHeaders
+```
+
+Expected: 202 accepted with Location /api/tasks/{id}; snapshot eventually Succeeded, output pong and identical task ID. Timestamp strings must have UTC offset zero (O-format +00:00 is accepted); lifetime maximum five minutes. No extra JSON fields or executable arguments are permitted. Acknowledgment/result can arrive before the 202 response, so its snapshot need not remain Dispatched. GET lazily records expiry if necessary.
+
+## Task 02 — errors, reconnect and cleanup
+
+| Symptom | Meaning / action |
+|---|---|
+| Exit 2 before startup | Check required environment configuration/port without printing credentials; generic errors intentionally omit details |
+| 401 | Header absent/invalid; no token in URLs; use correctly generated credentials |
+| 403 | Wrong owner/device role or unrelated device/connection; do not share identities |
+| 400 InvalidRequest/UnsupportedProtocol/UnsupportedTool | Inspect safe request shape, version=1, system.ping and UTC timestamps; never add commands |
+| 404 UnknownTask | ID is absent or Cloud restarted; do not assume execution failed |
+| 409 DuplicateTask | ID already reserved; retrieve existing status instead of minting a retry ID |
+| 410 Expired | Deadline elapsed; late execution/results rejected; confirm clock and intended lifetime |
+| 503 AgentOffline | No current authenticated target connection; wait for registration, then retry same unreserved ID if still valid |
+| 503 CapacityExceeded | Cloud retained 4096 IDs, or Agent live cache full; stop submissions, inspect state; restart loses dedup/history |
+| 503 DispatchUnavailable / HTTP request cancelled | Delivery outcome uncertain; GET by the original ID, do not blindly retry side effects |
+| Agent repeatedly retries | Verify Cloud address/port/token mapping and device ID; only one active connection per device; Ctrl+C stops retry |
+| UnknownTask when replaying cached results | Expected after Cloud restart; state was volatile; cached result replay does not re-execute tools |
+| Port conflict | Choose another loopback port and matching client URL; do not kill unrelated processes |
+
+Stop Agent and Cloud with Ctrl+C before revoking/changing environment credentials. Cloud loads its immutable credential snapshot once; restart is required to apply changes. Disconnect does not reset task state. There is no automatic redispatch, durable reconciliation or cancel-task HTTP API in this slice. Agent cache survives a connection change but not a process restart. Review unresolved task IDs before restarting either process.
+
+Optional cleanup of the **manual User-scope variables created above**, executed by the owner after stopping both processes:
+
+```powershell
+foreach ($taskKey in @('LUMOS_OWNER_TOKEN', 'LUMOS_DEVICE_TOKENS', 'LUMOS_DEVICE_TOKEN', 'LUMOS_DEVICE_ID')) {
+    [Environment]::SetEnvironmentVariable($taskKey, $null, 'User')
+    [Environment]::SetEnvironmentVariable($taskKey, $null, 'Process')
+}
+$env:LUMOS_CLOUD_URL = $null
+$env:LUMOS_PORT = $null
+```
+
+Do not commit/push Task 02 changes automatically. Owner must review the diff, credential limitations, test evidence and Phase 01 exit criteria. No Phase 02/deployment procedure is enabled here.
+
+## Historical foundation runbook — superseded by Task 02 above
 
 Before VPS deployment: verify OS, TLS/domain, private network, firewall, secret storage, process restart, persistence/backup and rollback. Before mobile voice: verify HTTPS, microphone permission, device compatibility and model access. Before enabling PC tools: verify interactive session, least privilege and stop control.
 

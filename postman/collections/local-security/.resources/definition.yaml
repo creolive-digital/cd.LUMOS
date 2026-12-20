@@ -1,0 +1,5 @@
+$kind: collection
+name: LUMOS local security
+description: Local-only unauthenticated boundary checks. No credentials are saved or required.
+variables:
+  base_url: 'http://127.0.0.1:5140'

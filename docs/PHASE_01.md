@@ -1,7 +1,32 @@
 # Phase 01 — local connectivity and safe execution
 Target: establish the simplest end-to-end vertical slice before voice or VPS deployment.
 
-## Active owner task — Solution Foundation (2026-12-20)
+## Active owner task — Task 02: Authenticated local SignalR (2026-12-20)
+
+Owner now authorizes the previously deferred Steps 2–4. Foundation architecture/startup review is acknowledged; independently rerun baseline build succeeded with 0 warnings/errors and all four existing architecture cases passed before implementation. Starting checkout: clean `main`, `95fd65b`. Implement only typed system.ping, separately authenticated owner/device roles, loopback HTTP/SignalR, bounded in-memory state, cancellation/reconnection and real transport tests. No Phase 02, deployment, arbitrary execution, automatic commit or push is authorized.
+
+Task 02 supersedes the foundation-only restriction retained below as history. Store credentials only in process environment, never command-line arguments or tracked settings. Remote TLS/production identity, restart-safe storage and durable deduplication remain out of scope. Verified evidence is recorded below; owner exit review remains pending.
+
+### Task 02 verified acceptance checklist
+
+- [x] Independent baseline build 0 warnings/errors; four original tests passed; clean source inspected before changes.
+- [x] Solution builds with 0 warnings and 0 errors after implementation.
+- [x] Existing and new tests pass: 45 passed, 0 failed/skipped.
+- [x] Owner → Cloud → authenticated Agent real WebSocket ping returns matching task ID and pong.
+- [x] Separate executable processes also return matching pong; actual listener inspected as IPv4 loopback.
+- [x] Missing/invalid auth, wrong roles, unsupported/malformed/expired requests, duplicates, offline devices, wrong-device reports and invalid transitions rejected.
+- [x] Disconnect/reconnect, cached-result deduplication and graceful cancellation verified.
+- [x] Credential configuration fails closed; synthetic test credentials only; no credentials in application logs in tested flows.
+- [x] Documentation, contract, diagrams and reviewable command evidence updated; branding preserved.
+- [ ] Owner reviews final diff/security limitations and Phase 01 exit criteria.
+
+Task 02 completion is subject to owner review. Later phases remain unstarted. See DEV_LOG for intermediate failures and final results; the original connectivity exit gate below now has implementation evidence.
+
+Subsequent owner instruction `push to github` explicitly authorizes committing/publishing these verified Task 02 changes to origin/main. It supersedes the original publication restriction for this action only; it does not authorize Phase 02 or deployment or automatically close the phase exit review.
+
+Contract before implementation: owner-only `GET /api/agents`, `POST /api/tasks`, `GET /api/tasks/{taskId}`; device-only `/agentHub`. POST accepts a versioned UTC TaskRequest for system.ping. Results are reported through the authenticated hub identity, never a body-supplied reporting identity. Request errors return safe enum codes; 400 invalid/unsupported, 401 missing/invalid auth, 403 wrong role/device, 404 unknown task, 409 duplicate/invalid state, 410 expired, 503 offline/capacity/dispatch unavailable. The accepted lifecycle is Dispatched → Running → Succeeded/Failed, or nonterminal → Expired. Identical terminal reports are idempotent; conflicting terminal reports are rejected.
+
+## Historical Task 01 — Solution Foundation (2026-12-20)
 
 The current owner instruction takes precedence over the broader plan retained below: implement **only the solution foundation**, then stop for review. Do not implement SignalR, Gemini, desktop automation or deployment. No commit or push is authorized. The original transport steps and phase exit criteria remain pending; completing this scaffold does not complete the original Phase 01 vertical slice.
 
@@ -21,7 +46,7 @@ Conflicts resolved: the original Steps 2–4 require SignalR and execution tests
 
 The foundation has no public application API or protocol; Cloud starts an empty loopback host, Agent prints a message and exits, Contracts has no hand-written types. Runtime security and connectivity have not been validated. Full command evidence is in DEV_LOG; setup is in RUNBOOK.
 
-## Original connectivity plan — deferred after scaffold
+## Original connectivity plan — subsequently authorized by Task 02
 
 ## Step 0 — environment
 On Windows PowerShell:
@@ -47,10 +72,10 @@ Build solution and run tests. Verify authorized ping, rejection of unauthenticat
 ## Exit gate
 - [x] SDK and local repository verified (remote privacy not verified)
 - [x] Projects scaffolded and build succeeds
-- [ ] Authenticated local ping returns pong with matching task ID
-- [ ] Negative tests and offline behavior verified
+- [x] Authenticated local ping returns pong with matching task ID (Task 02 real sockets and separate processes)
+- [x] Negative tests and offline behavior verified (Task 02 suite)
 - [x] Code reference, concepts, decisions, dev log and progress updated for the foundation
 - [ ] Owner reviews diff and approves next phase
 
 ## First Codex prompt
-Original prompt, retained for planning history (superseded for this task by the foundation boundary above): Read AGENTS.md and docs/PHASE_01.md plus referenced docs. Inspect the environment and existing repository first. Implement only the local Phase 01 vertical slice, using small reviewable changes. No external deployments, AI keys or unrestricted shell tools. Document every new public function and concept as specified in AGENTS.md. Run build and tests, report actual outputs and update phase tracker. Stop at the exit gate for owner review.
+Original prompt, retained for planning history (current Task 02 authorization and exclusions above take precedence): Read AGENTS.md and docs/PHASE_01.md plus referenced docs. Inspect the environment and existing repository first. Implement only the local Phase 01 vertical slice, using small reviewable changes. No external deployments, AI keys or unrestricted shell tools. Document every new public function and concept as specified in AGENTS.md. Run build and tests, report actual outputs and update phase tracker. Stop at the exit gate for owner review.

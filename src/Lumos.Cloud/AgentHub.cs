@@ -1,0 +1,47 @@
+using System.Security.Claims;
+using Lumos.Contracts;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.SignalR;
+
+namespace Lumos.Cloud;
+
+/// <summary>Typed server-to-device callback; carries only the validated DTO.</summary>
+internal interface IAgentClient
+{
+    /// <summary>Delivers an allowlisted task; device acknowledges separately.</summary>
+    Task ReceiveTask(TaskRequest request);
+}
+
+/// <summary>Device-only hub; identity always derives from validated claims.</summary>
+[Authorize(Policy = "Device")]
+internal sealed class AgentHub(TaskCoordinator coordinator) : Hub<IAgentClient>
+{
+    private string Device => Context.User!.FindFirstValue(ClaimTypes.NameIdentifier)!;
+
+    /// <inheritdoc />
+    public override async Task OnConnectedAsync()
+    {
+        if (!coordinator.Register(Device, Context.ConnectionId))
+        {
+            Context.Abort();
+            throw new HubException("Device connection already registered.");
+        }
+        await base.OnConnectedAsync();
+    }
+
+    /// <inheritdoc />
+    public override async Task OnDisconnectedAsync(Exception? exception)
+    {
+        coordinator.Disconnect(Device, Context.ConnectionId);
+        await base.OnDisconnectedAsync(exception);
+    }
+
+    /// <summary>Returns registered identity/version without exposing the transport ID.</summary>
+    public AgentConnectionInfo GetConnectionInfo() => coordinator.Agents().Single(info => info.DeviceId == Device);
+
+    /// <summary>Acknowledges only tasks assigned to this current authenticated connection.</summary>
+    public ProtocolErrorCode Acknowledge(Guid taskId) => coordinator.Acknowledge(Device, Context.ConnectionId, taskId);
+
+    /// <summary>Validates and records a correlated terminal report from the assigned device.</summary>
+    public ProtocolErrorCode ReportResult(TaskResult? result) => coordinator.Report(Device, Context.ConnectionId, result);
+}
