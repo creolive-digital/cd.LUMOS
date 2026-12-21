@@ -19,6 +19,12 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <!-- Test actual browser-safe logic without referencing a WebAssembly executable or a backend from Mobile. -->
+  <ItemGroup>
+    <Compile Include="..\..\src\Lumos.Mobile\Preferences\*.cs" Link="Mobile\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Lumos.Mobile\Avatars\AvatarAssets.cs" Link="Mobile\AvatarAssets.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\Lumos.Cloud\Lumos.Cloud.csproj" />
     <ProjectReference Include="..\..\src\Lumos.Agent\Lumos.Agent.csproj" />

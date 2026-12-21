@@ -1,5 +1,60 @@
 # Setup and operations runbook
 
+## Task03.01 — local PWA only, no credentials or live API
+
+Use a separate terminal. Cloud/Agent can remain running; the PWA does not connect to them. Do not regenerate credentials or copy tokens into browser settings. Development URL is **http://127.0.0.1:5180**; it was actually observed listening on IPv4 loopback.
+
+~~~powershell
+Set-Location 'F:\My\cd\cd.LUMOS'
+dotnet restore Lumos.slnx --artifacts-path artifacts/task0301/build
+dotnet build Lumos.slnx --no-restore --artifacts-path artifacts/task0301/build
+dotnet test Lumos.slnx --no-restore --no-build --artifacts-path artifacts/task0301/build --logger 'console;verbosity=minimal' --logger 'trx;LogFileName=mobile-owner.trx' --results-directory artifacts/task0301
+dotnet run --project src/Lumos.Mobile/Lumos.Mobile.csproj --no-restore --no-build --artifacts-path artifacts/task0301/build --launch-profile http
+~~~
+
+Open http://127.0.0.1:5180 in a local browser. Ctrl+C stops only this terminal's Mobile host. If5180 is occupied, inspect its owner before selecting another reviewed loopback-only port; do not stop existing owner processes. If rebuilding these same Mobile artifacts while this host is active, stop/restart **only the Mobile host** after build so .NET's static-asset metadata/integrity/compression paths are refreshed. Cloud/Agent are unrelated and must remain untouched. Isolated build paths avoid their locked ordinary outputs.
+
+### Public offline shell verification (separate publish/host)
+
+Requires already installed Node (verified24.13.1) for the optional dependency-free test host/scripts. No npm install, browser downloads, login or AI usage is needed. Publish, then keep the local static host running in its own terminal:
+
+~~~powershell
+dotnet publish src/Lumos.Mobile/Lumos.Mobile.csproj -c Release --no-restore --artifacts-path artifacts/task0301/build -o artifacts/task0301/publish
+node scripts/Serve-MobileShell.mjs
+~~~
+
+Open http://127.0.0.1:5181, allow the public service worker to finish installing, then normally reload once so it controls the page. In browser developer tools switch network offline and normally reload Home or /settings; the UI should remain explicit about disconnected/unavailable features. Return online afterward. Do not use a hard/shift reload to judge worker caching: Chrome intentionally bypasses the worker for that navigation. Initial online install and retained browser storage are required; eviction is possible. Development5180 intentionally has no offline fetch handler.
+
+Android/desktop: browser menu install if offered. iOS Safari: Share → Add to Home Screen where available. No universal automatic install prompt, LAN/public listener, real mobile connection or HTTPS deployment has been verified. A phone's localhost is not the PC; actual phone access needs a separate approved HTTPS setup, not a0.0.0.0/CORS workaround.
+
+### Reproducible automatic shell/browser checks
+
+With the matching dev/published host running:
+
+~~~powershell
+node --test scripts/Verify-MobileShell.mjs
+node scripts/Verify-MobileBrowser.mjs
+node scripts/Verify-MobileBrowser.mjs --published
+~~~
+
+Browser script requires the already installed Chrome at its documented Windows path. It launches a fresh repo-local headless profile with a minimal environment, never the owner's browser/profile, and closes its own browser. It makes no backend/Gemini/Codex request. Published mode captures actual viewport screenshots to docs/images/task0301 and writes sanitized JSON evidence under ignored artifacts/task0301. No physical device/install claim. No --no-sandbox flag or permission bypass. Optional SDK native wasm-tools optimization was not installed; its publish recommendation is informational, not a passed mobile performance gate.
+
+### Owner manual checklist — still requires owner review
+
+- Launch the actual local app; check browser console/network for unexpected errors or remote requests.
+- Review branding, spacing/contrast, keyboard Tab/skip link/focus and touch controls at phone/tablet/desktop/landscape/zoom; scroll all content above bottom navigation.
+- Visit /onboarding and /avatars; choose Male/Female, return Home, reload, switch from Settings; inspect both pressed states and persistence notice.
+- Change language/motion; reload. Confirm language is currently a saved preference, not full translated UI; OS reduced motion also applies.
+- With synthetic corrupted UI preference only, reload and verify safe default recovery; blocked storage should report tab-only persistence. Do not put credentials into storage.
+- Navigate Home/Chat/Devices/Tasks/Approvals/Settings/Login and an unknown route. Check honest unavailable/unknown states and disabled microphone/send/sign-in. No session or execution success should appear.
+- Confirm missing human images have explicit placeholders/no repeated failed requests. For future approved import, follow AVATAR_ASSET_SPEC, flip only corresponding import flags and rebuild; inspect face containment and broken-image fallback.
+- Check manifest/install menu and iOS instructions where supported; review actual installed icon/safe areas on real devices when an approved HTTPS environment exists.
+- Verify published offline shell as above; confirm no API/auth/private responses in Cache Storage and no queued/replayed operation. Close all app tabs and reopen online to test version updates.
+- Confirm no microphone/camera permission request at startup or interaction; actual human animation/voice/wake word remain unavailable.
+- Review Task03.01 exit criteria. Codex isolation gate remains OPEN; no actual generation/repository review is authorized.
+
+Actual screenshots: [desktop](images/task0301/home-desktop.png), [phone viewport](images/task0301/home-mobile.png), [landscape](images/task0301/home-landscape.png), [Settings](images/task0301/settings-mobile.png). They show a real headless browser with emulated viewports, not physical phones. Exact signatures/source/config/test behavior: CODE_REFERENCE_TASK_0301. Security/runtime patch limitation: MOBILE_SECURITY/BUG_TRACKER. Do not start03.02 or push automatically.
+
 ## Task02.04 — Codex preflight and separate Owner approval
 
 **Production Codex generation/actual repository review are disabled.** The runtime has no enable switch. Read CODEX_INTEGRATION, CODEX_RUNTIME, WORKSPACE_SECURITY and TASK_APPROVAL before configuration. Supported CLI flags do not close the effective isolation/auth/config/extensions/tree-containment gates. Tests/fake process success are not live proof.

@@ -1,5 +1,25 @@
 # Development tracker
 
+## Task03.01 — current independent Mobile foundation,2026-12-21
+
+| Acceptance criterion | Verified evidence/status |
+|---|---|
+| Owner architecture/avatars | Blazor WASM PWA and male/female human concepts explicitly approved; Phase03 independent of open Codex gate |
+| Existing baseline | Clean main0e93fe2; restore; build0 warnings/errors28.65s;320/320 passed,22s,baseline.trx |
+| Project/reference boundary | Seventh project Mobile net10/C#14, zero references; unchanged backend graph and regression cases |
+| UI/design/screens | Nine screens/not-found, design tokens/approved logo, responsive portrait/landscape, actual headless screenshots |
+| Appearance preferences | Male/Female and language/motion validated/persisted; corrupted/denied storage fallback, serialized updates/cancellation |
+| PWA boundaries | Standalone manifest; publish-only hash-listed public shell, no API/auth/private/write/Authorization/query cache or replay |
+| Regression/source checks | Expanded363 .NET cases pass;9 actual-JS worker/preference tests pass; final exact commands/output in DEV_LOG |
+| Browser verification | Real isolated Chrome DOM/routes/selection/reload/manifest/keyboard and published offline shell verified; console/network final result in DEV_LOG |
+| Missing human images | Both approved PNGs absent; explicit placeholders/import procedure, no substitute identity/3D claim |
+| Security gates | No browser API/auth/secrets/media/execution; Cloud remains IPv4 loopback; Codex production gate unchanged/OPEN |
+| Maintenance follow-up | Mobile vulnerable template package corrected to10.0.16; installed ASP.NET shared-runtime patch review remains OPEN |
+| Still pending | Owner visual/exit review, approved asset import, physical Android/iOS/install/a11y/performance checks, separate03.02 auth/API authorization |
+| Publication/next task | Owner explicitly authorized GitHub publication after the implementation report;03.02 not started; verification/review gates unchanged |
+
+No percentages or claim of whole Phase03/Phase02 security closure. Historical task tables/evidence below are preserved and superseded only where they state Mobile/Phase03 unstarted. PHASE_03 is the active roadmap.
+
 ## Task02.04 — verified infrastructure and open security acceptance
 
 | Criterion | Actual evidence/status |

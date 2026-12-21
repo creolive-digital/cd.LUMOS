@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#070D18" />
+    <meta name="description" content="LUMOS Personal AI — Your Voice. Your World. Your AI. Local interface foundation." />
+    <meta name="apple-mobile-web-app-title" content="LUMOS" />
+    <title>LUMOS Personal AI</title>
+    <base href="/" />
+    <link rel="preload" id="webassembly" />
+    <link rel="stylesheet" href="css/app.css" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="images/lumos-logo.png" />
+    <link rel="apple-touch-icon" href="images/lumos-logo.png" />
+    <script type="importmap"></script>
+</head>
+<body>
+    <div id="app"><div class="startup-splash" role="status"><img src="images/lumos-logo.png" width="144" height="144" alt="LUMOS Personal AI" /><strong>A little brighter.</strong><span>Loading your local preview…</span></div></div>
+    <div id="blazor-error-ui" role="alert">The local preview could not continue. <a href="/" class="reload">Reload</a></div>
+    <noscript>LUMOS requires JavaScript and WebAssembly. No authentication or AI request has been made.</noscript>
+    <script src="js/preferences.js"></script>
+    <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
+    <script src="js/register-worker.js"></script>
+</body>
+</html>

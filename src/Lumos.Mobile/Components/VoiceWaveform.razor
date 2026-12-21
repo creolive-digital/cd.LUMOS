@@ -1,0 +1,4 @@
+<div class="voice-waveform" role="img" aria-label="Inactive voice waveform. No audio is being captured.">
+    @for (var index = 0; index < 29; index++) { <span style="@($"--bar:{Heights[index % Heights.Length]}px")"></span> }
+</div>
+@code { private static readonly int[] Heights = [4, 7, 11, 6, 15, 23, 12, 29, 18, 35, 22, 13, 27, 17, 9]; }

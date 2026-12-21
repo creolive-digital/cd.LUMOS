@@ -1,5 +1,25 @@
 # Bug tracker
 
+## Task03.01 implementation verification and maintenance findings
+
+### BUG-003 — SDK template dependency advisory (Mobile resolved; shared-runtime follow-up OPEN)
+
+The installed10.0.404 Blazor template selected Microsoft packages10.0.15, pulling Microsoft.Extensions.Validation10.0.15. Actual restore/build emitted NU1903 for CVE-2026-136568/GHSA-rqwp-67g9-2w53 (initial build1 warning,0 errors). Reviewed official Microsoft advisory and changed only the new Mobile direct WebAssembly/DevServer references to10.0.16; restored Validation10.0.16 and build returned0 warnings/errors without audit suppression. This was an implementation dependency finding, not an owner credential incident.
+
+The advisory also covers ASP.NET Core shared runtimes<10.0.16. Local --list-runtimes still reports newest installed10.0.15. Owner runtime patch/restart maintenance is OPEN and is not resolved by browser NuGet packages. No SDK/runtime installation/update or existing owner process restart was performed. Existing loopback/Owner auth reduces exposure, not a patch-compliance guarantee. A separate reviewed maintenance task is recommended.
+
+### BUG-004 — external linked logo empty in development (resolved)
+
+Initial csproj external Content link published the approved logo correctly but development static-web-asset mapping returned an empty200 response/naturalWidth0. Actual headless assertion failed. Replaced the link with a byte-identical wwwroot/images/lumos-logo.png copy, preserved original SHA256 and added equality test. Development/published branding checks must pass; no image identity/edit/resize was performed.
+
+### BUG-005 — reduced-motion checkbox literal checked value (resolved)
+
+Actual headless selection test timed out because HTML checked="Preferences.Current.ReducedMotion" was a nonempty literal, making the checkbox initially checked. Corrected to the Razor boolean expression; browser regression now checks initial false, actual click, persisted true and motion class after reload. This was a new UI implementation defect, not a change to OS accessibility settings.
+
+Other recorded test-fixture failures: Cache.match mock initially reused a consumed Response (fixed to clone like the real API); published test host initially404ed unknown extensionless UI routes (fixed public SPA fallback with reserved API/auth rejection); hard reload bypassed the worker (test now normal reload with network cache disabled); a rebuilt active Mobile host retained stale static-asset metadata (restart only the task-owned Mobile host, plus wait for styled DOM). Historical failures are retained in DEV_LOG; they do not count as acceptance passes. CUA browser tool initialization failed; actual screenshots use an isolated installed Chrome test harness instead.
+
+Task02.04 isolation/auth/config/extensions/process containment remains OPEN with production generation disabled. BUG-001/002 and all historical owner evidence below remain unchanged.
+
 ## Task02.04 validation notes and security gate
 
 No new owner credential incident. Owner13:32 AI-tool success supersedes pending live checks. Open effective Codex isolation/auth/config/extensions/tree-containment gates are tracked in WORKSPACE_SECURITY; generation remains disabled and these are not marked resolved.

@@ -1,0 +1,11 @@
+<section class="settings-section panel"><div class="section-heading"><span class="section-icon"><Icon Name="@IconName" /></span><div><h2>@Title</h2><p class="muted small">@Description</p></div></div>@ChildContent</section>
+@code {
+    /// <summary>Section heading.</summary>
+    [Parameter] public string Title { get; set; } = "";
+    /// <summary>Brief, escaped help text.</summary>
+    [Parameter] public string Description { get; set; } = "";
+    /// <summary>Decorative allowlisted icon key.</summary>
+    [Parameter] public string IconName { get; set; } = "settings";
+    /// <summary>Typed local settings controls.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

@@ -1,0 +1,26 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject PreferenceStore Preferences
+<div class="app-shell @(Preferences.Current.ReducedMotion ? "reduce-motion" : "")">
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <LumosHeader />
+    <LumosBottomNavigation />
+    <main id="main-content" tabindex="-1">
+        @if (!Preferences.IsReady) { <LoadingState /> }
+        else
+        {
+            <ErrorBoundary><ChildContent>@Body</ChildContent><ErrorContent><ErrorState /></ErrorContent></ErrorBoundary>
+        }
+    </main>
+    <footer class="app-footer"><span>Your Voice. Your World. Your AI.</span><span>Foundation preview · no backend connection</span></footer>
+</div>
+@code {
+    private readonly CancellationTokenSource _lifetime = new();
+    /// <inheritdoc />
+    protected override void OnInitialized() => Preferences.Changed += Refresh;
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender) { if (firstRender) await Preferences.InitializeAsync(_lifetime.Token); }
+    private void Refresh() => _ = InvokeAsync(StateHasChanged);
+    /// <summary>Unsubscribes UI notifications and cancels pending preference interop.</summary>
+    public void Dispose() { Preferences.Changed -= Refresh; _lifetime.Cancel(); _lifetime.Dispose(); }
+}

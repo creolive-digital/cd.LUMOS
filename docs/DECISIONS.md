@@ -1,5 +1,25 @@
 # Architecture decision log
 
+## Task03.01 decisions —2026-12-21
+
+### ADR-032 — independent standalone browser foundation
+
+Owner approved .NET10 Blazor WASM PWA/C#14 and mobile-first screens. Choose the supported empty standalone PWA template, no production references/backend client/auth/secret configuration. Preserve existing Cloud127.0.0.1 and role/auth/protocol/resilience. Scoped UI preferences and component-local state only. Browser authentication/text remain03.02. Phase03 explicitly proceeds independently of the OPEN Task02.04 Codex isolation gate; no override or actual generation. Alternatives rejected: expose existing owner bearer token to WASM, wildcard CORS/LAN development, fake sessions/data.
+
+### ADR-033 — explicit approved portrait placeholders and static rendering seam
+
+Only exact owner-approved male/female PNGs may be imported. Neither was present; use labeled geometric placeholders and deliberate import flags plus image-error fallback. Copy the approved1254px logo byte-identically into wwwroot because an external Content link produced an empty development response; preserve the root hash. No download/new identity/3D/paid service. AvatarPortrait remains the extension point; GLB rig/morph/viseme/licensing/budget requirements are a separate deliverable. System font fallback avoids remote/font-license dependencies.
+
+### ADR-034 — closed nonsecret appearance persistence
+
+Fixed versioned localStorage key contains only avatar/language/motion. Strict length/depth/version/enum/duplicate/additional-field checks; storage failure means tab memory, never raw error or silent authentication. Serialize updates through a gate, use cancellation for interop. OS reduced motion always respected; English UI currently, language preference retained for future integration. No conversation/task/session/token storage or cross-tab guarantee.
+
+### ADR-035 — publish-only public shell cache and explicit verification
+
+Adopt .NET development/published worker split. Build-list+explicit path allowlist/integrity, same-origin GET only; no auth/API/private/config/query/Authorization/write interception, runtime response cache or offline replay. Fixed public navigation routes; normal version waiting/old-cache invalidation. Android browser/iOS manual guidance without a universal install prompt. Future same-origin HTTPS server session requires separate security review.
+
+Initial template10.0.15 Validation advisory was resolved by direct Mobile Microsoft packages10.0.16, not warning suppression. Existing installed shared-runtime patch compliance remains an owner-maintenance issue. Node built-in VM/Cache tests and an installed Chrome isolated profile avoid new testing dependencies; headless pixels/DOM/offline evidence is separate from phone/install/performance acceptance. Actual browser verification caught and fixed a boolean checkbox binding defect; no fake test claims.
+
 ## Task02.04 decisions — 2026-12-21
 
 ### ADR-028 — Agent-only read-only runtime and additive protocol

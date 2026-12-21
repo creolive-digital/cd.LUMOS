@@ -4,6 +4,7 @@
     <Project Path="src/Lumos.Brain/Lumos.Brain.csproj" />
     <Project Path="src/Lumos.Cloud/Lumos.Cloud.csproj" />
     <Project Path="src/Lumos.Contracts/Lumos.Contracts.csproj" />
+    <Project Path="src/Lumos.Mobile/Lumos.Mobile.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Lumos.Tests/Lumos.Tests.csproj" />

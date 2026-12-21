@@ -1,0 +1,22 @@
+@page "/"
+@inject PreferenceStore Preferences
+<PageTitle>LUMOS · Your personal AI</PageTitle>
+<section class="home-layout">
+    <div class="home-intro">
+        <span class="eyebrow"><span class="tiny-line"></span> MEET YOUR PERSONAL AI</span>
+        <h1>Your world.<br /><span>A little brighter.</span></h1>
+        <p class="intro-copy">A familiar face. A space to think.<br />Your personal AI, taking shape.</p>
+        <div class="home-actions"><a href="/chat" class="button primary"><Icon Name="chat" />Explore text chat<Icon Name="arrow" /></a><a href="/onboarding" class="text-link">Get to know LUMOS <span>↗</span></a></div>
+        <div class="home-notes">
+            <a class="feature-note" href="/avatars"><span class="section-icon"><Icon Name="user" /></span><div><strong>Make it feel like you</strong><p>Choose your LUMOS avatar</p></div><Icon Name="arrow" /></a>
+            <a class="feature-note" href="/approvals"><span class="section-icon"><Icon Name="shield" /></span><div><strong>Always in your control</strong><p>Approvals stay with the owner</p></div><Icon Name="arrow" /></a>
+        </div>
+        <div class="local-note"><span class="status-dot"></span><p>You're exploring the local interface.<br />Secure sign-in and live features are not connected.</p></div>
+    </div>
+    <section class="assistant-panel panel" aria-label="LUMOS assistant portrait preview">
+        <div class="portrait-topline"><span class="eyebrow">LUMOS</span><a href="/avatars" class="portrait-change">Change avatar <Icon Name="user" /></a></div>
+        <AvatarPortrait Choice="Preferences.Current.Avatar" />
+        <div class="portrait-bottom"><AssistantStateIndicator /><VoiceWaveform /><VoiceControlPanel /></div>
+    </section>
+    <div class="wake-word-note"><span>HEY LUMOS</span> A future way to begin. Wake-word listening is not active.</div>
+</section>

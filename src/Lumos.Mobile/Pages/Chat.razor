@@ -1,0 +1,11 @@
+@page "/chat"
+<PageTitle>Conversation · LUMOS</PageTitle>
+<section class="page-heading"><span class="eyebrow">A SPACE TO THINK</span><h1>Let's talk. Soon.</h1><p>Your conversations will begin here after secure browser sign-in is implemented.</p></section>
+<section class="chat-layout panel">
+    <div class="chat-header"><span><strong>LUMOS</strong><small>Text conversation</small></span><ConnectionIndicator /></div>
+    <EmptyState IconName="chat" Label="TEXT CHAT NOT CONNECTED" Title="Room for your next idea." Description="No conversation has been loaded or sent. Live text integration belongs to Task 03.02.">
+        <a class="button secondary" href="/login">View sign-in information<Icon Name="arrow" /></a>
+    </EmptyState>
+    <div class="chat-composer"><label class="sr-only" for="message">Message unavailable until secure sign-in</label><textarea id="message" rows="1" placeholder="Secure chat is coming soon…" disabled></textarea><button class="icon-button" disabled aria-label="Send unavailable"><Icon Name="arrow" /></button></div>
+    <p class="muted small">Nothing you type is sent or stored. Message entry is disabled in this preview.</p>
+</section>

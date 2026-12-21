@@ -1,5 +1,20 @@
 # Engineering concepts — living learning notes
 
+## Task03.01 concepts grounded in the PWA
+
+- **WebAssembly/standalone Blazor:** the browser downloads inspectable public .NET assemblies/runtime. Program.cs mounts Razor components; this is not an authenticated server circuit and cannot safely contain server secrets.
+- **Razor components/parameters:** AvatarPortrait takes AvatarChoice and PortraitSize; AvatarSelector emits EventCallback<AvatarChoice>. Parent/store owns state, so rendering cannot grant authority. Plain strings are escaped; no untrusted raw HTML.
+- **Scoped dependency injection:** one PreferenceStore per WASM app/tab, not a server session. Component state/Changed subscription is disposed by MainLayout. No unnecessary conversation/device/task global store.
+- **Immutable preferences and schema validation:** UiPreferences with-expressions create a new nonsecret value. PreferenceCodec allows exactly version/avatar/language/reducedMotion, known names and bounded JSON; extra fields or malformed storage reset safely. Enum parsing alone would accept numeric strings, so the wire format checks explicit names.
+- **Concurrency/cancellation:** SemaphoreSlim serializes asynchronous JS storage calls. Caller CancellationToken cancels gate/interop; storage denial produces an honest memory-only UI. It provides no cross-tab sync or durable application-task guarantee.
+- **JavaScript interop:** two fixed lumosPreferences functions bridge localStorage. This is a reviewed storage seam, not a generic command/eval bridge. Future avatar interop is only a documented design, not implemented voice/WebGL.
+- **PWA manifest/service worker:** metadata enables browser installation where supported; the published worker precaches hash-listed public assets. This is not universal install support or an authenticated offline API. Browser storage can be evicted.
+- **Cache boundaries/update lifecycle:** fixed public routes/static assets only, no auth/API/queries/Authorization/writes; no runtime cache or replay. New versions wait for old windows to close; activation deletes only older LUMOS shell caches. Development intentionally has no offline worker.
+- **Responsive layout/accessibility:** CSS tokens, safe-area padding, mobile nav, keyboard skip/focus/route headings and disabled controls. OS/user reduced motion disables transitions; static waveform is not microphone evidence.
+- **Authentication shell versus authorization:** Login has no credential inputs and a disabled button; displaying pages cannot create a session, approve a task or access backend data. The future same-origin HTTPS session boundary is separately reviewed.
+- **Static portrait versus rigged animation:** PNGs have no skeleton/morphs/visemes. AvatarPortrait can later host a separately reviewed GLB renderer; Sinhala/English audio timing, GPU budgets and natural motion must be measured rather than inferred.
+- **Verification layers:**363 xUnit cases include original320;9 Node tests execute actual storage/worker code with synthetic environment; an isolated real headless browser tests rendering/transport-free UI and published offline behavior. Emulated viewport screenshots are not physical Android/iOS certification. A failed assertion is recorded, fixed and rerun, never marked passed without evidence.
+
 ## Task02.04 concepts from actual code
 
 | Concept | Implementation and consequence |

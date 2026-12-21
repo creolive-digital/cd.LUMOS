@@ -1,5 +1,11 @@
 # Project specification — baseline v0.1
 
+## Current owner-approved scope — Task03.01,2026-12-21
+
+Blazor WebAssembly PWA with .NET10/C#14, separate browser-only project, responsive premium design and approved male/female static portrait choice. If exact owner files are absent, use explicit placeholders and documented import; no unrelated identities or3D claim. Persist only validated avatar/language/reduced-motion preferences. Provide honest disconnected shells for the nine requested screens, safe manifest/published offline shell and a reviewed future avatar extension boundary.
+
+No browser auth/backend/API/voice/media permissions, rigged model, native project, Codex generation, network exposure or deployment. Actual authentication/text integration belongs to separately authorized03.02. Owner permits Phase03 independently while Task02.04 isolation/config/auth/process containment gate stays OPEN and production Codex execution remains disabled. Preserve backend auth/loopback/resilience/correlation and historical evidence. PHASE_03 is the active plan; older no-mobile/Phase03 boundaries below are historical where superseded.
+
 ## Current authorized scope — Task02.04
 
 Implement only owner-approved read-only Codex review infrastructure. Codex runs on Agent, never Cloud; Gemini proposes with a separate explicit opt-in and cannot approve, cancel or launch. Exact immutable workspace ID/device/kind/instruction/limits bind a single-use Owner decision. Workspace paths/executable/options are trusted local configuration only. Long-running work is asynchronous/bounded, typed protocol/evidence authoritative; no automatic replay or source/output transfer to Gemini.

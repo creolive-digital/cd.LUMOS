@@ -1,0 +1,26 @@
+<div class="avatar-portrait @Size.ToString().ToLowerInvariant()" data-avatar="@Choice" data-renderer="static">
+    @if (AvatarAssets.IsAvailable(Choice) && !_imageFailed)
+    {
+        <img class="human-portrait" src="@AvatarAssets.Path(Choice)" alt="@($"Selected {Choice.ToString().ToLowerInvariant()} LUMOS avatar. Static image.")" @onerror="ImageFailed" />
+        <span class="asset-caption">STATIC PORTRAIT</span>
+    }
+    else
+    {
+        <div class="portrait-grid" aria-hidden="true"></div><div class="portrait-ring" aria-hidden="true"></div>
+        <div class="portrait-placeholder" role="img" aria-label="@($"{Choice} avatar placeholder; approved portrait not imported")">
+            <div class="silhouette-head"></div><div class="silhouette-body"></div>
+        </div>
+        <div class="placeholder-caption"><span class="eyebrow">YOUR LUMOS · @Choice</span><strong>Portrait coming into focus.</strong><span>Approved human image not imported</span></div>
+    }
+</div>
+@code {
+    private bool _imageFailed;
+    private AvatarChoice _previous;
+    /// <summary>Validated portrait identity; invalid values fall back through AvatarAssets.</summary>
+    [Parameter] public AvatarChoice Choice { get; set; } = AvatarChoice.Female;
+    /// <summary>Layout size only, never rendering capability.</summary>
+    [Parameter] public PortraitSize Size { get; set; } = PortraitSize.Hero;
+    /// <inheritdoc />
+    protected override void OnParametersSet() { if (_previous != Choice) _imageFailed = false; _previous = Choice; }
+    private void ImageFailed() => _imageFailed = true;
+}

@@ -1,0 +1,20 @@
+<fieldset class="avatar-selector">
+    <legend>Choose your LUMOS avatar</legend>
+    <div class="avatar-options">
+        @foreach (var choice in Enum.GetValues<AvatarChoice>())
+        {
+            <button type="button" class="avatar-option @(Selected == choice ? "selected" : "")" aria-pressed="@(Selected == choice)" @onclick="() => SelectedChanged.InvokeAsync(choice)">
+                <AvatarPortrait Choice="choice" Size="PortraitSize.Thumbnail" />
+                <span class="avatar-option-label"><strong>@choice</strong><span class="selection-check"><Icon Name="@(Selected == choice ? "check" : "plus")" /></span></span>
+                <small>Approved concept · image pending</small>
+            </button>
+        }
+    </div>
+    <p class="muted small">You can change this anytime in Settings. Static portraits; animation is a future feature.</p>
+</fieldset>
+@code {
+    /// <summary>Current validated nonsecret avatar selection.</summary>
+    [Parameter] public AvatarChoice Selected { get; set; }
+    /// <summary>Reports only an allowlisted enum choice; parent persists it.</summary>
+    [Parameter] public EventCallback<AvatarChoice> SelectedChanged { get; set; }
+}

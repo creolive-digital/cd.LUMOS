@@ -1,5 +1,13 @@
 # Architecture — implemented foundation and proposed runtime
 
+## Current Task03.01 — isolated browser-only PWA
+
+Lumos.slnx now contains seven projects. Lumos.Mobile is a standalone Microsoft Blazor WebAssembly PWA with **zero project references**, two Microsoft10.0.16 packages and no HttpClient/auth/provider/Agent/runtime service. Existing edges remain exactly Cloud→Brain/Contracts, Brain→Contracts, Agent→Contracts, GeminiVerify→Brain and Tests→the four backend projects. Tests compile-link the actual Mobile preference/asset files to avoid a test-to-WASM executable reference; a seventh architecture guard verifies zero Mobile edges.
+
+Mobile mounts App/Router/MainLayout with scoped PreferenceStore and component-local state. Its only JS boundary is nonsecret fixed-key storage plus public-shell registration. Rendering remains static; AvatarPortrait is the replacement seam for a future reviewed disposable WebGL adapter, not an implementation of Three.js/voice/animation. MOBILE_PWA contains the current architecture/preference sequence diagrams, AVATAR_ENGINE the future renderer seam, and MOBILE_SECURITY the proposed future same-origin HTTPS server-session boundary.
+
+Development UI listens only127.0.0.1:5180; optional published-shell host only127.0.0.1:5181. No Cloud listener/route/auth/CORS/provider state or Codex gate changed. No Mobile→Cloud traffic exists now; future same-origin HTTPS integration requires Task03.02 approval. Manifest/versioned cache holds only public build assets, never private runtime responses. Task02.04 generation/repository review remains unconditionally disabled; Phase03 does not certify its isolation. Earlier diagrams/counts below are historical checkpoints where superseded.
+
 ## Current Task02.04 — Agent-local review, Cloud approval
 
 No project edges/packages added; six projects and architecture guards preserved. Contracts adds separate Codex protocol1/typed states/requests/evidence. Cloud registers singleton CodexTaskCoordinator/limits and Owner routes, shares existing authenticated device registry. Agent owns queue/workspace/process boundary. Brain only proposes/observes through existing tool interface; no Agent or process reference in Cloud/Brain.

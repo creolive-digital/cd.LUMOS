@@ -1,0 +1,12 @@
+@page "/avatars"
+@inject PreferenceStore Preferences
+<PageTitle>Choose your avatar · LUMOS</PageTitle>
+<section class="page-heading"><span class="eyebrow">A FAMILIAR FACE</span><h1>Meet your LUMOS.</h1><p>Two approved human concepts. One personal preference.</p></section>
+<section class="panel avatar-selection-panel">
+    <AvatarSelector Selected="Preferences.Current.Avatar" SelectedChanged="SelectAsync" />
+    <p class="selection-summary" role="status">Selected: @Preferences.Current.Avatar · @(Preferences.StorageAvailable ? "saved on this browser" : "this tab only; storage unavailable")</p>
+    <a href="/" class="button primary">Continue to LUMOS<Icon Name="arrow" /></a>
+</section>
+@code {
+    private Task SelectAsync(AvatarChoice choice) => Preferences.UpdateAsync(Preferences.Current with { Avatar = choice });
+}

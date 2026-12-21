@@ -1,0 +1,17 @@
+<section class="empty-state panel" aria-labelledby="@_headingId">
+    <span class="empty-icon"><Icon Name="@IconName" /></span><span class="eyebrow">@Label</span><h2 id="@_headingId">@Title</h2><p>@Description</p>
+    @ChildContent
+</section>
+@code {
+    private readonly string _headingId = $"empty-{Guid.NewGuid():N}";
+    /// <summary>Decorative allowlisted icon key.</summary>
+    [Parameter] public string IconName { get; set; } = "shield";
+    /// <summary>Honest feature availability label.</summary>
+    [Parameter] public string Label { get; set; } = "NOT CONNECTED";
+    /// <summary>Plain text heading; Razor escapes untrusted text.</summary>
+    [Parameter] public string Title { get; set; } = "";
+    /// <summary>Plain text explanation of the current boundary.</summary>
+    [Parameter] public string Description { get; set; } = "";
+    /// <summary>Optional reviewed local links/help content, never model HTML.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

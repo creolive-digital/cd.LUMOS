@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "name": "LUMOS Personal AI",
+  "short_name": "LUMOS",
+  "description": "Your Voice. Your World. Your AI. Local interface foundation.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#070D18",
+  "theme_color": "#070D18",
+  "lang": "en",
+  "icons": [
+    { "src": "images/lumos-logo.png", "sizes": "1254x1254", "type": "image/png", "purpose": "any" }
+  ]
+}

@@ -1,0 +1,42 @@
+# Phase 03 — Mobile PWA and future voice/avatar roadmap
+
+## Owner authorization — 2026-12-21
+
+The owner approved Blazor WebAssembly PWA, ASP.NET Core .NET 10/C# 14, mobile-first responsive UI and the two male/female photorealistic human avatar concepts. Task03.01 may proceed independently of Task02.04. This supersedes older historical “no Phase03/mobile” scope statements only for the foundation described here.
+
+**Task02.04 effective Codex isolation/security acceptance remains OPEN. Real Codex generation and actual repository review remain disabled.** No gate was changed. Phase02 is not declared closed.
+
+## Task03.01 acceptance evidence
+
+| Criterion | Evidence/status |
+|---|---|
+| Existing baseline | Clean main 0e93fe2; isolated restore succeeded; build 0 warnings/errors,28.65s;320 passed,0 failed/skipped,22s; baseline.trx |
+| Browser architecture | Seventh project Lumos.Mobile, standalone .NET10 PWA; zero project references; no backend client/auth service |
+| Design/screens | Nine requested screens plus not-found, responsive token-based dark system; actual screenshot evidence under docs/images/task0301 |
+| Avatars | Male/female selection and Settings switching; exact assets absent, explicit placeholders; original logo copied byte-identically |
+| Preferences | Closed version1 schema; bounded parsing, corrupt/default recovery, serialized updates, blocked-storage memory fallback; xUnit and actual-browser checks |
+| Install/offline | Manifest and publish-only static shell; worker excludes API/auth/private data, writes, query and Authorization requests; update waiting behavior documented |
+| Final automated checks | Complete build0 warnings/errors12.86s; Release publish succeeded;363 .NET tests passed,0 failures/skips16s;9 Node worker/storage tests pass |
+| Browser/device verification | Installed Chrome159.0.8154.113 development9/published10 assertion groups pass;0 console errors/exceptions; published actual offline reload and /settings render; physical Android/iOS/install pending |
+| Browser safety | No credentials/API configuration/HttpClient/backend references, microphone/camera capture, session grants, request replay or fake execution |
+| Codex gate | Unchanged, OPEN; production isolation policy still denies real execution |
+| Missing deliverables outside this foundation | Actual approved human PNG import, physical-device/install/a11y/performance certification, secure browser authentication and live features |
+| Exit review | Owner UI/exit review pending; GitHub publication separately authorized after the report; no Task03.02 or deployment |
+
+No completion percentage. Conditional avatar placeholders satisfy the explicitly authorized missing-asset behavior; they do not implement realistic animated humans.
+
+## Proposed tasks and dependencies
+
+| Task | Scope | Dependencies and acceptance gate |
+|---|---|---|
+|03.01|PWA foundation/design/avatar selection|Current authorized task; build/regressions/public-shell/cache/preference checks; Owner UI review|
+|03.02|Secure browser authentication and real text chat|Separate approved same-origin HTTPS/server-session design; CSRF/origin/session/logout/cache review; Owner-only API mapping; no browser owner token|
+|03.03|Gemini Live voice/audio interruption|03.02; current official Live model/access/usage limits; consented microphone, bounded streaming and interruption tests|
+|03.04|Rigged male/female assets and renderer|Owner-approved licensed GLB/glTF with reviewed asset pipeline; WebGL/JS interop, static fallback and measured phone budgets|
+|03.05|Audio-to-viseme lip synchronization|03.03+03.04; timestamped audio/viseme clock; Sinhala/English compatibility evaluation|
+|03.06|Natural eye/head/facial animation|03.04+03.05; independent state controls, bounded animation, reduced motion|
+|03.07|Foreground Hey Lumos detection|03.03; supported detector/licensing, explicit foreground opt-in, energy/privacy/device evidence|
+|03.08|Device/task/approval integration|03.02 and authoritative existing backend evidence; role/ownership checks; Codex remains independently gated|
+|03.09|Android/iOS/performance/a11y/HTTPS|Prior UI/voice/avatar work; actual supported phones/browsers, installation/offline/update/secure-session tests and measured budgets|
+
+Wake word is branding only now. Background listening on a locked phone or closed PWA is not promised. Photorealistic 3D production is a separate asset/engineering deliverable and may extend the original21-day estimate. No automatic next task. Review [MOBILE_PWA](MOBILE_PWA.md), [MOBILE_SECURITY](MOBILE_SECURITY.md), [AVATAR_ASSET_SPEC](AVATAR_ASSET_SPEC.md) and [RUNBOOK](RUNBOOK.md).

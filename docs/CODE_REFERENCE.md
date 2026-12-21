@@ -1,5 +1,9 @@
 # Code reference
 
+## Current Task03.01 catalog
+
+[CODE_REFERENCE_TASK_0301.md](CODE_REFERENCE_TASK_0301.md) is the exact component/class/method/parameter/route/configuration/dependency/JavaScript/test catalog for the browser-only foundation. It defines shared behavior profiles covering inputs, outputs, call flow, validation, effects, exceptions, cancellation, examples, security and test references, then lists every new signature/path. The original backend catalogs remain authoritative for unchanged backend code. No Cloud endpoint or task protocol was added by Mobile.
+
 ## Current Task02.04 catalog
 
 [CODE_REFERENCE_TASK_0204.md](CODE_REFERENCE_TASK_0204.md) documents all new/changed classes/interfaces/functions/DTOs/enums/configuration/routes/scripts/tests with exact signatures/paths, inputs/outputs/effects/dependencies, errors/security/cancellation/examples/test references. Public APIs emit XML docs.

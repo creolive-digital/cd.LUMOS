@@ -1,5 +1,9 @@
 # Phase 02 — implementation and verification history
 
+## Independent Phase03 authorization —2026-12-21
+
+The owner now authorizes Task03.01 mobile foundation independently. This supersedes earlier no-Phase03 scope statements only for that bounded work. Task02.04 effective isolation/auth/config/extensions/whole-process containment acceptance remains OPEN, production Codex generation/actual repository review stays disabled, and no Phase02 security closure is inferred. Existing320 backend cases were independently rerun successfully before Mobile changes. See PHASE_03 for the active roadmap; historical evidence below is preserved.
+
 ## Active Task02.04 — infrastructure verified, live security gates open
 
 Owner's exact13:32 AI-tool evidence below supersedes older pending-AI-tool checkpoints. Task02.04 authorizes a controlled read-only review proposal/approval slice only, no Phase03.

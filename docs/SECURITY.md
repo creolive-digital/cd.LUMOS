@@ -1,5 +1,13 @@
 # Security requirements
 
+## Current Task03.01 — public browser shell, no backend credentials
+
+[MOBILE_SECURITY](MOBILE_SECURITY.md) is the current browser threat boundary. Lumos.Mobile has zero project references, no API/auth/provider client or backend settings. Login is informational/disabled, chat/mic disabled; no media permissions, raw model HTML, task/approval execution or fabricated status. Only closed nonsecret avatar/language/motion values persist. Published worker caches explicit public build files only and excludes auth/API/private/query/Authorization/non-GET requests; no offline queue/replay.
+
+Development UI and published test host are distinct loopback-only origins. Cloud IPv4 loopback/auth policies/CORS and all Codex gates remain unchanged. Owner allows Phase03 while Codex isolation acceptance is OPEN; actual generation/source review remains disabled. Future browser integration must use separately reviewed same-origin HTTPS/server-managed authentication, not owner bearer tokens in WASM/storage. Physical-device/production deployment assurance is not claimed.
+
+Mobile's template vulnerability warning was fixed with Microsoft10.0.16 packages and Validation10.0.16. Installed ASP.NET shared runtime10.0.15 is still within CVE-2026-136568's affected range; owner runtime patch/restart review is tracked separately, no automatic system update or owner process termination. Earlier sections retain historical security evidence/limitations where superseded.
+
 ## Current Task02.04 — owner approval plus hard isolation gate
 
 WORKSPACE_SECURITY is the authoritative list of open effective-isolation gates; TASK_APPROVAL defines auth/decision/state flow. Read-only cannot prove confidentiality. Production denies every Codex generation independently of model/Owner/config/script flags. No actual repository is enabled. Supported authenticated Codex usage under an isolated OS identity, effective config/MCP/plugins/hooks/skills/rules and full process containment remain unverified.
