@@ -1,0 +1,13 @@
+{
+  "requestTimeoutMilliseconds": 30000,
+  "maxAttemptsPerProvider": 2,
+  "baseBackoffMilliseconds": 250,
+  "maxBackoffMilliseconds": 5000,
+  "circuitFailureThreshold": 3,
+  "circuitOpenMilliseconds": 30000,
+  "providers": [
+    { "id": "gemini-primary", "credentialReference": "LUMOS_GEMINI_KEY_01", "model": "gemini-3.5-flash-lite", "priority": 10, "allowTransientFailoverTarget": false, "requestsPerMinute": 10 },
+    { "id": "gemini-secondary", "credentialReference": "LUMOS_GEMINI_KEY_02", "model": "gemini-3.5-flash-lite", "priority": 20, "allowTransientFailoverTarget": false, "requestsPerMinute": 10 },
+    { "id": "gemini-backup", "credentialReference": "LUMOS_GEMINI_KEY_03", "model": "gemini-3.5-flash-lite", "priority": 30, "allowTransientFailoverTarget": false, "requestsPerMinute": 10 }
+  ]
+}

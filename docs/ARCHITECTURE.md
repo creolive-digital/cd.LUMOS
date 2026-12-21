@@ -1,5 +1,24 @@
 # Architecture — implemented foundation and proposed runtime
 
+## Task 02.01 — standalone Gemini provider boundary
+
+Owner approved Phase 01 closure and this task on2026-12-20. `Lumos.Brain` is an independent class library with no project/NuGet dependencies; the existing SignalR Contracts remain separate. `Lumos.GeminiVerify` (tools console) references Brain. Tests reference Brain in addition to the previous three production projects; strict architecture cases now cover all six projects. Cloud/Agent continue to reference only Contracts. No provider HTTP endpoint, conversation or tool bridge is introduced. New architecture, request/credential flows and circuit transition diagrams are in GEMINI_INTEGRATION and API_KEY_MANAGEMENT.
+
+```mermaid
+flowchart LR
+    C[Cloud] --> K[Contracts]
+    A[Windows Agent] --> K
+    V[Owner-only GeminiVerify console] --> B[Lumos.Brain]
+    B --> E[Opaque referenced credentials]
+    B --> H[Single-attempt fixed-origin HTTPS adapter]
+    H --> G[Gemini Developer API]
+    T[Tests / synthetic stores and HTTP handlers] --> B
+```
+
+ProviderManager serializes local state with a cancellable semaphore: priority, local rate queue, observed health, availability circuit/cooldown and usage. Keys resolve lazily through ISecretStore only for the selected provider. Quota/billing/permission/policy rejection establishes a manager-wide hold; failover needs both caller and target configuration authorization and only covers availability failures. No hidden SDK retries, credential rotation or project-limit evasion. Default alternate targets disabled. Smoke creates independent diagnostic managers with one attempt each, fixed harmless text and capped output, after explicit owner charge acknowledgment.
+
+Cloud composition now uses WebApplication.CreateEmptyBuilder, explicit Kestrel/routing/console lifetime and in-memory safe settings. This removes ambient environment enumeration before source clearing, including unrelated Gemini credentials during normal transport tests. Existing loopback/role routes are unchanged;121 tests and a fresh separate-process local ping verify compatibility. No Gemini client/store is registered in Cloud or Agent. Existing in-memory task recovery/dedup limitations remain; new provider rate/circuit/usage state is also volatile and not a billing ledger. Live Gemini/project/model access remains unverified.
+
 ## Task 02 — implemented local connectivity
 
 The owner authorized Steps 2–4 on 2026-12-20. Project references are unchanged. Contracts contains transport-independent immutable DTOs, lifecycle/error enums and pure validation. Cloud composes a singleton credential set, singleton TaskCoordinator (registry plus atomic task store), header authentication, Owner/Device policies, HTTP routes and AgentHub. Agent has validated environment settings, outbound WebSocket SignalR lifecycle and PingExecutor/PingTool. The shared ASP.NET framework supplies server SignalR; Agent explicitly references SignalR.Client and Logging.Console 10.0.15. Tests use real sockets, not TestServer or transport mocks.

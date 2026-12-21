@@ -4,7 +4,7 @@
 | ADR-001 | LUMOS name; second orbital light-beam logo | User approved | Distinct from star logo |
 | ADR-002 | Mobile PWA rather than telephone gateway | User approved | No telephony dependency; mobile background limitations |
 | ADR-003 | C#/.NET cloud and Windows agent | Foundation and local transport implemented | .NET 10/C# 14 verified; desktop automation remains deferred |
-| ADR-004 | Gemini conversational model + Codex CLI | Proposed | Existing resources; verify API/model/account capabilities |
+| ADR-004 | Gemini conversational model + Codex CLI | Gemini provider infrastructure implemented; conversation/Codex deferred | Model/account access still requires owner live verification |
 | ADR-005 | Outbound SignalR; local first | Local transport implemented in Task 02; remote deferred | Minimize exposed PC surface; reconnect tested locally |
 | ADR-006 | Typed allowlisted tools; no arbitrary remote shell | Ping allowlist implemented; other tools deferred | Limits blast radius; more integration work |
 | ADR-007 | Scope Task 01 to solution foundation | Historical; Task 02 authorization supersedes scope restriction | Original gate preserved while each task followed owner authorization |
@@ -15,6 +15,11 @@
 | ADR-012 | Bounded atomic in-memory state and explicit acknowledgments | Implemented in Task 02 | Distinguish receipt, execution result and unknown outcome |
 | ADR-013 | Reconnect reconciles results without task replay | Implemented in Task 02 | Preserve live deduplication without promising durable delivery |
 | ADR-014 | Verify real Kestrel/WebSockets and separate processes | Implemented in Task 02 | Transport evidence, repeatable tests and local-only saved HTTP checks |
+| ADR-015 | Close Phase01; isolate Task02.01 provider infrastructure | Owner approved / implemented | Preserve evidence/limitations; no model-to-task/orchestration bridge |
+| ADR-016 | Referenced opaque credentials and empty host bootstrap | Implemented; owner review pending | No automatic value inspection or ambient Gemini-secret ingestion in tests |
+| ADR-017 | Explicit availability failover; global restriction hold | Implemented/tested | Avoid using multiple projects to evade quotas/billing/policy |
+| ADR-018 | Known/unknown usage and configurable decimal estimates | Implemented/tested | Honest uncertainty instead of invented zero charge |
+| ADR-019 | Guarded one-attempt independent owner probes | Implemented/tested offline; live pending | Verify each credential independently without hidden retries or raw output |
 
 New ADR: context, alternatives, decision, consequences, status, date and affected files.
 
@@ -71,3 +76,25 @@ Context: automatic reconnect does not retry initial connection and does not guar
 ### ADR-014 — Real local verification and saved contract checks
 
 Context: owner explicitly requires real end-to-end SignalR, deterministic bounded tests, no mocked substitution. Alternatives: mocked hub context only, TestServer only, or real Kestrel sockets plus actual executable smoke checks. Decision: preserve architecture tests and add pure boundary/idempotency tests plus real Kestrel/WebSocket tests. Synchronize registration/delivery with channels/TCS and poll externally visible state with deadlines. Add Windows PowerShell verification with ephemeral environment-only credentials, separate processes and listener inspection. Save three credential-free Postman v3 HTTP boundary requests; run signed out with --no-report-events. No cloud workspace/init is needed for this local-only task. Consequences: actual transport/security coverage and reviewable evidence; Windows executable script is platform-specific, Postman optional for normal .NET tests, runtime failure injection not exhaustive. Affected: Tests, scripts/Verify-LocalConnectivity.ps1, postman/collections/local-security, LOCAL_API, DEV_LOG. Status: implemented; results recorded in journal.
+
+## Phase 02 / Task 01 decisions — 2026-12-20
+
+### ADR-015 — Owner closure and isolated provider boundary
+
+Context: owner approved Phase01 closure with correlated real-process pong b9c5bdf2-0eb3-4da4-95d1-441ab6cd7845/loopback evidence and supplied the provider addendum. Alternatives: keep waiting for another broad task brief, or start model orchestration/Codex (explicitly excluded). Decision: addendum is sufficient actionable Task02.01 scope; create standalone Brain class library and small tools/GeminiVerify console, no Cloud provider endpoint or Agent reference. Tests add Brain and extend strict graph coverage to six projects. Consequences: reusable provider infrastructure without activating live calls/OS tools; future orchestration/wiring is a separate task. No new NuGet packages. Files: solution, new projects, tests, PHASE01/02, architecture/reference. Status: implemented; Task02.01 owner review pending, Phase01 closure explicitly approved.
+
+### ADR-016 — Lazy referenced secrets, no ambient ingestion
+
+Context: three owner-managed User environment keys exist; values must not enter agent context/files/logs or be changed. Alternatives: copy keys into settings, query/dump them for validation, install a vault SDK now, or resolve opaque leases lazily. Decision: configurable logical refs, Process precedence, explicit Windows User fallback for owner-only local verification, ISecretStore future seam, no raw getter/ToString/exception output. Tests inject synthetic readers/stores only. Replace Cloud's default builder-then-clear with CreateEmptyBuilder and explicit server/routing/lifetime to avoid initial enumeration of unrelated Gemini environment values. Consequences: no startup key probe/rotation, malformed Process overrides fail closed; User storage/managed-string release remain development limitations. Files: Credentials/ProviderConfiguration, CloudApplication, key/security/runbook docs and tests. Status: implemented and offline/local tested; production vault not implemented.
+
+### ADR-017 — Conservative resilience without quota escape
+
+Context: multiple Google projects must not be used to bypass service quotas/billing/policy. Alternatives: unconditional round-robin/fallback, retry every error, third-party retry SDK, or explicit scoped policy. Decision: fixed-origin single-attempt REST adapter, serialized priority manager, per-provider local rate queue, bounded jittered availability retry/Retry-After/circuit. Caller and target must both authorize availability failover. Known quota/billing/permission/policy responses create a manager-wide hold; local rate/auth/content/invalid/uncertain outcomes never trigger alternate routing. Consequences: intentionally conservative availability, no automatic quota recovery/reset; volatile local enforcement and cancellation cannot guarantee no upstream charge. Files: GeminiTransport/ProviderManager, integration/security docs, fake policy/HTTP tests. Status: implemented/tested; live compatibility pending owner.
+
+### ADR-018 — Honest usage/cost uncertainty
+
+Context: Google may omit usage on errors/cancellation; pricing depends on model/account/tier. Alternatives: estimate missing counts or assume failed work free, query billing automatically, or retain reported counts and unknown costs. Decision: per-provider attempt accounting, nullable essential counts, known partial totals, separate cache/thought counts, configured nullable USD rates; any unknown-cost attempt keeps aggregate cost null. No live billing lookup/hard budget claim. Consequences: cannot display a complete bill from partial data; owner config/reconciliation required. Files: TokenUsage/ProviderUsage DTOs, UsageTracker, API_USAGE_TRACKING, tests. Status: implemented/tested with synthetic prices only.
+
+### ADR-019 — Guarded diagnostics, not functional failover
+
+Context: owner wants one minimal independent generation per configured provider, explicit charge awareness, no automatic live requests. Alternatives: reuse normal retry/failover settings or duplicate REST in PowerShell. Decision: PS wrapper→guarded console→testable ProviderSmokeVerifier→same adapter/manager, one single-provider context/attempt each, target/request failover false, fixed harmless128-token prompt. Prints sanitized status/time/usage only; no generated content, headers or raw auth exceptions. False acknowledgment refuses before lookup. Consequences: a diagnostic restriction does not route a functional request to another project; repeated owner execution is another potential charge; successful live verification requires owner-run evidence. Files: smoke helper/console/script, fake tests/runbook/docs. Status: mocked/guard/syntax checks passed; live execution deliberately not performed.

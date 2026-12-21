@@ -1,4 +1,20 @@
 # Security requirements
+
+## Task 02.01 — referenced Gemini credentials and no-quota-escape boundary
+
+Phase 01 closure was explicitly approved; its local-only HTTP, environment credentials and volatile-task limitations remain in force. This task adds no model-to-task/OS execution path and no new listener/HTTP endpoint. Owner's existing LUMOS_GEMINI_KEY_01/02/03 values were not inspected or changed. Only reference names are configured/documented.
+
+Secrets resolve Process first, optionally Windows User for explicitly invoked local verification; nonempty malformed Process overrides fail closed. Unknown provider IDs cannot trigger arbitrary secret lookups. Opaque leases have no raw-value property, redact formatting and release references on disposal (managed string erasure is not guaranteed). ISecretStore is the future vault seam; User environment is plaintext local development storage, not a production vault. Normal tests use synthetic readers/mocks only; Cloud now starts from an empty configuration builder so it does not ingest unrelated environment keys.
+
+GeminiTransport fixes the HTTPS Google origin, sends keys only in x-goog-api-key headers, disables redirects/cookies for standard handlers, caps body/text size, bounds input/output and never logs/returns raw auth errors or request/response objects. Successful text redacts echoes of the active key but remains untrusted data; the verifier prints no generated text. Generation does not advertise tools; function-call/safety output is rejected, never executed. Custom stores/transports/handlers are trusted injected code and must obey these contracts.
+
+Availability failover needs explicit request permission plus approved target configuration. Quota/billing/permission/policy statuses stop the request and establish a manager-wide hold, including subsequent calls; they cannot route to another project. Local rate limits also stop rather than switch. Missing/invalid credentials, bad input, content blocks and uncertain network/deadline outcomes do not trigger automatic failover. Retry-After is never shortened; retry/backoff/circuit state is bounded/serialized. Retried/cancelled generations may still incur charges; accounting marks missing usage/cost unknown. This is not distributed quota enforcement or an invoice/hard spend cap. Do not reset/reconfigure instances, change priority or rotate projects/keys to bypass upstream conditions.
+
+Live verification requires owner execution with explicit possible-charge acknowledgment. Script/console/helper guards precede secret lookup; helper forces one independent attempt/provider, no retries or failover and128 output tokens. Each diagnostic is separately authorized, not routing an unsatisfied functional request around a quota failure. Never run it in normal tests/CI. It was not executed during implementation; live validation remains pending. No production secret-store integration, orchestration, execution, deployment, automatic commit or push is authorized here.
+
+Automated evidence includes synthetic precedence/lookup errors, secret echo/error redaction, quota/policy hold, two-gate availability failover, local rate blocking, deterministic HTTP Retry-After/backoff/circuit recovery, deadlines and mocked one-attempt smoke behavior. Targeted source/diff review is not a universal security proof; owner review and production threat work remain required.
+
+## Existing local transport requirements (preserved)
 - Private repository; never commit API keys, tokens or passwords. Use development secret store and secure production secret injection; redact logs.
 - Separate owner/device identities; verify authorization per task and result; TLS for remote transport. Do not expose PC ports. Use VPN/private access where practical.
 - Run as standard Windows user; use explicit allowed paths and tools. Avoid credential folders, browser passwords, work production data and unrelated repositories.

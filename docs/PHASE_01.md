@@ -1,6 +1,32 @@
 # Phase 01 — local connectivity and safe execution
 Target: establish the simplest end-to-end vertical slice before voice or VPS deployment.
 
+## Formal closure — owner approved, 2026-12-20
+
+The Phase 02 implementation addendum explicitly approves closing Phase 01 and proceeding with Task 02.01. The owner-side verification below (matching ID b9c5bdf2-0eb3-4da4-95d1-441ab6cd7845, Succeeded/pong, IPv4 loopback only) and earlier 45 passing tests/build evidence are preserved. Phase 01 is closed with the existing local HTTP, environment-credential and volatile-state limitations accepted as development limitations, not production readiness. Later pending-approval/hold wording below is retained as historical handoff evidence and is superseded by this approval. No deployment or automatic Git publication is authorized.
+
+## Owner verification evidence — 2026-12-20
+
+Environment: owner's Windows PC. The owner reported successfully executing:
+
+```powershell
+./scripts/Verify-LocalConnectivity.ps1
+```
+
+Actual output supplied by the owner (preserved verbatim):
+
+```text
+REAL PROCESS E2E: taskId=b9c5bdf2-0eb3-4da4-95d1-441ab6cd7845 resultTaskId=b9c5bdf2-0eb3-4da4-95d1-441ab6cd7845 status=Succeeded output=pong
+
+Verified Cloud listener: IPv4 loopback only.
+```
+
+This independently records owner-side real Cloud/Agent process communication, successful pong, exact task/result ID correlation and an IPv4-loopback-only Cloud listener. It is owner-supplied execution evidence, separate from the earlier implementation-agent test runs below; no additional owner-side test counts, timings, port or Postman results are inferred.
+
+Historical build/test evidence and known security limitations remain unchanged: isolated local HTTP/environment credentials are development-only; task persistence, recovery and deduplication are not restart-safe. This verification does not establish production security, remote readiness or formal phase closure. **Formal Phase 01 closure remains subject to explicit owner approval.**
+
+The owner also instructed proceeding with the previously authorized Phase 02 / Task 01. That task's detailed brief/acceptance criteria are not present in this checkout or fetched origin/main. The brief was requested; the owner replied `ok wait`. Phase 02 implementation is held pending that brief, independently of the separate Phase 01 closure decision.
+
 ## Active owner task — Task 02: Authenticated local SignalR (2026-12-20)
 
 Owner now authorizes the previously deferred Steps 2–4. Foundation architecture/startup review is acknowledged; independently rerun baseline build succeeded with 0 warnings/errors and all four existing architecture cases passed before implementation. Starting checkout: clean `main`, `95fd65b`. Implement only typed system.ping, separately authenticated owner/device roles, loopback HTTP/SignalR, bounded in-memory state, cancellation/reconnection and real transport tests. No Phase 02, deployment, arbitrary execution, automatic commit or push is authorized.
@@ -18,7 +44,7 @@ Task 02 supersedes the foundation-only restriction retained below as history. St
 - [x] Disconnect/reconnect, cached-result deduplication and graceful cancellation verified.
 - [x] Credential configuration fails closed; synthetic test credentials only; no credentials in application logs in tested flows.
 - [x] Documentation, contract, diagrams and reviewable command evidence updated; branding preserved.
-- [ ] Owner reviews final diff/security limitations and Phase 01 exit criteria.
+- [x] Owner approves Phase 01 closure in the Phase 02 implementation addendum (2026-12-20).
 
 Task 02 completion is subject to owner review. Later phases remain unstarted. See DEV_LOG for intermediate failures and final results; the original connectivity exit gate below now has implementation evidence.
 
@@ -75,7 +101,7 @@ Build solution and run tests. Verify authorized ping, rejection of unauthenticat
 - [x] Authenticated local ping returns pong with matching task ID (Task 02 real sockets and separate processes)
 - [x] Negative tests and offline behavior verified (Task 02 suite)
 - [x] Code reference, concepts, decisions, dev log and progress updated for the foundation
-- [ ] Owner reviews diff and approves next phase
+- [x] Owner approves Phase 01 closure and Phase 02 / Task 01 entry (2026-12-20 addendum)
 
 ## First Codex prompt
 Original prompt, retained for planning history (current Task 02 authorization and exclusions above take precedence): Read AGENTS.md and docs/PHASE_01.md plus referenced docs. Inspect the environment and existing repository first. Implement only the local Phase 01 vertical slice, using small reviewable changes. No external deployments, AI keys or unrestricted shell tools. Document every new public function and concept as specified in AGENTS.md. Run build and tests, report actual outputs and update phase tracker. Stop at the exit gate for owner review.

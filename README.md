@@ -1,16 +1,24 @@
 # LUMOS — Personal AI
 Your Voice. Your World. Your AI.
 
-Status: Phase 01 / Task 02 authenticated local SignalR connectivity implemented and verified on 2026-12-20; owner review pending. No Phase 02 or deployment has begun.
+Status: Phase 01 formally closed by owner approval on 2026-12-20. Phase 02 / Task 01 provider infrastructure is implemented and automatically verified; live Gemini verification remains pending explicit owner execution. No deployment or conversation/tool orchestration has begun.
 
 ## Start here
 1. Read `docs/PROJECT_SPEC.md` and `docs/ARCHITECTURE.md`.
 2. Preserve this README, AGENTS.md, documentation history and `LUMOS-logo.png`. Repository: https://github.com/creolive-digital/cd.LUMOS (created private during the earlier authorized publication).
 3. Install .NET SDK **10.0.404**, pinned by `global.json`; target framework is `net10.0`, language C# 14. SDK roll-forward is disabled.
-4. Read `docs/PHASE_01.md` for Task 02 authorization and `docs/RUNBOOK.md` for environment credentials and separate-terminal startup. Run as a standard user.
+4. Read `docs/PHASE_02.md` for the active provider task and `docs/RUNBOOK.md` for local startup and the owner-only Gemini smoke command. Run as a standard user.
 5. Record actual results in `docs/PROGRESS.md` and `docs/DEV_LOG.md`.
 
 Documentation index: PROJECT_SPEC (scope), ARCHITECTURE (design), PHASE_01 (first implementation), PROGRESS (phase tracker), CODE_REFERENCE (function catalog), CONCEPTS (learning notes), DEV_LOG (daily log), DECISIONS (design decisions), SECURITY (security rules), RUNBOOK (operations), AGENTS.md (Codex instructions).
+
+## Gemini provider infrastructure — Task 02.01
+
+`src/Lumos.Brain` supplies referenced credential resolution, a fixed-origin Gemini REST adapter, configurable priority providers, explicit availability failover gates, rate/cooldown/circuit controls and per-provider known/unknown usage/cost accounting. `tools/Lumos.GeminiVerify` is a guarded owner-only diagnostic; neither Cloud nor Agent references Brain or calls Gemini. There are six solution projects; production projects emit XML documentation. No new NuGet packages were added.
+
+The owner's three existing Windows User references are mapped in `config/gemini.providers.json`; values were never inspected, copied into agent context, modified or regenerated. Process overrides take precedence, with explicit Windows User fallback for the owner verifier. Normal provider tests use synthetic stores and mocked HTTP only. The Cloud test/host bootstrap no longer enumerates ambient environment configuration.
+
+Build:0 warnings/errors; automated tests:121 passed,0 failed/skipped, including the earlier local transport coverage and new provider tests. This does **not** prove live key/model/quota/billing access. See [Gemini integration](docs/GEMINI_INTEGRATION.md), [key management](docs/API_KEY_MANAGEMENT.md), [usage accounting](docs/API_USAGE_TRACKING.md) and [Task 02.01 reference](docs/CODE_REFERENCE_PHASE_02.md). Live smoke requires the owner to acknowledge possible charges; it makes at most one independent generation attempt per configured provider and prints sanitized metadata only. No live Gemini requests were made during implementation.
 
 ## Current local connectivity
 
@@ -43,4 +51,4 @@ dotnet build Lumos.slnx --no-restore
 dotnet test Lumos.slnx --no-build --no-restore --logger 'console;verbosity=normal'
 ```
 
-Foundation checkpoint: restore succeeded; Debug build had 0 warnings/errors; 4 architecture tests passed. That checkpoint did not establish runtime authentication. Subsequent owner-authorized publication and Task 02 connectivity are recorded separately in DEV_LOG. Gemini, desktop automation and deployment remain out of scope.
+Foundation checkpoint: restore succeeded; Debug build had 0 warnings/errors; 4 architecture tests passed. That checkpoint did not establish runtime authentication. Subsequent publication, Task02 connectivity and approved Phase01 closure are recorded separately in DEV_LOG. Gemini provider infrastructure is now authorized under PHASE02; orchestration, desktop automation and deployment remain deferred.

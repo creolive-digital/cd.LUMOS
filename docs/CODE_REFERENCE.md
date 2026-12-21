@@ -1,6 +1,10 @@
 # Code reference
 
-## Current Task 02 catalog
+## Current Phase 02 / Task 01 catalog
+
+See [CODE_REFERENCE_PHASE_02.md](CODE_REFERENCE_PHASE_02.md) for all new provider/credential/usage/smoke classes, interfaces, functions, DTOs, configuration properties, project references and test/tool signatures. [GEMINI_INTEGRATION.md](GEMINI_INTEGRATION.md), [API_KEY_MANAGEMENT.md](API_KEY_MANAGEMENT.md) and [API_USAGE_TRACKING.md](API_USAGE_TRACKING.md) supply the operational contracts/diagrams. Public APIs emit XML docs. No provider HTTP endpoint was added; existing local routes remain unchanged. Live Gemini verification is pending owner execution.
+
+## Phase 01 / Task 02 catalog (preserved)
 
 Authenticated local SignalR connectivity is implemented. See [CODE_REFERENCE_TASK_02.md](CODE_REFERENCE_TASK_02.md) for every current class/function, DTO field, configuration, dependency, endpoint, call flow, validation rule, exception/cancellation behavior and related test. [LOCAL_API.md](LOCAL_API.md) is the HTTP/wire contract. XML documentation accompanies public contract APIs and source summaries describe infrastructure/test members. Task 02 introduces no shell/model/desktop tools; only PingTool returns fixed pong.
 

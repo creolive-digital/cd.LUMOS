@@ -1,11 +1,11 @@
 # Development tracker
-Current evidence (2026-12-20): foundation reviewed for Task 02 authorization; authenticated local connectivity implemented and verified, final owner review pending. Estimates below remain historical planning ranges, not guarantees.
+Current evidence (2026-12-20): Phase 01 formally closed by explicit owner approval; owner-side correlated pong/loopback evidence preserved. Phase 02 / Task 01 provider infrastructure is implemented and automatically verified; live Gemini validation and Task 02.01 owner review remain pending. Estimates below are historical planning ranges.
 
 | Phase | Deliverable | Target effort (days) | Status | Evidence / actual |
 |---|---|---:|---|---|
 | 00 | Planning and starter documentation | — | Draft ready | This pack; owner review pending |
-| 01 | Foundation and authenticated local API/agent; no VPS work | 1–2 | Task 02 verified; owner exit review pending | Build 0 warnings/errors; 45 tests pass; real WebSocket and separate-process correlated pong |
-| 02 | Gemini tools and constrained Codex | 1–2 | Not started | — |
+| 01 | Foundation and authenticated local API/agent; no VPS work | 1–2 | Closed — owner approved2026-12-20 | Earlier clean build/45 tests; owner task/result b9c5bdf2-0eb3-4da4-95d1-441ab6cd7845, Succeeded/pong, IPv4 loopback only; development limitations retained |
+| 02 | Task01: Gemini providers; orchestration/Codex deferred | 1–2 | Task02.01 automated verification passed; live/owner review pending |121 tests pass, build0 warnings/errors; synthetic provider tests only; no live API call |
 | 03 | Mobile PWA and voice | 2–3 | Not started | — |
 | 04 | Desktop/browser automation | 3–5 | Not started | — |
 | 05 | Durable tasks, memory, reminders | 2–4 | Not started | — |
@@ -49,3 +49,37 @@ Five criteria have executable/file evidence; documentation has been updated and 
 | Owner exit review | Pending; subsequent GitHub publication separately authorized; no Phase 02 or deployment |
 
 No percentage or phase advancement is inferred from elapsed time. In-memory recovery, durable deduplication, full production identity/TLS and additional tools are not implemented. There is no known remaining build/test blocker. Next action is owner review of Task 02 and the Phase 01 exit gate.
+
+## Owner-side verification — 2026-12-20
+
+Historical evidence-recording checkpoint below initially kept closure pending; the subsequent implementation addendum explicitly approves Phase 01 closure. Its `ok wait` handoff is resolved. Evidence/security limitations remain unchanged; Phase 02 live verification is separate and still pending.
+
+Source: owner-reported successful execution on the owner's Windows PC of `./scripts/Verify-LocalConnectivity.ps1`.
+
+| Observed result | Actual owner-supplied evidence |
+|---|---|
+| Real process Cloud/Agent communication | `REAL PROCESS E2E` from the verification script |
+| Task/result correlation | Both IDs are `b9c5bdf2-0eb3-4da4-95d1-441ab6cd7845` |
+| Successful ping response | `status=Succeeded output=pong` |
+| Local listener restriction | `Verified Cloud listener: IPv4 loopback only.` |
+| Formal Phase 01 closure | Subsequently approved explicitly in the Phase02 addendum; original verification evidence preserved |
+
+Full verbatim output is preserved in PHASE_01 and DEV_LOG. Earlier automated/implementation-agent evidence remains intact; no owner-side build/test-suite/Postman run is claimed. Known development-authentication, local HTTP and volatile-state limitations remain in force. The owner's instruction to proceed is acknowledged; hold Phase 02 implementation while awaiting the task brief, as requested. No implementation, commit or push has occurred during this evidence-recording update.
+
+## Task 02.01 — verified criteria
+
+| Criterion | Actual evidence/status |
+|---|---|
+| Phase01 closure authorized | Explicit owner addendum; original owner verification preserved |
+| Referenced credential resolution | Synthetic Process/User precedence, mapping, missing/error/redaction tests pass; real values never inspected or changed |
+| Configurable priority providers | Configured three owner mappings; strict collection/model/reference/bounds validation and priority tests pass |
+| Authorized failover and no quota evasion | Both gates required; known quota/billing/policy manager hold and no fallback on auth/content/uncertain outcomes tested |
+| Rate/backoff/circuit/deadlines | Local limits, Retry-After, deterministic jitter/cooldown/recovery and cancellation tests pass |
+| Usage/cost accounting | Reported tokens/cached/thought totals, unknown usage/prices and configured decimal estimate tests pass |
+| Automated build/tests | Six-project Debug build0 warnings/errors;121 tests passed,0 failed/skipped; TRX under ignored artifacts/phase02 |
+| Existing local transport | Full prior coverage retained; fresh separate-process ID8afc2e91-fc2c-4fb9-99f3-54874806efe8 returns matching pong/IPv4 loopback after empty-bootstrap hardening |
+| Owner-only smoke protection | Mocked acknowledgment/one-attempt checks pass; PowerShell parsed without running; no-opt-in CLI returns expected2 before secret lookup |
+| Live Gemini verification | **Pending owner execution**; nonempty variables reported by owner do not establish valid API/model/quota/billing access |
+| Documentation/diff/owner review | Updated implementation catalog, diagrams/security/runbook/evidence; owner authorized GitHub publication2026-12-21; live verification and final task review remain pending |
+
+No percentages or whole-Phase02 closure asserted. Conversation orchestration, AI tool execution, Codex runtime, mobile, desktop and deployment remain unstarted. Next action: owner reviews Task02.01 and elects whether to run the explicitly charge-acknowledged smoke test.

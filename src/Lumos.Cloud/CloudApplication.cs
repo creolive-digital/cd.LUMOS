@@ -12,7 +12,8 @@ internal static class CloudApplication
     {
         ArgumentNullException.ThrowIfNull(credentials);
         if (port is < 0 or > 65535) throw new InvalidOperationException("Invalid local port.");
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        // Empty bootstrap avoids enumerating ambient environment credentials, including in normal tests.
+        var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions
         {
             Args = [], EnvironmentName = "Production", ContentRootPath = AppContext.BaseDirectory
         });
@@ -22,7 +23,9 @@ internal static class CloudApplication
         builder.WebHost.UseSetting(WebHostDefaults.ServerUrlsKey, "");
         builder.WebHost.UseSetting(WebHostDefaults.HttpPortsKey, "");
         builder.WebHost.UseSetting(WebHostDefaults.HttpsPortsKey, "");
-        builder.WebHost.ConfigureKestrel(options =>
+        builder.Host.UseConsoleLifetime();
+        builder.Services.AddRouting();
+        builder.WebHost.UseKestrel(options =>
         {
             options.Listen(IPAddress.Loopback, port);
             options.Limits.MaxRequestBodySize = 8192;

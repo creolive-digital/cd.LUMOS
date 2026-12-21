@@ -1,10 +1,14 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Lumos.Agent/Lumos.Agent.csproj" />
+    <Project Path="src/Lumos.Brain/Lumos.Brain.csproj" />
     <Project Path="src/Lumos.Cloud/Lumos.Cloud.csproj" />
     <Project Path="src/Lumos.Contracts/Lumos.Contracts.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Lumos.Tests/Lumos.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/Lumos.GeminiVerify/Lumos.GeminiVerify.csproj" />
   </Folder>
 </Solution>

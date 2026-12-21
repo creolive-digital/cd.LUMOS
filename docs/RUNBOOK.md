@@ -1,4 +1,65 @@
 # Setup and operations runbook
+
+## Phase 02 / Task 01 — provider infrastructure (current)
+
+Phase01 closure was approved in the addendum; its security limitations and exact owner pong remain in PHASE01. Do not modify/regenerate the owner's already configured Gemini keys. Current source names only LUMOS_GEMINI_KEY_01/02/03; do not print values, dump environment/configuration or put credentials in command-line arguments.
+
+Build and normal tests (no real provider factory/keys or live Gemini HTTP):
+
+```powershell
+Set-Location -LiteralPath 'F:\My\cd\cd.LUMOS'
+dotnet restore Lumos.slnx
+dotnet build Lumos.slnx --no-restore
+dotnet test Lumos.slnx --no-build --no-restore --results-directory artifacts/phase02 --logger 'trx;LogFileName=providers.trx'
+```
+
+Actual evidence: six-project Debug build0 warnings/errors and121 tests passed. New Gemini tests use synthetic stores and fake HTTP handlers; existing actual loopback SignalR tests remain. No new NuGet package. `./scripts/Verify-LocalConnectivity.ps1` remains a local-only regression check; it does not call Gemini.
+
+### Nonsecret configuration review
+
+`config/gemini.providers.json` supplies providers, model/priority, logical refs and resilience/rate/optional USD cost inputs. Schema/defaults are in GEMINI_INTEGRATION; unknown/unsafe properties fail closed. Default modelgemini-3.5-flash-lite is configurable; owner project access is unverified. Both alternate targets defaultfalse; normal requests must independently authorize availability failover. Do not enable flags/change priority/reset instances to route around quota/billing/policy restrictions. Prices defaultnull; do not infer zero cost. No provider endpoint exists in Cloud; library use is future integration, not a deployed service.
+
+### Owner-only live smoke — possible API charges
+
+**Only the owner should execute this after reviewing possible API charges. The implementation agent did not execute it.** Normal tests/CI must never run this command or use real credentials. Build first, then run explicitly in a Windows PowerShell terminal:
+
+```powershell
+Set-Location -LiteralPath 'F:\My\cd\cd.LUMOS'
+./scripts/Verify-GeminiProviders.ps1 -AllowApiCharges
+# Optional currently supported model override (nonsecret name only):
+./scripts/Verify-GeminiProviders.ps1 -AllowApiCharges -Model gemini-3.5-flash-lite
+# Optional owner-selected nonsecret configuration file:
+./scripts/Verify-GeminiProviders.ps1 -AllowApiCharges -ConfigurationPath './config/gemini.providers.json'
+```
+
+Each invocation is a **new potentially chargeable run**. With the supplied config: up to three generation attempts, one independently per provider, fixed `Reply with only OK.` text, output cap128 each, default30-second per-provider logical deadline. No model-list/token-count/billing API probes, retries, automatic failover or key rotation. Missing credential stops that provider before HTTP. The helper reports only safe provider status, whole-probe elapsed milliseconds and available input/output/total/thought/cached counts; no model text or auth exception. Console Ctrl+C cancels the current operation and skips remaining probes. API processing/charges may already have occurred before cancellation.
+
+Expected output **shape only, not actual live evidence**:
+
+```text
+provider=gemini-primary status=<safe outcome> elapsedMs=<number> inputTokens=<number or unknown> outputTokens=<number or unknown> totalTokens=<number or unknown> thoughtTokens=<number or unknown> cachedTokens=<number or unknown>
+```
+
+Script and console refuse missing explicit acknowledgment before store lookup. Internal helper also checks acknowledgment and overrides normal retry/target settings. Owner console resolves Process first, then Windows User if Process absent/empty; it does not require re-entering or regenerating existing keys. A nonempty malformed Process override fails closed. If a process has a stale override, owner can open a fresh terminal or deliberately fix that override without displaying values; implementation never changes it automatically. Linux production defaults Process-only; a reviewed vault adapter can implement ISecretStore later.
+
+Exit0 means every configured provider returned usable text in that run;1 means at least one nonsuccess/incomplete result;2 means invocation/config/runtime refusal;3 cancelled (PowerShell converts nonzero to a fixed safe error). Collect only sanitized output lines/date/model/config reference for review. **Do not mark live verification complete until the owner supplies successful actual output.** Nonempty references,121 tests and the no-opt-in refusal check do not establish API access.
+
+| Safe outcome | Action without exposing values |
+|---|---|
+| MissingCredential | Check logical reference spelling/scope/permission or stale Process override; do not dump values or silently try other keys |
+| AuthenticationFailed | Owner checks the specific project's credential validity/restrictions; no automatic fallback or regeneration |
+| UsageRestricted / PolicyHold | Stop functional requests; owner reviews Google quota/billing/policy/API access. Do not cycle projects/keys or reset state to evade limits |
+| InvalidRequest | Review model identifier, supported Developer API/model access and bounded text/output fields; raw error intentionally suppressed |
+| ContentBlocked | Respect provider content decision; no alternate-project fallback |
+| ServiceUnavailable / CoolingDown | Respect Retry-After/circuit; only explicitly authorized availability policy may select another target |
+| LocalRateLimited | Wait for local rate window; do not route around configured ceiling |
+| DeadlineExceeded / TransportFailure / Cancelled | Outcome/charges may be uncertain; no automatic retry/failover for uncertain transport/deadline |
+| OutputLimited | Output cap reached without text; still only one attempt, no automatic larger/second generation. Owner may choose a suitable model in a separately acknowledged run |
+| InvalidResponse | Schema/size/usage invalid; do not log raw body or treat mocked compatibility as live proof |
+
+No live provider verification, production vault, durable usage/billing ledger, distributed rate/hold enforcement, hard spending cap or model/tool orchestration is implemented. See API_KEY_MANAGEMENT/API_USAGE_TRACKING/SECURITY. Stop at Task02.01 owner review; do not commit/push automatically.
+
+## Preserved Phase 01 runbook
 Task 02 runs locally only. See PHASE_01 for authorization and final review gate. Current procedures precede the retained historical foundation runbook below. Commands here are recipes; DEV_LOG distinguishes actual verification runs. Run as a standard Windows user in `F:\My\cd\cd.LUMOS`.
 
 ## Task 02 — build and automated verification

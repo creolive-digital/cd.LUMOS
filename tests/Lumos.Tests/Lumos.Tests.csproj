@@ -23,6 +23,7 @@
     <ProjectReference Include="..\..\src\Lumos.Cloud\Lumos.Cloud.csproj" />
     <ProjectReference Include="..\..\src\Lumos.Agent\Lumos.Agent.csproj" />
     <ProjectReference Include="..\..\src\Lumos.Contracts\Lumos.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Lumos.Brain\Lumos.Brain.csproj" />
   </ItemGroup>
 
 </Project>

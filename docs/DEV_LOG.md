@@ -342,3 +342,145 @@ git -c credential.helper= -c 'credential.helper=!gh auth git-credential' -c cred
 ```
 
 Fetch/inspection exited0; divergence0/0 and protected baseline files unchanged. Publication procedure: stage only README/docs/src/tests/scripts/postman, verify the staged34-file inventory and whitespace, commit `feat: add authenticated local SignalR ping`, then push normally and compare remote main with local HEAD. No force push, deployment or unrelated repository operations. Exact commands and resulting commit are recorded in Git history and the owner response; any failing step stops before subsequent publication steps.
+
+## 2026-12-20 — Owner verification evidence and Phase 02 brief handoff
+
+Environment/source: owner's Windows PC; actual successful execution reported by the owner. Command:
+
+```powershell
+./scripts/Verify-LocalConnectivity.ps1
+```
+
+Verbatim output supplied by the owner:
+
+```text
+REAL PROCESS E2E: taskId=b9c5bdf2-0eb3-4da4-95d1-441ab6cd7845 resultTaskId=b9c5bdf2-0eb3-4da4-95d1-441ab6cd7845 status=Succeeded output=pong
+
+Verified Cloud listener: IPv4 loopback only.
+```
+
+Recorded in PHASE_01 and PROGRESS: real Cloud/Agent process communication, identical task/result correlation ID, Succeeded/pong response and IPv4-loopback-only Cloud listener. This is owner-side evidence, not a newly executed script run by the implementation agent. Do not infer owner-side test-suite counts, timings, exit code details, port or Postman execution beyond the supplied successful report. Historical verification evidence and security limitations are preserved. Formal Phase 01 closure still requires explicit owner approval; this entry does not close it or establish production readiness. Local HTTP/environment credentials remain development-only; restart-safe persistence/recovery/deduplication remain unimplemented.
+
+The owner instructed proceeding with previously authorized Phase 02 / Task 01. Read AGENTS, README, PROJECT_SPEC, ARCHITECTURE, SECURITY, PROGRESS, PHASE_01 and recent journal; inspected Git/source-document inventory and searched phase/task authorization references. Checkout was clean main at bb5f7f9. Fetched origin/main using the existing GitHub CLI credential helper: divergence0/0, same bb5f7f9. Remote docs tree has no PHASE_02 or Task 01 brief. Accessible task metadata likewise supplied no matching LUMOS Phase 02 brief; an inspected candidate thread concerned another project and was not used as LUMOS requirements. Requested the missing scope/acceptance criteria (not permission to proceed); owner replied `ok wait`. Hold Phase 02 implementation while the owner prepares that brief. No Phase 02 code was written, no formal phase closure inferred, and no commit/push/deployment performed by this update.
+
+Inspection commands included `git status --short`, `git branch --show-current`, `git log -3 --oneline`, `rg --files docs`, phase/task/authorization text search, and:
+
+```powershell
+git -c credential.helper= -c 'credential.helper=!gh auth git-credential' -c credential.interactive=never fetch origin main; if ($LASTEXITCODE -ne 0) { throw 'Remote inspection failed.' }; git rev-list --left-right --count origin/main...HEAD; git ls-tree -r --name-only origin/main docs; git log -1 --oneline origin/main
+```
+
+A fresh baseline build/test command was started before the owner's `ok wait` response and collected after completion:
+
+```powershell
+dotnet build Lumos.slnx --no-restore; if ($LASTEXITCODE -ne 0) { throw 'Verification build failed.' }; dotnet test Lumos.slnx --no-build --no-restore --logger 'console;verbosity=minimal'; if ($LASTEXITCODE -ne 0) { throw 'Verification tests failed.' }
+```
+
+Build succeeded with0 warnings/errors, elapsed3.11 s. Test command exited0; actual output: `Passed! - Failed: 0, Passed: 45, Skipped: 0, Total: 45, Duration: 5 s - Lumos.Tests.dll (net10.0)`. This fresh implementation-agent baseline is separate from the owner's supplied script output. Only the three requested documentation files are changed; no source/API/configuration change requiring CODE_REFERENCE or architectural updates is introduced. Final review uses `git diff --check`, `git diff --stat`, `git diff -- docs/PHASE_01.md docs/PROGRESS.md docs/DEV_LOG.md` and `git status --short`; completion is reported to the owner. Phase 02 remains held for the forthcoming brief.
+
+## 2026-12-20 — Phase 01 closure and Task 02.01 provider infrastructure
+
+The subsequent owner implementation addendum explicitly closes Phase 01 and authorizes this bounded Task 02.01. It supersedes the historical `ok wait`/missing-brief hold above. The original owner-side b9c5bdf2-0eb3-4da4-95d1-441ab6cd7845 correlated pong/IPv4-loopback evidence remains verbatim in this journal, PHASE_01 and PROGRESS. Development HTTP/environment-credential and volatile task-state limitations remain; closure does not imply production readiness. No conversation orchestration, AI tool execution, Codex runtime, mobile, desktop, database, deployment or Git publication is included.
+
+### Review and baseline
+
+Read AGENTS.md, README.md and the existing docs, including PROJECT_SPEC, ARCHITECTURE, SECURITY, PROGRESS and PHASE_01; inspected branch/status/history/source/references and the owner addendum. Starting HEAD was `bb5f7f9` on main; the three preceding owner-evidence documentation edits were preserved. No conflicting implementation requirement remained after the addendum. The high-level Phase 02 plan is broader than this task; implement only the addendum's provider infrastructure. The independent pre-change build was clean (0 warnings/errors, 2.31 s) and all 45 existing tests passed (5 s). Real credentials were not inspected; the owner's report of nonempty Windows User variables is not independent API validation.
+
+Used the Postman API-discovery skill's public-contract review guidance; read its SKILL.md and orbit reference. `postman status` returned unknown command with the installed CLI 1.74.0. No workspace/login change, Orbit discovery request or inference request was made. Reviewed Google's public model catalog, generateContent reference, rate limits, troubleshooting and key/model documentation using the web tool. Current catalog lists configurable `gemini-3.5-flash-lite`; access for the owner's projects is unverified. Linked sources and request schema are in GEMINI_INTEGRATION. No live Gemini call was executed.
+
+### Implementation / decisions
+
+Added net10.0/C#14 nullable/XML-documented Lumos.Brain and owner-only Lumos.GeminiVerify. Brain has no project/package dependency; verifier references Brain; Tests additionally references Brain. Original Cloud/Agent→Contracts edges are unchanged; strict architecture tests now cover all six projects. No NuGet package was added. Provider HTTP uses framework HttpClient/System.Text.Json; no SDK retry layer can produce hidden additional generations.
+
+Brain implements strict nonsecret configuration; lazy Process-first/explicit Windows User credential lookup behind ISecretStore; opaque redacted leases; provider-specific references; single-attempt fixed-origin HTTPS transport; priority manager; both request/target availability-failover gates; local attempt limits; Retry-After, exponential jitter, circuits/cooldowns; cancellation/deadlines; per-provider known/unknown usage and configured cost estimates. Quota/billing/permission/policy restrictions create a manager-wide hold, including subsequent calls. Missing/auth/content/uncertain failures do not route to another project. All three checked-in targets default to failover disabled; prices default unknown. No environment mutation or credential regeneration exists.
+
+The smoke helper/console/script require explicit charge acknowledgment, use a fixed harmless prompt and 128 output-token limit, and make at most one independent generation attempt per provider. Tests verify the helper with synthetic stores and transport only. Diagnostic probes are independent owner-authorized checks, not failover of a quota-blocked functional request. Console prints only safe provider/status/time and available token counts; no model text, key or raw authentication exception. Script was parsed, never executed. The real environment factory is only used behind the owner's console opt-in guard.
+
+CloudApplication now uses CreateEmptyBuilder with explicit routing, Kestrel and console lifetime. This prevents normal tests from enumerating unrelated ambient Gemini credentials through the default host configuration. Loopback/auth/SignalR endpoint behavior is unchanged and separately regression-verified. No Brain registration or Gemini endpoint was added to Cloud/Agent. Detailed signatures, flows, configurations, exceptions, cancellation, security, examples and test links are in CODE_REFERENCE_PHASE_02; ADR-015–019 explain choices.
+
+### Commands and actual results
+
+SDK project creation/reference/solution operations produced the two projects and edges listed above; dependency restore succeeded for the six-project solution. Source/document changes were applied with apply_patch. One patch attempting delete/add of the same console path was rejected atomically and replaced with an update; no partial change resulted. The first new-project build emitted one CS0162 unreachable-code warning in the verifier (0 errors); removed the unreachable return. Every subsequent recorded build was warning/error free. Iterative suites progressed through 118, 120 and finally 121 passing cases as smoke/header-boundary tests were added; none failed. Build times for these clean runs were 3.64, 3.87, 3.16 and 3.19 s respectively. Intermediate results are superseded by the final run below.
+
+Executed verification commands (PowerShell, repository root):
+
+```powershell
+dotnet build Lumos.slnx --no-restore
+dotnet test Lumos.slnx --no-build --no-restore --logger 'console;verbosity=minimal'
+dotnet restore Lumos.slnx
+dotnet list src/Lumos.Brain/Lumos.Brain.csproj package
+dotnet list tools/Lumos.GeminiVerify/Lumos.GeminiVerify.csproj package
+dotnet build Lumos.slnx --no-restore; if ($LASTEXITCODE -ne 0) { throw 'Final Task 02.01 build failed.' }; dotnet test Lumos.slnx --no-build --no-restore --logger 'console;verbosity=minimal' --results-directory artifacts/phase02 --logger 'trx;LogFileName=providers.trx'; if ($LASTEXITCODE -ne 0) { throw 'Final Task 02.01 tests failed.' }
+```
+
+Baseline commands passed before changes as above. Package listings showed no packages in either new project. Final combined command exited 0: all six projects built, **0 warnings and 0 errors**. Actual test output:
+
+```text
+Passed!  - Failed:     0, Passed:   121, Skipped:     0, Total:   121, Duration: 5 s - Lumos.Tests.dll (net10.0)
+WARNING: Overwriting results file: F:\My\cd\cd.LUMOS\artifacts\phase02\providers.trx
+Results File: F:\My\cd\cd.LUMOS\artifacts\phase02\providers.trx
+```
+
+The TRX-overwrite notice concerns replacing an earlier ignored test result, not a compiler warning. Parsed final TRX: total/executed/passed=121, failed/notExecuted=0; start21:49:59 and finish21:50:06 (+05:30) on 2026-12-20. Includes original 45 cases, two additional architecture cases and 74 provider/credential/transport cases. All Gemini tests inject synthetic stores and a mock HTTP handler with no network implementation. Existing real local SignalR tests continue to use bounded real sockets; these are not live model tests.
+
+Executed the verifier WITHOUT any opt-in argument:
+
+```powershell
+dotnet tools/Lumos.GeminiVerify/bin/Debug/net10.0/Lumos.GeminiVerify.dll
+```
+
+Expected and checked exit 2, fixed output `No live requests made. Owner execution requires --allow-api-charges and a nonsecret configuration path.` Guard precedes config, environment and transport; no credential was resolved. Parsed scripts/Verify-GeminiProviders.ps1 with `[System.Management.Automation.Language.Parser]::ParseFile` and checked zero parse errors without executing it. Neither the Gemini script nor an opted-in live console command was run.
+
+Executed existing local-only regression command:
+
+```powershell
+./scripts/Verify-LocalConnectivity.ps1
+```
+
+Actual new implementation-agent output (separate from the preserved owner b9 evidence):
+
+```text
+REAL PROCESS E2E: taskId=8afc2e91-fc2c-4fb9-99f3-54874806efe8 resultTaskId=8afc2e91-fc2c-4fb9-99f3-54874806efe8 status=Succeeded output=pong
+Verified Cloud listener: IPv4 loopback only.
+```
+
+This checks separate Cloud/Agent executable startup and matching pong after the empty-bootstrap change. It performs no model request. Temporary local process credentials are generated by that existing script and not printed/stored in Git.
+
+### Source, documentation and diff audit
+
+Inspected source/config/script, solution/csproj diffs, test implementations and public/private signature inventory against the catalog. Commands included `git status --short`, `git diff --stat`, `git diff -- Lumos.slnx src/Lumos.Cloud/CloudApplication.cs tests/Lumos.Tests/Lumos.Tests.csproj tests/Lumos.Tests/ProjectStructureTests.cs`, `git log -1 --oneline`, `Get-Content` for the new source/config/tests/docs and journal tail, and `rg -n '^\s*(public|internal|private).*\(' tests/Lumos.Tests -g 'Provider*.cs' -g 'GeminiTransportTests.cs'`. An initial rg command passed `tests/Lumos.Tests/Provider*` as a literal Windows path and exited 1 (error123); reran with directory/-g filters successfully. This inspection-command correction did not affect build/tests. Some long tool outputs were abbreviated; smaller targeted reads/polling recovered the needed final test evidence.
+
+Updated README, PROJECT_SPEC, ARCHITECTURE, CODE_REFERENCE, CONCEPTS, DECISIONS, SECURITY, RUNBOOK, DEV_LOG, PROGRESS and PHASE_01. Added PHASE_02, GEMINI_INTEGRATION, API_KEY_MANAGEMENT, API_USAGE_TRACKING and CODE_REFERENCE_PHASE_02. Includes actual module graph, request/credential/circuit/retry diagrams, every configuration field/API/function, synthetic test references, safe owner-only PowerShell instructions, accounting formula and limitations. Preserved earlier documentation/history, branding and the original owner verification output. Current Phase01 closure supersedes historical pending-review paragraphs; Task02.01 live smoke and owner review remain unchecked.
+
+Audit commands: `git diff --check`; `git ls-files -m`; `git ls-files --others --exclude-standard`; new-file trailing-whitespace scan; pattern scan over modified/new files for hardcoded bearer/GitHub/Google keys/private-key markers with values suppressed; Markdown fence/local-link validation excluding fenced/inline code; `git diff --exit-code -- AGENTS.md LUMOS-logo.png`; `Get-FileHash -LiteralPath LUMOS-logo.png -Algorithm SHA256`; XML TRX counter parsing. All passed, with only Git's LF-to-CRLF normalization notices. Branding SHA256 remains12615704580A917C67F92F817F6F70ACC16B8B9EAFAC5C88982F065C2CEE220F. Targeted pattern/source inspection is not a universal secret-detection guarantee; real Gemini values were never read into agent context. Inventory: **15 modified tracked files, 20 new files, no deleted files**, HEAD remains bb5f7f9; no staging/commit/push. A final documentation-only whitespace/link/status check follows this journal append; no source changed after the clean final build/121-pass run.
+
+Final audit exited 0 after the documentation append: Markdown links/fences, generated Brain/Verifier XML documentation, tracked/new-file whitespace, targeted secret patterns and protected instructions/branding all passed. Final inventory remains 15 modified tracked files and 20 new files, no deletions. Tracked-only diff: 356 insertions/13 deletions before this concluding audit note; untracked files are separately listed above/by Git status. No source changes or additional test run were needed after the final 121-pass run.
+
+Known limitations: User environment is not an encrypted production vault; .NET string disposal cannot guarantee erasure; custom stores/transports are trusted/cooperatively cancellable; provider rate/circuit/usage/hold state is serialized, single-process and volatile; remote generation can still be billed after client cancellation; response counts/prices may be absent; estimates are not billing reconciliation or a hard spend cap; no durable generation idempotency/recovery; no live credential/model/quota/billing verification. Existing local auth/HTTP/task-state limits remain. No current build/test blocker. Next: owner reviews Task02.01 and independently elects to run the charge-acknowledged live smoke, returning sanitized status/time/usage only. Stop at this task; do not start orchestration or commit/push automatically.
+
+## 2026-12-21 — Owner-authorized Task 02.01 GitHub publication
+
+Owner requested `push to github`, explicitly authorizing committing and pushing the reviewed Task02.01 implementation to origin/main. This supersedes the earlier no-publication handoff; it does not establish live Gemini success, close Task02.01 acceptance or authorize additional implementation/deployment. Inspected status, branch, remote, history, instruction file, current progress/journal, tracked diff and the new-file inventory. Same 15 modified tracked/20 new files, no deletions; main at bb5f7f9, origin https://github.com/creolive-digital/cd.LUMOS.git. Targeted hardcoded-secret-pattern scan across all35 files passed without displaying potential values; protected AGENTS/logo diff is empty. No real Gemini credential lookup or live API call occurred.
+
+Actual inspection commands included `git status --short`, `git branch --show-current`, `git remote -v`, `git log -2 --oneline`, `git diff --check`, `git diff --stat`, `Get-Content AGENTS.md`, progress/journal reads, `git ls-files -m`, `git ls-files --others --exclude-standard`, suppressed-value Select-String secret scan, `git diff --exit-code -- AGENTS.md LUMOS-logo.png`, publication-status rg search, and `Get-Item artifacts/phase02/providers.trx`. Fetch:
+
+```powershell
+git -c credential.helper= -c 'credential.helper=!gh auth git-credential' -c credential.interactive=never fetch origin main; if ($LASTEXITCODE -ne 0) { throw 'Remote fetch failed.' }; git rev-list --left-right --count origin/main...HEAD; git log -1 --oneline origin/main
+```
+
+Fetch exited0; divergence0/0 and remote main bb5f7f9. Existing GitHub CLI authentication is used per invocation; no credential printed and global Git configuration unchanged. Source is unchanged since the prior six-project build with0 warnings/errors,121 passing tests and real local correlated pong/loopback regression. Only publication documentation changes are added now, so build/tests are not repeated. Live Gemini verification remains pending owner execution.
+
+Publication procedure: stage only the reviewed solution/README/docs/config/script/Brain/Cloud bootstrap/test/verifier paths; verify staged35-file inventory and whitespace; commit `feat: add Gemini provider infrastructure`; push normally to origin/main; compare remote branch hash to HEAD and confirm clean working tree. No force push. Commands:
+
+```powershell
+git add -- Lumos.slnx README.md docs config/gemini.providers.json scripts/Verify-GeminiProviders.ps1 src/Lumos.Brain src/Lumos.Cloud/CloudApplication.cs tests/Lumos.Tests/Lumos.Tests.csproj tests/Lumos.Tests/ProjectStructureTests.cs tests/Lumos.Tests/GeminiTransportTests.cs tests/Lumos.Tests/ProviderInfrastructureTests.cs tests/Lumos.Tests/ProviderTestDoubles.cs tools/Lumos.GeminiVerify
+git diff --cached --check
+git diff --cached --stat
+git diff --cached --name-status
+git commit -m 'feat: add Gemini provider infrastructure'
+git -c credential.helper= -c 'credential.helper=!gh auth git-credential' -c credential.interactive=never push origin main
+git ls-remote origin refs/heads/main
+git rev-parse HEAD
+git status --short
+```
+
+Each mutation is sequential and stops on failure. Exact resulting commit and remote synchronization evidence are reported to the owner and retained in Git history. Formal acceptance/live verification checkboxes remain unchanged.
