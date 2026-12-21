@@ -1,0 +1,11 @@
+$kind: http-request
+method: GET
+url: '{{base_url}}/api/tools'
+order: 11000
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('tool discovery requires owner authentication before work', () => pm.response.to.have.status(401));

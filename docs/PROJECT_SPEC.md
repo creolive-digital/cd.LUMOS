@@ -1,5 +1,11 @@
 # Project specification — baseline v0.1
 
+## Current authorized scope — Task 02.03, 2026-12-21
+
+Owner authorizes structured Gemini function declarations/calls/responses, secure application-enforced allowlist, and only Cloud list_connected_devices and existing Agent system_ping. Explicit owner message opt-in, bounded model→tool→model rounds, safe evidence and real authenticated correlation are implemented. No natural-language command execution/new Windows capability. Brain now references Contracts; Cloud composes interfaces; Agent remains Contracts-only.
+
+Hard limits/typed contracts/API changes are in AI_TOOL_REGISTRY and CODE_REFERENCE_TASK_0203; orchestration/signature flow in FUNCTION_CALLING; threats/states in TOOL_SECURITY. Final245 tests/build0 warnings/errors/real local transport evidence are in DEV_LOG. Owner conversation live evidence is verified; live AI tools remain owner-pending. Task02.04, shell, Codex, filesystem changes, desktop/browser controls, app launching, voice, database, mobile and deployment remain outside scope. No automatic publication. Earlier scope statements are historical checkpoints where superseded.
+
 ## Current authorized scope — Task02.02,2026-12-21
 
 Owner provider smoke succeeded09:50 for all three providers (18 input,5 output,23 total tokens). Implement bounded in-memory multi-turn Brain conversations and owner-only Cloud session/message/health/usage APIs, configurable personality, structured Gemini roles/system instructions and shared provider state. Preserve local SignalR/auth/listeners and existing credential/resilience policies. This supersedes the earlier standalone-only boundary below for this task.

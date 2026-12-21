@@ -15,6 +15,9 @@ internal sealed class LocalCredentials
     private readonly Dictionary<string, string> _devices;
     private readonly string _owner;
 
+    /// <summary>Checks configured identity membership without exposing its credential.</summary>
+    internal bool IsKnownDevice(string deviceId) => _devices.ContainsKey(deviceId);
+
     private LocalCredentials(string owner, Dictionary<string, string> devices)
     {
         _owner = owner;

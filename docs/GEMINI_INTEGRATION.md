@@ -1,5 +1,13 @@
 # Gemini provider infrastructure — Task 02.01
 
+## Task 02.03 — GenerateContent functions
+
+The existing REST integration now supports authorized typed functionDeclarations with parametersJsonSchema, single complete functionCall and typed functionResponse continuation. Roles/system instructions remain structured; text-only requests/smoke tests are unchanged. Current official reference links and selected fields are documented in FUNCTION_CALLING. Opaque signed model parts stay internal and are preserved only within the same pinned-provider operation; no HTTP/history/log exposure.
+
+Existing singleton quota/billing hold, explicit availability-only retry/failover gates, lazy credential resolution, cancellation/deadlines and usage accounting remain. Each successful function reply counts as a successful model round; final generation.usage is only the last round, aggregate provider usage covers all attempts. No tool replay on provider failure. Normal tests use synthetic secret stores/fake HTTP only.
+
+Owner provider and text-conversation live evidence remains preserved; live AI tools are a separate pending check. See scripts/Verify-AITools.ps1 and RUNBOOK. No automatic live calls, key lookup/change, project rotation or Task02.04. Earlier text-only/pending-conversation statements are historical.
+
 ## Task02.02 Cloud integration (current)
 
 Cloud now references Brain and registers long-lived provider/session services. Construction/config load/health/usage do not resolve keys or send requests; an owner message POST triggers generation. Missing/invalid optional setup preserves SignalR. Local Cloud opts into Process-first/Windows User reference resolution. Tests inject synthetic stores and fake HTTP only.

@@ -1,5 +1,40 @@
 # Development tracker
 
+## Task 02.03 — evidence-based acceptance, 2026-12-21
+
+| Criterion | Verified evidence / status |
+|---|---|
+| Owner conversation verification | Exact approximately10:55 output below;2/2 turns,269 input/37 output/306 total, context/history correlated |
+| BUG-002 | Resolved by owner local User-auth setup, no source fix; persistent vs ephemeral setup documented |
+| Baseline | Restore successful;0 warnings/errors2.55s;184/184 tests11s |
+| Structured function wire | Typed declarations/closed schema/calls/responses, opaque same-provider continuation, thought exclusion and injected/partial/parallel rejection tests |
+| Registry and authorization | Exactly two reviewed Owner/ReadOnly registrations; safe schema/type/identity/expiry checks before dispatch; Device route403 |
+| Real tool execution | Fake Gemini through real Kestrel/WebSockets/Agent: 972d85bc-9fd2-4d58-a8a5-378c4c7ac715 matches result, Succeeded/pong |
+| Bounds/no replay | Duplicate semantic/ID handling, count/round limits, cancellation after dispatch, offline/unsupported identity, malformed output and failure-after-ping tests |
+| Provider/conversation preservation | All184 original cases pass with61 additional cases; no actual credentials/network AI in tests |
+| Complete build | Isolated artifacts build0 warnings/errors8.59s; ordinary Debug copy blocked by running owner Cloud (not stopped) |
+| Full tests |245 passed,0 failed/skipped,7s; tools-reviewed.trx |
+| Separate processes/listener |46e2759b-cc80-4cf1-95b2-f4ef600da3a5 matches result; Succeeded/pong; IPv4 loopback only |
+| Saved HTTP contract |11 requests/assertions pass; lint11 scanned,0 errors/warnings |
+| Documentation/security review | Required docs/catalogs/script/diagrams updated; final diff/secret/branding checks recorded in DEV_LOG |
+| Live AI tools | PENDING explicit owner execution; no model availability/production-security claim |
+| Task exit | Owner review and live AI-tool verification pending; owner separately requested GitHub publication after implementation; no Task02.04/deployment |
+
+Prior pending-live-conversation entries are historical; owner verification below supersedes them. No estimated completion percentage is used.
+
+## Owner live conversation verification — 2026-12-21, approximately10:55 local
+
+Owner executed `./scripts/Verify-Conversation.ps1 -AllowApiCharges`. Exact sanitized evidence supplied by the owner:
+
+```text
+CONVERSATION: id=96736fcf-2f63-4f67-b44b-985d3728ccc0 turn=1 status=Succeeded elapsedMs=1152 inputTokens=113 outputTokens=26 totalTokens=139
+CONVERSATION: id=96736fcf-2f63-4f67-b44b-985d3728ccc0 turn=2 status=Succeeded elapsedMs=818 inputTokens=156 outputTokens=11 totalTokens=167
+MULTI-TURN VERIFIED: id=96736fcf-2f63-4f67-b44b-985d3728ccc0 turns=2 visibleMessages=4 codeWordCorrelated=True
+```
+
+Successful turns2/2; mean observed latency985 ms;269 input/37 output/306 total tokens. This verifies visible multi-turn context/history and code-word correlation for that run only. It does not establish persistent memory, long-term performance, tool execution or future availability. No live request was executed by the implementation agent. Earlier conversation-live-pending checkpoints below are superseded by this owner evidence; live AI-tool verification remains pending.
+
+
 ## Task02.02 — verified acceptance evidence (2026-12-21)
 
 | Criterion | Evidence / status |

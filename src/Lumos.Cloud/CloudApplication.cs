@@ -44,6 +44,15 @@ internal static class CloudApplication
         builder.Services.AddSingleton(_ => runtime);
         builder.Services.AddSingleton(runtime.Store);
         builder.Services.AddSingleton(runtime.Conversations);
+        builder.Services.AddSingleton(runtime.Configuration.Tools);
+        builder.Services.AddSingleton<IToolRegistry>(ToolRegistry.CreateDefault(runtime.Configuration.Tools.ToolTimeoutMilliseconds));
+        builder.Services.AddSingleton<IToolAuthorizationPolicy, OwnerToolAuthorizationPolicy>();
+        builder.Services.AddSingleton<IToolAuditSink, InMemoryToolAuditSink>();
+        builder.Services.AddSingleton<IToolExecutor, CloudToolExecutor>();
+        builder.Services.AddSingleton<ToolExecutionCoordinator>();
+        builder.Services.AddSingleton(sp => new FunctionCallOrchestrator(runtime.Providers,
+            sp.GetRequiredService<IToolRegistry>(), sp.GetRequiredService<IToolAuthorizationPolicy>(),
+            sp.GetRequiredService<ToolExecutionCoordinator>(), runtime.Configuration.Tools, clock));
         if (runtime.Providers is { } providers) builder.Services.AddSingleton(providers);
         builder.Services.AddAuthentication("Local").AddScheme<AuthenticationSchemeOptions, LocalAuthenticationHandler>("Local", _ => { });
         builder.Services.AddAuthorization(options =>
@@ -58,6 +67,7 @@ internal static class CloudApplication
             options.HandshakeTimeout = TimeSpan.FromSeconds(5);
         });
         var app = builder.Build();
+        ((ConversationService)runtime.Conversations).ConfigureTools(app.Services.GetRequiredService<FunctionCallOrchestrator>());
         app.Use(async (context, next) =>
         {
             // Text JSON may expand Sinhala characters; task/hub limits remain unchanged.

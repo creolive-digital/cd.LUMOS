@@ -6,12 +6,19 @@ Development-only test. No secrets are printed, persisted or passed in arguments.
 Uses bounded polling and cleans up only its own child processes. Optional Postman run sends no credentials.
 #>
 [CmdletBinding()]
-param([switch] $RunPostman)
+param([switch] $RunPostman, [string] $ArtifactsPath)
 
 $ErrorActionPreference = 'Stop'
 $repository = Split-Path -Parent $PSScriptRoot
 $cloudDll = Join-Path $repository 'src/Lumos.Cloud/bin/Debug/net10.0/Lumos.Cloud.dll'
 $agentDll = Join-Path $repository 'src/Lumos.Agent/bin/Debug/net10.0/Lumos.Agent.dll'
+if ($ArtifactsPath) {
+    $artifactRoot = [System.IO.Path]::GetFullPath((Join-Path $repository $ArtifactsPath))
+    $workspacePrefix = [System.IO.Path]::GetFullPath($repository).TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
+    if (!$artifactRoot.StartsWith($workspacePrefix, [StringComparison]::OrdinalIgnoreCase)) { throw 'ArtifactsPath must stay inside this repository.' }
+    $cloudDll = Join-Path $artifactRoot 'bin/Lumos.Cloud/debug/Lumos.Cloud.dll'
+    $agentDll = Join-Path $artifactRoot 'bin/Lumos.Agent/debug/Lumos.Agent.dll'
+}
 if (!(Test-Path -LiteralPath $cloudDll) -or !(Test-Path -LiteralPath $agentDll)) { throw 'Build Debug before verification.' }
 $ownerToken = [Convert]::ToBase64String([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
 $deviceToken = [Convert]::ToBase64String([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32))

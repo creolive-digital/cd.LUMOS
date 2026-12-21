@@ -25,7 +25,8 @@ internal static class GenerationRequestRules
     {
         snapshot = null!;
         if (request is null || string.IsNullOrWhiteSpace(request.Prompt) || request.Prompt.Length > 8192
-            || request.MaxOutputTokens is < 1 or > 1024) return false;
+            || request.MaxOutputTokens is < 1 or > 1024 || request.Functions is { IsValid: false }
+            || request.Functions is not null && request.Context is null) return false;
         if (request.Context is null) { snapshot = request; return true; }
         var context = request.Context;
         if (string.IsNullOrWhiteSpace(context.SystemInstruction) || context.SystemInstruction.Length > 8192

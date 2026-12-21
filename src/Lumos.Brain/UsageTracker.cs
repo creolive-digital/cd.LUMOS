@@ -10,7 +10,7 @@ internal sealed class UsageTracker
     internal void Record(ProviderSettings provider, ProviderReply reply)
     {
         _attempts++;
-        if (reply.Status == GenerationStatus.Succeeded) _successes++;
+        if (reply.Status is GenerationStatus.Succeeded or GenerationStatus.FunctionCallRequested) _successes++;
         var usage = reply.Usage;
         _input += usage.InputTokens ?? 0;
         _output += usage.OutputTokens ?? 0;

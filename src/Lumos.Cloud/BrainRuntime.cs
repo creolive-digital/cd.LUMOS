@@ -15,11 +15,13 @@ internal sealed class BrainRuntime : IDisposable
     internal BrainConfigurationStatus ConfigurationStatus { get; }
     internal IConversationStore Store { get; }
     internal IConversationService Conversations { get; }
+    internal ConversationConfiguration Configuration { get; }
 
     internal BrainRuntime(ProviderManager? providers = null, ConversationConfiguration? configuration = null,
         TimeProvider? clock = null, BrainConfigurationStatus status = BrainConfigurationStatus.Unconfigured, IDisposable? ownedTransport = null)
     {
         configuration ??= new();
+        Configuration = configuration;
         Providers = providers;
         ConfigurationStatus = providers is null ? status : BrainConfigurationStatus.Configured;
         _ownedTransport = ownedTransport;

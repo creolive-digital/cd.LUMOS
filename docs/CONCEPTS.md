@@ -1,5 +1,26 @@
 # Engineering concepts — living learning notes
 
+## Task02.03 concepts in the implemented flow
+
+| Concept | Actual LUMOS example and practical consequence |
+|---|---|
+| Function declaration / JSON Schema | ToolRegistry supplies only two schemas; additionalProperties:false is advertised and TryBind enforces it locally, so instructions cannot authorize extra command fields |
+| DTO / typed output | ToolArguments carries one valid target; PingReceipt carries task/target/fixedpong, avoiding arbitrary executable JSON |
+| Registry and dependency inversion | Brain owns IToolExecutor; Cloud implements it using TaskCoordinator; Brain→Contracts and Cloud→Brain/Contracts avoid cycles |
+| DI lifetime | Singleton ProviderManager keeps quota/circuit/usage; singleton registry immutable; each ToolOperation owns request-local cache and gate |
+| Authentication vs authorization | Local Bearer proves Owner/Device identity; policy/HTTP role/store ownership independently decide whether tool use is allowed |
+| SignalR/WebSockets and correlation | Cloud dispatches existing system.ping over authenticated WebSocket; verified task/result GUID correlation is evidence, model text is not |
+| Idempotency and ambiguity | Same validated name/target reuses one invocation per logical request; another HTTP POST is a new operation, so uncertain delivery is never auto-replayed |
+| Concurrency | Per-session async gate serializes visible turns; operation gate protects dedup; task/audit locks protect in-memory state without spanning network waits |
+| Cancellation and deadline | Caller/conversation/whole/tool budgets are linked; waiting ends, but already delivered ping or billable model work cannot be retracted |
+| Continuation metadata | ProviderFunctionTurn retains opaque signatures/part positions internally; signatures are not interpreted and never become visible messages |
+| Orchestration bounds | Default3 executions/4 rounds; parallel batch rejected; final round cannot start work without room for a continuation |
+| State machine and evidence | Completed/PongVerified requires actual verified task result; Uncertain preserves ambiguity after possible dispatch; a failed model can coexist with completed execution metadata |
+| Untrusted data / injection | Natural-language claims never invoke tools; closed argument/output contracts stop injected commands/results from expanding capabilities |
+| Accounting | A function reply is a successful model round; final-round usage differs from aggregate provider usage and is not an execution indicator |
+
+These examples explain the implementation, not production guarantees. No persistent memory/durable audit/cross-request exactly-once semantics are provided. See FUNCTION_CALLING and TOOL_SECURITY for sequences/states/limits. Older concept descriptions remain historical where superseded.
+
 ## Task 02.02 concepts grounded in the implementation
 
 | Concept | Actual example / reason | Trade-off / failure mode / verification |

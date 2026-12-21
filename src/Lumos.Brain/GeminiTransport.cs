@@ -52,6 +52,7 @@ public sealed class GeminiTransport : IProviderTransport, IDisposable
             };
             if (request.Context is { } context)
                 payload["systemInstruction"] = new { parts = new[] { new { text = context.SystemInstruction } } };
+            request.Functions?.Apply(payload, contents.Cast<object>());
             message.Content = JsonContent.Create(payload);
             using var response = await _client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             var retryAfter = ParseRetryAfter(response, _clock.GetUtcNow());
@@ -80,6 +81,15 @@ public sealed class GeminiTransport : IProviderTransport, IDisposable
                 var finish = candidate.TryGetProperty("finishReason", out var finishValue) && finishValue.ValueKind == JsonValueKind.String
                     ? finishValue.GetString() : null;
                 if (finish is not ("STOP" or "MAX_TOKENS")) return new(GenerationStatus.ContentBlocked, "", usage);
+                if (candidate.TryGetProperty("content", out var functionContent) && functionContent.ValueKind == JsonValueKind.Object
+                    && functionContent.TryGetProperty("parts", out var functionParts) && functionParts.ValueKind == JsonValueKind.Array
+                    && functionParts.EnumerateArray().Any(p => p.ValueKind == JsonValueKind.Object && p.TryGetProperty("functionCall", out _)))
+                {
+                    if (request.Functions is null) return new(GenerationStatus.ContentBlocked, "", usage);
+                    if (finish != "STOP") return new(GenerationStatus.InvalidFunctionCall, "", usage);
+                    var parsed = ProviderFunctionTurn.Parse(functionContent);
+                    return new(parsed.Status, "", usage) { FunctionTurn = parsed.Turn };
+                }
                 var text = new StringBuilder();
                 if (candidate.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.Object && content.TryGetProperty("parts", out var parts)
                     && parts.ValueKind == JsonValueKind.Array)
@@ -87,6 +97,8 @@ public sealed class GeminiTransport : IProviderTransport, IDisposable
                     foreach (var part in parts.EnumerateArray())
                     {
                         if (part.ValueKind != JsonValueKind.Object) return new(GenerationStatus.InvalidResponse, "", usage);
+                        if (part.TryGetProperty("functionResponse", out _) || part.TryGetProperty("executableCode", out _))
+                            return new(GenerationStatus.InvalidResponse, "", usage);
                         if (part.TryGetProperty("functionCall", out _)) return new(GenerationStatus.ContentBlocked, "", usage);
                         if (part.TryGetProperty("thought", out var thought))
                         {

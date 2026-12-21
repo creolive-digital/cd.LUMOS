@@ -35,7 +35,15 @@ public enum GenerationStatus
     /// <summary>Logical request deadline elapsed.</summary>
     DeadlineExceeded,
     /// <summary>API response reached output limit without text.</summary>
-    OutputLimited
+    OutputLimited,
+    /// <summary>Validated structured single function request; not an execution result.</summary>
+    FunctionCallRequested,
+    /// <summary>Malformed or unsupported function protocol.</summary>
+    InvalidFunctionCall,
+    /// <summary>Parallel batch rejected before any execution.</summary>
+    ParallelFunctionCalls,
+    /// <summary>Orchestration budget exhausted without a final answer.</summary>
+    ToolLimitExceeded
 }
 
 /// <summary>Provider health is local observed state, not a Google service guarantee.</summary>
@@ -76,6 +84,8 @@ public sealed record GenerationRequest(string Prompt, int MaxOutputTokens = 128,
 {
     /// <summary>Optional separate system instruction and visible context; null preserves the one-shot REST shape.</summary>
     public GenerationContext? Context { get; init; }
+    [JsonIgnore]
+    internal FunctionRequestContext? Functions { get; init; }
     /// <summary>Prevents accidental prompt disclosure through object formatting.</summary>
     public override string ToString() => "GenerationRequest [REDACTED]";
 }
@@ -96,6 +106,8 @@ public sealed record TokenUsage(long? InputTokens = null, long? OutputTokens = n
 /// <param name="RetryAfter">Server minimum wait, if provided.</param>
 public sealed record ProviderReply(GenerationStatus Status, string Text, TokenUsage Usage, TimeSpan? RetryAfter = null)
 {
+    [JsonIgnore]
+    internal ProviderFunctionTurn? FunctionTurn { get; init; }
     /// <summary>Formats status only, excluding generated text.</summary>
     public override string ToString() => $"ProviderReply: {Status}";
 }
@@ -108,6 +120,8 @@ public sealed record ProviderReply(GenerationStatus Status, string Text, TokenUs
 /// <param name="Attempts">Number of transport attempts in this logical operation.</param>
 public sealed record GenerationResult(string? ProviderId, GenerationStatus Status, string Text, TokenUsage Usage, int Attempts)
 {
+    [JsonIgnore]
+    internal ProviderFunctionTurn? FunctionTurn { get; init; }
     /// <summary>Formats safe provider/status/attempt metadata only.</summary>
     public override string ToString() => $"GenerationResult: {ProviderId} {Status} attempts={Attempts}";
 }

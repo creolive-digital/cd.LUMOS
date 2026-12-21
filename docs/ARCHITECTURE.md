@@ -1,5 +1,32 @@
 # Architecture — implemented foundation and proposed runtime
 
+## Current Task 02.03 — layered allowlisted function bridge
+
+Brain→Contracts is the only added project edge. Cloud→Brain/Contracts and Agent→Contracts remain; six projects/no new packages. New types use System.Text.Json, CancellationToken, TimeProvider and existing ASP.NET Core DI/SignalR. Registry/policy/audit/executor/coordinator/orchestrator are host singletons; ToolOperation/cache/context are per-message. Existing ProviderManager remains singleton, preserving quota/circuit/usage across all requests. ConfigureTools wires the already-created service once before listening, avoiding a cyclic service graph.
+
+```mermaid
+flowchart LR
+    Owner[Authenticated owner] --> API[Loopback Cloud conversation API]
+    API --> Store[Owner isolated bounded session store]
+    API --> Brain[Brain conversation and function orchestrator]
+    Brain --> Registry[Immutable registry and independent Owner policy]
+    Brain --> Manager[Singleton provider manager]
+    Manager --> Resolver[Lazy Process or User secret resolver]
+    Manager --> Gemini[HTTPS Gemini structured REST]
+    Brain --> Coordinator[Per operation cache and safe bounded audit]
+    Coordinator --> Executor[Cloud typed tool executor]
+    Executor --> Devices[Connected device registry]
+    Executor --> Tasks[Existing task coordinator]
+    Tasks <-->|Authenticated SignalR ping and correlated pong| Agent[Standard user Agent]
+    Contracts[Contracts DTOs and enums] -.-> Brain
+    Contracts -.-> Executor
+    Contracts -.-> Agent
+```
+
+Only explicit enableTools:true owner requests can disclose minimal requested connectivity/ping data to the selected provider. Complete visible pairs and sanitized execution metadata are stored; raw signed parts stay ephemeral. Continuation pins provider after first call, no tool replay. Parallel calls are rejected atomically; default3 executions/4 rounds/20s whole/5s tool inside existing deadlines.
+
+See FUNCTION_CALLING sequence and TOOL_SECURITY state/authorization diagrams. Missing Gemini does not break direct ping or authenticated tool discovery. No persistent storage/recovery/audit, durable idempotency or new PC capability. Prior diagrams below remain historical where they show no function tools or Brain having no Contracts reference.
+
 ## Current Task 02.02 — Cloud/Brain conversations
 
 Cloud adds its permitted reference to Brain; Agent still references only Contracts. Six projects, no new NuGet packages. DI registers one BrainRuntime, IConversationStore and IConversationService; configured ProviderManager is a singleton shared by all requests/monitoring. Program loads only explicit nonsecret files, without enumerating environment variables, resolving keys or making startup probes. Missing/invalid optional setup disables generation without breaking authenticated SignalR.

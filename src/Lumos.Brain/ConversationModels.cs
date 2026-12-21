@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Lumos.Contracts;
 
 namespace Lumos.Brain;
 
@@ -33,7 +34,9 @@ public enum ConversationStatus
     /// <summary>Provider configuration is unavailable.</summary>
     ProviderUnavailable,
     /// <summary>Provider did not produce an acceptable visible answer.</summary>
-    ProviderFailed
+    ProviderFailed,
+    /// <summary>Application-level authenticated tool authorization was absent.</summary>
+    Forbidden
 }
 
 /// <summary>Immutable visible conversation message; data is never executed.</summary>
@@ -43,6 +46,8 @@ public enum ConversationStatus
 /// <param name="CreatedAtUtc">Server UTC timestamp.</param>
 public sealed record ConversationMessage(Guid MessageId, ConversationRole Role, string Content, DateTimeOffset CreatedAtUtc)
 {
+    /// <summary>Sanitized application evidence on assistant turns; no opaque protocol metadata.</summary>
+    public IReadOnlyList<ToolExecutionMetadata> Executions { get; init; } = [];
     /// <summary>Omits content from diagnostic formatting.</summary>
     public override string ToString() => $"ConversationMessage: {MessageId} {Role}";
 }
@@ -73,6 +78,8 @@ public sealed record ConversationSummary(Guid ConversationId, DateTimeOffset Cre
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ConversationMessageRequest(string Text, int MaxOutputTokens = 256, bool AuthorizeTransientFailover = false)
 {
+    /// <summary>Explicit opt-in to the two Owner-authorized read-only functions; false preserves text-only behavior.</summary>
+    public bool EnableTools { get; init; }
     /// <summary>Prevents accidental submitted-text disclosure.</summary>
     public override string ToString() => "ConversationMessageRequest [REDACTED]";
 }
@@ -83,6 +90,10 @@ public sealed record ConversationMessageRequest(string Text, int MaxOutputTokens
 /// <param name="Generation">Sanitized attempt/status/usage; text is omitted because it is already in successful history.</param>
 public sealed record ConversationOutcome(ConversationStatus Status, ConversationSession? Session = null, GenerationResult? Generation = null)
 {
+    /// <summary>Actual invocation evidence, including failures after execution; model text is not proof.</summary>
+    public IReadOnlyList<ToolExecutionMetadata> Executions { get; init; } = [];
+    /// <summary>Logical model requests; availability retries are separately reflected in attempt/usage counters.</summary>
+    public int ModelRounds { get; init; }
     /// <summary>Formats safe status only.</summary>
     public override string ToString() => $"ConversationOutcome: {Status}";
 }

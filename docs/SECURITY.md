@@ -1,5 +1,15 @@
 # Security requirements
 
+## Current Task02.03 — allowlisted functions with application-owned evidence
+
+See [TOOL_SECURITY](TOOL_SECURITY.md) for complete authorization/state/threat diagrams and preserved limitations. Explicit enableTools:true plus verified Owner/store ownership permits only list_connected_devices and system_ping. Strict registration/JSON/device/expiry/output checks occur independently of model instructions; Device role cannot access discovery/conversations. No new Windows capability or arbitrary instructions.
+
+Only minimal requested device IDs/flags/pong receipt are sent to the selected provider after explicit opt-in. Private opaque signed parts are preserved solely for same-provider continuation and excluded from responses/history/log/audit. Model prose is untrusted; success indicators require application metadata and verified task correlation. Duplicate/cache/audit-before-I/O and bounded sequential orchestration prevent automatic replay within a logical request. Cancellation/timeout/delivery ambiguity is explicit; no cross-message durable guarantee.
+
+Existing header-only auth, IPv4 loopback, provider restriction holds, lazy Process/User resolution and sanitized errors remain. No actual credential values were read/changed during implementation; all automated provider tests are fake/synthetic. BUG-002 required owner setup, not auth bypass. User environment/static local HTTP tokens/managed strings/in-memory history/tasks/audit/usage remain development limitations; production TLS/identity/vault/durable audit are not implemented.
+
+Final245 automated cases, local process/SignalR/HTTP evidence and diff checks are in DEV_LOG. Live AI-tool verification remains pending explicit owner execution. No automatic live request, credential generation, commit/push or deployment. Prior no-functions/signatures-ignored statements below describe older checkpoints.
+
 ## Current Task02.02 — owner-only untrusted conversation data
 
 All seven new routes require Owner; Device receives403, missing/invalid auth401. Owner ID derives from authenticated NameIdentifier, never client JSON. UUIDs identify sessions; ownership authorizes access. Unknown/foreign/expired sessions are404. Client-supplied owner/roles/system instructions/tools are rejected. Conversation body cap64 KiB accommodates escaped multilingual text; existing task HTTP/hub caps remain8192 bytes.

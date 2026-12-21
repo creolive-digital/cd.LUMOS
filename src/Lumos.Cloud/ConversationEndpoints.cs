@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text.Json.Serialization;
 using Lumos.Brain;
+using Lumos.Contracts;
 
 namespace Lumos.Cloud;
 
@@ -20,7 +21,7 @@ internal sealed record ProviderHealthResponse(BrainConfigurationStatus Configura
 /// <summary>Optional provider setup status and process-lifetime accounting.</summary>
 internal sealed record ProviderUsageResponse(BrainConfigurationStatus ConfigurationStatus, IReadOnlyList<ProviderUsageView> Providers);
 
-/// <summary>Owner-only text/session/monitoring API; has no device or tool execution path.</summary>
+/// <summary>Owner-only sessions, optional allowlisted tools, discovery and sanitized provider monitoring.</summary>
 internal static class ConversationEndpoints
 {
     internal static void Map(WebApplication app)
@@ -33,6 +34,13 @@ internal static class ConversationEndpoints
         sessions.MapDelete("/{conversationId:guid}", DeleteAsync);
         app.MapGet("/api/providers/health", HealthAsync).RequireAuthorization("Owner");
         app.MapGet("/api/providers/usage", UsageAsync).RequireAuthorization("Owner");
+        app.MapGet("/api/tools", Tools).RequireAuthorization("Owner");
+    }
+
+    private static IResult Tools(ClaimsPrincipal user, IToolRegistry registry, IToolAuthorizationPolicy policy, TimeProvider clock)
+    {
+        var context = new ToolExecutionContext(Owner(user), user.IsInRole("Owner"), Guid.NewGuid(), Guid.NewGuid(), clock.GetUtcNow().AddSeconds(20));
+        return Results.Ok(registry.Definitions.Where(d => policy.IsAuthorized(context, d)).ToArray());
     }
 
     private static IResult Create(CreateConversationRequest request, ClaimsPrincipal user, IConversationService service)
@@ -51,7 +59,7 @@ internal static class ConversationEndpoints
 
     private static async Task<IResult> SendAsync(Guid conversationId, ConversationMessageRequest request,
         ClaimsPrincipal user, IConversationService service, CancellationToken cancellationToken) =>
-        Reply(await service.SendAsync(Owner(user), conversationId, request, cancellationToken));
+        Reply(await service.SendAuthorizedAsync(new(Owner(user), user.IsInRole("Owner")), conversationId, request, cancellationToken));
 
     private static async Task<IResult> DeleteAsync(Guid conversationId, ClaimsPrincipal user, IConversationService service, CancellationToken cancellationToken) =>
         Reply(await service.DeleteAsync(Owner(user), conversationId, cancellationToken));
@@ -81,6 +89,7 @@ internal static class ConversationEndpoints
     {
         ConversationStatus.Succeeded => 200,
         ConversationStatus.InvalidRequest => 400,
+        ConversationStatus.Forbidden => 403,
         ConversationStatus.NotFound => 404,
         ConversationStatus.Busy => 429,
         ConversationStatus.CapacityExceeded or ConversationStatus.ProviderUnavailable => 503,

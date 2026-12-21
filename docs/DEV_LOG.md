@@ -1,5 +1,97 @@
 # Development journal
 
+## Owner-authorized Task02.03 publication — 2026-12-21
+
+The owner explicitly requested `push to github` after the implementation report, authorizing the necessary commit and normal push to origin/main. This supersedes the earlier uncommitted checkpoint only; live AI-tool verification and formal Task02.03 exit review remain pending. Task02.04 is not started.
+
+Publication preflight: `git fetch origin` succeeded; `git rev-list --left-right --count HEAD...origin/main` returned0/0 at7ec6de2. Re-ran `./artifacts/task0203/Check-Changes.ps1`:49 files/19 Markdown passed diff, secret-pattern, whitespace, links, script AST, branding and protected-source checks. `git check-ignore` confirmed test/build artifacts remain excluded. Source is unchanged since the verified clean build and245 passing tests. Publication uses staged-diff checks, a descriptive commit and `git push origin main`, followed by local/remote HEAD and clean-status verification; actual publication outcome is reported to the owner after execution.
+
+### Final reviewed checkpoint — actual evidence supersedes earlier Task03 counts
+
+Final review found that evidence truncation at MaxExecutions+1 could hide a later completed execution after rejected proposals when MaxExecutions was reduced. Changed the safe evidence cap to4 (the hard maximum model rounds), retaining rejected and actual outcomes. Added RejectionsCannotHideLaterCompletedExecution. This was application evidence hardening, unrelated to owner-resolved BUG-002.
+
+- Actual command: dotnet build Lumos.slnx --no-restore --artifacts-path artifacts/task0203/build — exit0, complete six projects,0 warnings/errors,8.59s.
+- Actual command: dotnet test Lumos.slnx --no-build --no-restore --artifacts-path artifacts/task0203/build --logger 'console;verbosity=minimal' --logger 'trx;LogFileName=tools-reviewed.trx' --results-directory artifacts/task0203 —245 passed,0 failed/skipped,7s (184 existing plus61 new).
+- Actual command: ./artifacts/task0203/Check-Changes.ps1 — exit0;49 changed/new files,19 Markdown; diff/whitespace/EOF/local-link/script-AST checks pass, no secret-pattern matches, branding hash and protected Agent/protocol/task coordinator/provider config/SDK pin unchanged. This is a heuristic secret check plus source review, not a proof of arbitrary secret absence.
+- git diff --cached is empty; HEAD still7ec6de2. No staging, commit or push.
+- Final fake Gemini/real Cloud/Agent correlation, tools-reviewed.trx:
+
+```text
+FAKE GEMINI + REAL SIGNALR E2E: taskId=972d85bc-9fd2-4d58-a8a5-378c4c7ac715 resultTaskId=972d85bc-9fd2-4d58-a8a5-378c4c7ac715 status=Succeeded output=pong executions=2 modelRounds=3
+```
+
+Earlier244/242/initial failure evidence below is retained as checkpoints. Owner-only live AI tools remain pending. All49 files are available unstaged for owner review; no Task02.04. A previous attempted hygiene-tool cell had a JavaScript quoting error before execution; its corrected PowerShell artifact script produced the actual pass above.
+
+## Task02.03 implementation and verification — 2026-12-21
+
+Owner authorizes only Gemini function calling, secure allowlisted registry and two read-only tools. Read AGENTS.md, README, all existing docs and current source before implementation; inspected clean main7ec6de2db582cf9ce2e30ed3d63681d6d75c5a53, origin creolive-digital/cd.LUMOS, project references and security boundaries. Existing branding/history retained. Brain→Contracts is the only new project edge, no new package.
+
+Owner's exact approximately10:55 live conversation evidence is preserved immediately below and in PHASE_02/PROGRESS/CONVERSATION_ENGINE. This is owner evidence, not agent execution. BUG-002: missing User auth references corrected by owner; resolved by local configuration/no source fix; temporary connectivity script provisions no persistent credentials. No owner credential values were read, displayed, regenerated or modified.
+
+### Actual executable commands and results
+
+All commands ran inside this repository. Source/doc inspection commands and patch work are additionally indexed in DEV_LOG_TASK_0203_COMMANDS.md; apply_patch was used for source/docs and never executed model text.
+
+| Actual command | Actual result |
+|---|---|
+| dotnet restore Lumos.slnx | Baseline exit0, up-to-date |
+| dotnet build Lumos.slnx --no-restore | Baseline exit0,0 warnings/errors,2.55s |
+| dotnet test Lumos.slnx --no-build --no-restore --logger 'console;verbosity=minimal' --logger 'trx;LogFileName=baseline.trx' --results-directory artifacts/task0203 |184 passed,0 failed/skipped,11s; before changes |
+| dotnet restore Lumos.slnx followed by dotnet build Lumos.slnx --no-restore | Post-change restore exit0; ordinary Debug build failed copying locked Brain/Contracts DLLs:20 MSB3026 warnings/4 MSB3027/MSB3021 errors,29.45s. Owner Cloud PID10256 was running; left untouched |
+| dotnet build --help and dotnet test --help filtered for artifacts-path | Confirmed isolated output support |
+| dotnet build Lumos.slnx --artifacts-path artifacts/task0203/build | Exit0, fresh six-project restore/build,0 warnings/errors,12.16s; avoids owner's locked output |
+| dotnet test Lumos.slnx --no-build --no-restore --artifacts-path artifacts/task0203/build --logger 'console;verbosity=minimal' --logger 'trx;LogFileName=existing-after-tools.trx' --results-directory artifacts/task0203 |184 existing cases passed,0 failed/skipped,8s |
+| dotnet build Lumos.slnx --no-restore --artifacts-path artifacts/task0203/build | Successive implementation builds exit0/0 warnings/errors:4.11s,4.09s,final4.71s |
+| dotnet test Lumos.slnx --no-build --no-restore --artifacts-path artifacts/task0203/build --filter 'FullyQualifiedName~ToolRegistryTests\|FullyQualifiedName~AIToolIntegrationTests' --logger 'console;verbosity=normal' --logger 'trx;LogFileName=tool-initial.trx' --results-directory artifacts/task0203 | Initial42 new cases:41 pass/1 fixture failure. Count-limit fixture reused opaque-call across different arguments, correctly rejected DuplicateConflict before budget check. Fixture changed to distinct list-id/ping-id; no weakening of production validation |
+| dotnet test Lumos.slnx --no-build --no-restore --artifacts-path artifacts/task0203/build --logger 'console;verbosity=minimal' --logger 'trx;LogFileName=tools-full-1.trx' --results-directory artifacts/task0203 |242 passed,0 failed/skipped,12s |
+| dotnet test Lumos.slnx --no-build --no-restore --artifacts-path artifacts/task0203/build --logger 'console;verbosity=minimal' --logger 'trx;LogFileName=tools-final.trx' --results-directory artifacts/task0203 | Final244 passed,0 failed/skipped,7s, including additional actual-dispatch cancellation and ambiguous-part rejection |
+| ./scripts/Verify-LocalConnectivity.ps1 -ArtifactsPath artifacts/task0203/build -RunPostman | Exit0, fresh separate Cloud/Agent child processes, correlated pong, IPv4 loopback;11 local saved HTTP requests/assertions pass,887ms |
+| postman collection lint postman/collections/local-security | Exit0, scanned11/errors0/warnings0,101ms |
+| PowerShell Parser.ParseFile on Verify-AITools.ps1 and Verify-LocalConnectivity.ps1 | Both AST syntax checks pass |
+| ./scripts/Verify-AITools.ps1 without charge acknowledgment, inside expected-error assertion | Refused with fixed No live requests made before credential lookup/HTTP; guard passed. Never invoked with -AllowApiCharges |
+| git -c core.safecrlf=false diff --check | Exit0 at review checkpoint; repeated final hygiene evidence below |
+| Get-FileHash -LiteralPath LUMOS-logo.png -Algorithm SHA256 | Unchanged12615704580A917C67F92F817F6F70ACC16B8B9EAFAC5C88982F065C2CEE220F |
+
+The table's escaped pipe is Markdown formatting; the actual test filter was the unescaped PowerShell single-quoted string with |. Postman printed that no login was configured, but ran the local noauth collection successfully. No login/workspace publication/shared collection write was performed; --no-report-events remains the local runner's existing flag. Its external account status is not evidence of a failing local API.
+
+### Actual transport evidence
+
+Final automated fake Gemini HTTP → real Kestrel Cloud → real authenticated WebSocket Agent, captured in tools-final.trx:
+
+```text
+FAKE GEMINI + REAL SIGNALR E2E: taskId=a8c21bbd-dfb0-4830-963e-56a6611e3eab resultTaskId=a8c21bbd-dfb0-4830-963e-56a6611e3eab status=Succeeded output=pong executions=2 modelRounds=3
+```
+
+This is not a mocked SignalR transport. Fake Gemini emits discovery, ping, final visible text. Assertions independently retrieve actual task snapshot, verify target/status/pong/correlation, single Agent execution, schema/roles/id/opaque signature continuation, no private protocol in API/history/logs/later visible context, and all-round provider usage. It proves local application integration, not live Gemini compatibility.
+
+Separate executable process output (not fake Gemini):
+
+```text
+REAL PROCESS E2E: taskId=46e2759b-cc80-4cf1-95b2-f4ef600da3a5 resultTaskId=46e2759b-cc80-4cf1-95b2-f4ef600da3a5 status=Succeeded output=pong
+Verified Cloud listener: IPv4 loopback only.
+```
+
+### Implementation, scope and review
+
+Added typed Contracts, strict registry/policy/closed schemas, bounded audit/coordinator/cache, private provider protocol, bounded/pinned model loop, Cloud bridge/discovery and opt-in conversation metadata. No Agent or existing SignalR wire changes; no new package. Task03 adds60 cases; all184 prior cases remain passing. Test failures/locked-build evidence above retained; no unverified step is marked passed.
+
+Documentation: new AI_TOOL_REGISTRY/FUNCTION_CALLING/TOOL_SECURITY/exact Task03 catalog/command index; updated all15 mandatory current documents plus preserved Phase01 history. Public APIs have XML docs; current scope explicitly supersedes archived no-tools/pending-live-conversation checkpoints. RUNBOOK distinguishes ephemeral test credentials from persistent owner setup and requires restarting updated binaries. ADR024–027 record layers/opt-in/private continuation/no-replay/live-charge boundaries.
+
+Known limitations: volatile sessions/tasks/audit/circuits/usage;4096 task/audit limits; request-local deduplication only; no durable audit/recovery/exactly-once HTTP or hard spending cap; cancellation cannot retract delivery/charges; local HTTP/static bearer/User-environment secret limitations. Parallel calls intentionally rejected. Final generation usage covers last round, provider totals all attempts. No actual Gemini/key access by tests; owner live AI-tool smoke remains pending explicit execution. No Task02.04, commit/push, deployment or new PC capabilities.
+
+## Owner live conversation verification — 2026-12-21, approximately10:55 local
+
+Owner executed `./scripts/Verify-Conversation.ps1 -AllowApiCharges`. Exact sanitized evidence supplied by the owner:
+
+```text
+CONVERSATION: id=96736fcf-2f63-4f67-b44b-985d3728ccc0 turn=1 status=Succeeded elapsedMs=1152 inputTokens=113 outputTokens=26 totalTokens=139
+CONVERSATION: id=96736fcf-2f63-4f67-b44b-985d3728ccc0 turn=2 status=Succeeded elapsedMs=818 inputTokens=156 outputTokens=11 totalTokens=167
+MULTI-TURN VERIFIED: id=96736fcf-2f63-4f67-b44b-985d3728ccc0 turns=2 visibleMessages=4 codeWordCorrelated=True
+```
+
+Successful turns2/2; mean observed latency985 ms;269 input/37 output/306 total tokens. This verifies visible multi-turn context/history and code-word correlation for that run only. It does not establish persistent memory, long-term performance, tool execution or future availability. No live request was executed by the implementation agent. Earlier conversation-live-pending checkpoints below are superseded by this owner evidence; live AI-tool verification remains pending.
+
+
 ## 2026-12-21 — Owner-authorized Task02.02 GitHub publication
 
 Owner requested `push to github`, authorizing commit/push of the reviewed Task02.02 changes to origin/main. This supersedes the previous uncommitted handoff; live conversation verification/final acceptance remain pending, and no Task02.03 or deployment is authorized. Status/inventory unchanged:26 modified tracked files and22 new files,no deletions,main at3089c92,origin https://github.com/creolive-digital/cd.LUMOS.git. Reviewed current instruction/progress/journal and whitespace. Targeted hardcoded-secret-pattern scan across48 files passed with values suppressed; protected instructions/logo/Agent/Contracts/provider JSON/SDK diff empty. Parsed existing final TRX:184 passed,0 failed/notExecuted. Source has not changed since the clean build/184-test run and actual local process/10-request verification; only publication documentation updated, so tests were not rerun. No real credential lookup or live Gemini request.

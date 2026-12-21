@@ -1,5 +1,26 @@
 # Conversation engine — Task 02.02
 
+## Task 02.03 extension — explicit read-only tools
+
+The owner conversation evidence below verifies the earlier text-only engine. This extension preserves text-only behavior by default: ConversationMessageRequest adds EnableTools=false. With true, Cloud derives ConversationCaller from verified claims and the store checks the session owner before the bounded function loop. Plain SendAsync(ownerId,...) cannot assert tool privilege.
+
+Message/turn outputs add executions[] and modelRounds. Assistant history stores only final visible text and at most four safe execution records; nested arrays are defensively copied and validated on commit. Prior tool arguments/results/opaque signatures are not replayed in later visible history. A failed model round after an executed tool returns its actual metadata without committing a partial user/assistant pair. Cancellation may return uncertain work and reserved task ID; do not resubmit blindly.
+
+The default configured identity remains LUMOS/Anuradha with Sinhala/English/mixed-language support; capability instructions now condition PC access on explicitly supplied authorized read-only functions. No automatic local-data collection occurs. See FUNCTION_CALLING for full sequence, AI_TOOL_REGISTRY for config/wire examples and TOOL_SECURITY for authorization/state diagrams.245 automated cases pass; owner live AI-tool verification remains pending. All sessions and tool state remain volatile. Earlier no-function-calling statements below are historical where superseded.
+
+## Owner live conversation verification — 2026-12-21, approximately10:55 local
+
+Owner executed `./scripts/Verify-Conversation.ps1 -AllowApiCharges`. Exact sanitized evidence supplied by the owner:
+
+```text
+CONVERSATION: id=96736fcf-2f63-4f67-b44b-985d3728ccc0 turn=1 status=Succeeded elapsedMs=1152 inputTokens=113 outputTokens=26 totalTokens=139
+CONVERSATION: id=96736fcf-2f63-4f67-b44b-985d3728ccc0 turn=2 status=Succeeded elapsedMs=818 inputTokens=156 outputTokens=11 totalTokens=167
+MULTI-TURN VERIFIED: id=96736fcf-2f63-4f67-b44b-985d3728ccc0 turns=2 visibleMessages=4 codeWordCorrelated=True
+```
+
+Successful turns2/2; mean observed latency985 ms;269 input/37 output/306 total tokens. This verifies visible multi-turn context/history and code-word correlation for that run only. It does not establish persistent memory, long-term performance, tool execution or future availability. No live request was executed by the implementation agent. Earlier conversation-live-pending checkpoints below are superseded by this owner evidence; live AI-tool verification remains pending.
+
+
 Owner authorization2026-12-21. Baseline restore succeeded; six-project build0 warnings/errors (4.74 s),121 tests passed (11 s). Final implementation build0 warnings/errors (6.28 s);184 tests passed (10 s). No live generation was executed by the implementation agent. One-shot/smoke and SignalR behavior are preserved. This task supersedes Task02.01's standalone-only boundary for Cloud→Brain integration; no tools, PC data collection, voice, Codex, database, mobile or deployment.
 
 ## Contract established before implementation

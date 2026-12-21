@@ -1,4 +1,39 @@
-# Phase 02 / Task 01 — Gemini provider infrastructure
+# Phase 02 — implementation and verification history
+
+## Active Task 02.03 — implementation verified, owner review pending
+
+This owner authorization supersedes Task02.02's no-function-calling boundary for only the two read-only tools. Task02.04 is not started. Owner's exact conversation evidence follows below; BUG-002 is resolved by local credential configuration without a source fix.
+
+- [x] Owner live conversation evidence recorded in all four required documents; context/history only, no persistent-memory claim.
+- [x] BUG-002 documented; persistent auth setup clarified; owner credentials untouched.
+- [x] Baseline restored/built0 warnings/errors; all184 existing tests passed before changes.
+- [x] Typed Gemini declarations/calls/responses and same-provider opaque-signature continuation implemented.
+- [x] Independent Owner policy, strict closed schemas, immutable allowlist, typed output validation and bounded audit.
+- [x] Only list_connected_devices and system_ping; existing authenticated SignalR task/result pipeline reused.
+- [x] Actual correlated real local SignalR pong verified through fake Gemini→Cloud→Agent.
+- [x] Unknown/unauthorized/invalid/parallel/excessive calls rejected; duplicates never reexecute within a logical message.
+- [x] Cancellation/timeouts/offline and provider failures after execution expose safe authoritative non-success/evidence.
+- [x] Existing provider holds/resilience/usage, text conversations, auth and local connectivity preserved.
+- [x] Complete isolated build0 warnings/errors;245 tests passed,0 failed/skipped.
+- [x] Separate-process pong/IPv4-loopback and11 saved HTTP authentication assertions passed.
+- [x] Required catalogs, runbook, diagrams, decisions, concepts and owner-only opt-in verification script prepared.
+- [ ] Owner executes live Verify-AITools.ps1 with -AllowApiCharges and supplies sanitized evidence.
+- [ ] Owner reviews Task02.03 exit criteria and accepts documented limitations.
+
+The running owner Cloud held Debug output DLLs; it was not stopped. Fresh isolated outputs under artifacts/task0203/build were built/tested instead. Owner must start updated binaries for live verification. No automatic commit/push. In-memory sessions/tasks/audit/provider state and request-local deduplication are intentionally not durable. Historical checkpoints below remain preserved where superseded.
+
+## Owner live conversation verification — 2026-12-21, approximately10:55 local
+
+Owner executed `./scripts/Verify-Conversation.ps1 -AllowApiCharges`. Exact sanitized evidence supplied by the owner:
+
+```text
+CONVERSATION: id=96736fcf-2f63-4f67-b44b-985d3728ccc0 turn=1 status=Succeeded elapsedMs=1152 inputTokens=113 outputTokens=26 totalTokens=139
+CONVERSATION: id=96736fcf-2f63-4f67-b44b-985d3728ccc0 turn=2 status=Succeeded elapsedMs=818 inputTokens=156 outputTokens=11 totalTokens=167
+MULTI-TURN VERIFIED: id=96736fcf-2f63-4f67-b44b-985d3728ccc0 turns=2 visibleMessages=4 codeWordCorrelated=True
+```
+
+Successful turns2/2; mean observed latency985 ms;269 input/37 output/306 total tokens. This verifies visible multi-turn context/history and code-word correlation for that run only. It does not establish persistent memory, long-term performance, tool execution or future availability. No live request was executed by the implementation agent. Earlier conversation-live-pending checkpoints below are superseded by this owner evidence; live AI-tool verification remains pending.
+
 
 ## Active Task 02.02 — owner authorized2026-12-21
 

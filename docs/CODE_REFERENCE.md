@@ -1,5 +1,11 @@
 # Code reference
 
+## Current Task02.03 catalog
+
+[CODE_REFERENCE_TASK_0203.md](CODE_REFERENCE_TASK_0203.md) records all new/changed types, interfaces, enums, DTO fields, exact method signatures, paths, dependencies, validation/effects/errors/security/cancellation, examples, scripts and related tests. [AI_TOOL_REGISTRY](AI_TOOL_REGISTRY.md), [FUNCTION_CALLING](FUNCTION_CALLING.md) and [TOOL_SECURITY](TOOL_SECURITY.md) describe the implemented two-tool boundary and diagrams.
+
+Brain now references Contracts; Cloud composes policy/registry/bridge with existing singleton provider state. No new project or NuGet dependency. Public production APIs have XML docs. Final build0 warnings/errors;245 tests pass. Owner live conversation is verified; live AI tools and Task02.03 owner review remain pending. Earlier catalogs below are historical where superseded.
+
 ## Current Task02.02 catalog
 
 [CODE_REFERENCE_TASK_0202.md](CODE_REFERENCE_TASK_0202.md) documents all new/changed classes, interfaces, functions, DTO/config properties, endpoints, scripts and tests: exact signatures/paths, purposes, inputs/outputs, effects, validation, dependencies, errors, security, cancellation, examples and limitations. [CONVERSATION_ENGINE.md](CONVERSATION_ENGINE.md) supplies schemas/limits/diagrams; BUG_TRACKER records BUG-001. Public production APIs emit XML docs. Cloud now references Brain; older catalogs below remain historical where superseded.

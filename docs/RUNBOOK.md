@@ -1,5 +1,133 @@
 # Setup and operations runbook
 
+## Task02.03 — current setup and owner verification
+
+This is the current procedure; older sections below preserve historical checkpoints. Owner text-conversation verification succeeded2026-12-21 approximately10:55. **Live AI-tool verification is still pending.** All commands here are operator recipes, not agent execution. Never print credentials or run historical provisioning/removal steps against already configured owner variables.
+
+### Prevent BUG-002: persistent configuration versus ephemeral verification
+
+Verify-LocalConnectivity.ps1 creates temporary child-process credentials only. Its success does not configure the normal Cloud/Agent User environment. The owner resolved BUG-002 by configuring four missing local-auth references outside the repository; no source fix, auth bypass or regeneration was required. Gemini API-key references do not supply local Owner/Device authentication.
+
+Presence-only check (prints reference names/booleans, never values):
+
+```powershell
+foreach ($lumosAuthReference in @('LUMOS_OWNER_TOKEN','LUMOS_DEVICE_TOKENS','LUMOS_DEVICE_TOKEN','LUMOS_DEVICE_ID')) {
+    [pscustomobject]@{
+        Reference = $lumosAuthReference
+        UserScopePresent = ![string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($lumosAuthReference, 'User'))
+    }
+}
+```
+
+All four must be configured for the two normal terminals. Presence does not prove valid32-byte canonical Base64 tokens, distinct credentials or matching device map. Never display/serialize the retrieved values while diagnosing. Use existing owner configuration; do not rerun the historical first-time generation or removal blocks. For a genuinely new unconfigured development installation only, the preserved Phase01 setup recipe describes format; secret entry remains owner controlled and outside tracked files.
+
+### Build and verify before starting updated processes
+
+The owner Cloud was running during implementation and locked Debug DLLs. It was left running. **Stop your existing Cloud and Agent with Ctrl+C in their own terminals before ordinary rebuild**, then:
+
+```powershell
+Set-Location -LiteralPath 'F:\My\cd\cd.LUMOS'
+dotnet restore Lumos.slnx
+dotnet build Lumos.slnx --no-restore
+dotnet test Lumos.slnx --no-build --no-restore
+```
+
+Verified implementation-agent alternative while leaving the owner's process untouched:
+
+```powershell
+dotnet build Lumos.slnx --artifacts-path artifacts/task0203/build
+dotnet test Lumos.slnx --no-build --no-restore --artifacts-path artifacts/task0203/build
+./scripts/Verify-LocalConnectivity.ps1 -ArtifactsPath artifacts/task0203/build -RunPostman
+```
+
+ArtifactsPath is optional and must resolve inside this repository. It selects fresh bin/{project}/debug binaries; no arbitrary outside path or owner process termination. The synthetic verifier launches its own loopback processes and cleans up only those children. It makes no Gemini request and does not provision persistent auth.
+
+### Terminal 1 — updated Cloud
+
+```powershell
+Set-Location -LiteralPath 'F:\My\cd\cd.LUMOS'
+$env:LUMOS_OWNER_TOKEN = [Environment]::GetEnvironmentVariable('LUMOS_OWNER_TOKEN', 'User')
+$env:LUMOS_DEVICE_TOKENS = [Environment]::GetEnvironmentVariable('LUMOS_DEVICE_TOKENS', 'User')
+$env:LUMOS_DEVICE_TOKEN = $null
+$env:LUMOS_DEVICE_ID = $null
+$env:LUMOS_PORT = '5140'
+$env:LUMOS_GEMINI_CONFIG = (Resolve-Path './config/gemini.providers.json').Path
+$env:LUMOS_CONVERSATION_CONFIG = (Resolve-Path './config/conversation.json').Path
+dotnet run --project src/Lumos.Cloud/Lumos.Cloud.csproj --no-build --no-restore
+```
+
+Listener remains127.0.0.1 only. Gemini references resolve lazily, Process then authorized Windows User scope, on explicit owner message generation. Startup/discovery has no Gemini request or key lookup. Missing optional Gemini configuration does not break direct ping; missing local auth fails startup closed. Settings load once; rebuild/restart after nonsecret edits. Do not reset provider state to evade restrictions.
+
+### Terminal 2 — standard-user Agent
+
+```powershell
+Set-Location -LiteralPath 'F:\My\cd\cd.LUMOS'
+$env:LUMOS_DEVICE_TOKEN = [Environment]::GetEnvironmentVariable('LUMOS_DEVICE_TOKEN', 'User')
+$env:LUMOS_DEVICE_ID = [Environment]::GetEnvironmentVariable('LUMOS_DEVICE_ID', 'User')
+$env:LUMOS_OWNER_TOKEN = $null
+$env:LUMOS_DEVICE_TOKENS = $null
+$env:LUMOS_CLOUD_URL = 'http://127.0.0.1:5140'
+dotnet run --project src/Lumos.Agent/Lumos.Agent.csproj --no-build --no-restore
+```
+
+The ID/token must match the server's existing mapping. No administrator elevation, executable command arguments, new tools or system changes. Agent still supports only existing system.ping.
+
+### Terminal 3 — owner-only live AI-tool smoke, possible charges
+
+After review and explicit acceptance of possible API charges:
+
+```powershell
+Set-Location -LiteralPath 'F:\My\cd\cd.LUMOS'
+./scripts/Verify-AITools.ps1 -AllowApiCharges -TargetDeviceId pc-one
+```
+
+Replace pc-one only with your actual registered connected device ID. Requires updated running Cloud and Agent. At most2 message POSTs,128 output tokens per round, no failover, maximum4 rounds/3 executions each. Maximum3 provider attempts per round yields≤24 generation attempts overall; default2 yields≤16. Whole270s, HTTP125s, separate5s cleanup. Server's shorter default20s tool operation/5s tool/30s conversation budgets remain effective.
+
+The script verifies discovery execution metadata, then Completed/PongVerified for target, nonempty task/invocation IDs, and GET /api/tasks/{id} matching original request, result/task/protocol status and exactpong. It never accepts assistant text as proof, prints no text/keys/raw errors, and deletes only its own temporary session. Final-round token numbers are labeled accordingly; provider totals are available separately. Model compliance/availability remains live-pending until owner supplies sanitized output. A failed or lost POST is not automatically replayed.
+
+### Manual owner HTTP inspection
+
+The next message POST may incur charges and deliberately opts into read-only tool data. Read-only discovery/health/usage/history/task GETs do not generate AI output.
+
+```powershell
+$lumosBase = 'http://127.0.0.1:5140'
+$lumosHeaders = @{ Authorization = 'Bearer ' + [Environment]::GetEnvironmentVariable('LUMOS_OWNER_TOKEN', 'User') }
+Invoke-RestMethod -Uri "$lumosBase/api/tools" -Headers $lumosHeaders -TimeoutSec 5
+$lumosCreated = Invoke-RestMethod -Method Post -Uri "$lumosBase/api/conversations" -Headers $lumosHeaders -ContentType 'application/json' -Body '{}' -TimeoutSec 5
+$lumosConversationId = $lumosCreated.session.conversationId
+$lumosBody = @{ text='Use system_ping for pc-one and report the verified result.'; maxOutputTokens=128; authorizeTransientFailover=$false; enableTools=$true } | ConvertTo-Json -Compress
+$lumosReply = Invoke-RestMethod -Method Post -Uri "$lumosBase/api/conversations/$lumosConversationId/messages" -Headers $lumosHeaders -ContentType 'application/json' -Body $lumosBody -TimeoutSec 125
+$lumosReply.executions | Select-Object toolName, invocationId, targetDeviceId, taskId, status, code, elapsedMilliseconds
+$lumosVerifiedPing = @($lumosReply.executions | Where-Object { $_.toolName -eq 'system_ping' -and $_.status -eq 'Completed' -and $_.code -eq 'PongVerified' })
+if ($lumosVerifiedPing.Count -eq 1) {
+    Invoke-RestMethod -Uri "$lumosBase/api/tasks/$($lumosVerifiedPing[0].taskId)" -Headers $lumosHeaders -TimeoutSec 5
+}
+Invoke-RestMethod -Uri "$lumosBase/api/providers/health" -Headers $lumosHeaders -TimeoutSec 10
+Invoke-RestMethod -Uri "$lumosBase/api/providers/usage" -Headers $lumosHeaders -TimeoutSec 10
+Invoke-RestMethod -Method Delete -Uri "$lumosBase/api/conversations/$lumosConversationId" -Headers $lumosHeaders -TimeoutSec 125
+Remove-Variable lumosHeaders
+```
+
+Never paste the headers/token into chat, URL or logs. HTTP200 means final text was committed, not tool success. Inspect evidence independently. Generic model prose without an executed tool has an empty executions array. Failed model requests may still include completed earlier operations in safe error metadata.
+
+### Troubleshooting this task
+
+| Symptom | Action without revealing secrets |
+|---|---|
+| Generic startup failure | Check four presence booleans, map/token format and loopback port; do not regenerate existing values |
+| /api/tools404 or enableTools rejected | Old binary still running; stop your process and rebuild/start updated Cloud |
+|401 /403 | Missing/invalid local Owner token or Device role; never disable auth |
+| Offline /UnsupportedDevice | Start authorized Agent; confirm exact registered ID; discovery is a point-in-time snapshot |
+| InvalidArguments /UnknownTool | Only closed schemas/two reviewed names accepted; extra instructions cannot expand permission |
+| ParallelCallsUnsupported /ModelRoundLimit /TooManyCalls | Safe bounded termination; no parallel support or extra execution |
+| Uncertain /TimedOut /Cancelled | Query available task correlation; inspect history before any deliberate resubmission; never auto-replay |
+| Provider failure after tool | Execution evidence may remain completed even though visible turn failed; no second execution is needed |
+| UsageRestricted /PolicyHold | Respect quota/billing/policy and investigate; no key/project rotation/restarts to evade |
+| MissingCredential /AuthenticationFailed | Owner privately checks configured references/API-key type; no raw API errors or diagnostics |
+| Missing old sessions/evidence | Intentional memory-only storage/eviction, no recovery or persistent memory |
+
+See AI_TOOL_REGISTRY for hard settings, FUNCTION_CALLING for provider continuation/usage and TOOL_SECURITY for threat/state diagrams. Earlier runbook sections are historical wherever they claim no tools, pending text-conversation verification or automatic next-task scope.
+
 ## Task 02.02 — conversations (current)
 
 Normal development verification uses synthetic Gemini stores/fake HTTP and makes no real generation request:

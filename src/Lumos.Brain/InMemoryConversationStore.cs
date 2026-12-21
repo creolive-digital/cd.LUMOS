@@ -1,3 +1,5 @@
+using Lumos.Contracts;
+
 namespace Lumos.Brain;
 
 /// <summary>Owner-isolated bounded storage; update callbacks execute under one session's async gate.</summary>
@@ -139,7 +141,8 @@ public sealed class InMemoryConversationStore : IConversationStore
                 if (!IsCurrent(id, entry)) return new(ConversationStatus.NotFound);
                 token.ThrowIfCancellationRequested();
                 if (!ValidUpdate(entry.Session, proposed)) return new(ConversationStatus.InvalidRequest);
-                entry.Session = proposed! with { Messages = Array.AsReadOnly(proposed!.Messages.ToArray()) };
+                entry.Session = proposed! with { Messages = Array.AsReadOnly(proposed!.Messages
+                    .Select(m => m with { Executions = Array.AsReadOnly(m.Executions.ToArray()) }).ToArray()) };
                 return result with { Session = entry.Session };
             }
         }
@@ -173,7 +176,12 @@ public sealed class InMemoryConversationStore : IConversationStore
                 || message.Role != (i % 2 == 0 ? ConversationRole.User : ConversationRole.Assistant)
                 || string.IsNullOrWhiteSpace(message.Content) || message.Content.Length > (i % 2 == 0 ? _options.MaxMessageCharacters : _options.MaxAssistantCharacters)
                 || message.CreatedAtUtc.Offset != TimeSpan.Zero || message.CreatedAtUtc < old.CreatedAtUtc
-                || message.CreatedAtUtc > _clock.GetUtcNow()) return false;
+                || message.CreatedAtUtc > _clock.GetUtcNow() || message.Executions is null
+                || message.Executions.Count > 4 || i % 2 == 0 && message.Executions.Count != 0
+                || message.Executions.Any(e => e is null || e.OperationId == Guid.Empty || e.InvocationId == Guid.Empty
+                    || e.ToolName is not null && !ToolRegistry.KnownName(e.ToolName)
+                    || e.TargetDeviceId is not null && !ProtocolRules.IsDeviceId(e.TargetDeviceId)
+                    || !Enum.IsDefined(e.Status) || !Enum.IsDefined(e.Code) || e.ElapsedMilliseconds < 0)) return false;
         }
         return true;
     }

@@ -1,5 +1,25 @@
 # Architecture decision log
 
+## Task02.03 decisions — 2026-12-21
+
+### ADR-024 — Typed two-tool registry and explicit Owner opt-in
+
+Context: owner permits only connectivity discovery and existing ping. Decision: Contracts holds schemas/typed invocations/evidence; Brain owns immutable registry/policy/executor interface/coordinator; Cloud supplies existing registry/SignalR bridge. Add only Brain→Contracts. enableTools:false default preserves existing clients/privacy; server-derived Owner plus store ownership authorizes opt-in. Reject unknown/duplicate registrations and closed-schema violations; code review required for extension. Consequence: small understandable boundary and no arbitrary JSON/PC commands, with intentional implementation changes needed for future tools. Status: implemented; registry/auth/injection/architecture tests pass.
+
+### ADR-025 — Bounded single-call continuation with private opaque parts
+
+Decision: retain GenerateContent; use documented parametersJsonSchema/functionCall/functionResponse, preserve signed original model parts internally, reject parallel batches atomically. At most3 executions/4 rounds/20s whole/5s tool by default; no last-round dispatch. Pin provider after first function turn; preserve existing restriction hold and authorized availability policies. Consequence: correct opaque continuation, no credential/project rotation or thought exposure; no parallel tool throughput. Valid function replies count as model successes in usage. Status: parsing/serialization/pinning/limits/visible-exclusion tests pass; real model behavior awaits owner smoke.
+
+### ADR-026 — Authoritative evidence and request-local no-replay semantics
+
+Decision: cache validated semantic name/target and provider-ID consistency, reserve before execution/audit, use typed validated outputs. Reuse actual result for duplicates; no tool replay after model failure/cancellation/ambiguous transport. Retain task correlation and explicit uncertain outcomes; expose safe metadata independently of text and even on later provider failure. Consequence: model prose cannot assert proof; no durable/cross-message exactly-once guarantee. Bounded volatile audit4096 is not durable security storage. Status: fake Gemini through real Cloud/SignalR Agent pong, duplicates/failure/cancel/timeout tests pass.
+
+### ADR-027 — Owner-only chargeable AI-tool verification
+
+Decision: new script requires -AllowApiCharges before token lookup, running local updated Cloud/Agent, two128-token message POSTs, no failover, bounded rounds/deadlines and actual discovery/pong task evidence. Prints sanitized metadata only, deletes only its own conversation. Use synthetic/fake transports for all automated tests; saved noauth route assertion provides repeatable local boundary coverage. Consequence: no hidden API charges; live model compatibility remains pending owner execution. Existing owner conversation evidence and BUG-002 configuration resolution are preserved. Status: script AST/guard checked; not run live.
+
+Prior decisions retain their historical scope where superseded. No Task02.04, commit/push or deployment occurs automatically.
+
 ## Task 02.02 decisions — 2026-12-21
 
 ### ADR-020 — Structured conversation aggregate with complete-turn commits

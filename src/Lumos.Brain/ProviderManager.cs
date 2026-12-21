@@ -61,7 +61,9 @@ public sealed class ProviderManager
             if (_policyHold) return Result(null, GenerationStatus.PolicyHold, 0);
             foreach (var state in _states)
             {
-                if (state != _states[0] && (!request.AuthorizeTransientFailover || !state.Settings.AllowTransientFailoverTarget)) continue;
+                var pinned = request.Functions?.PinnedProviderId;
+                if (pinned is not null && state.Settings.Id != pinned) continue;
+                if (pinned is null && state != _states[0] && (!request.AuthorizeTransientFailover || !state.Settings.AllowTransientFailoverTarget)) continue;
                 selected = state.Settings.Id;
                 var lastStatus = GenerationStatus.CoolingDown;
                 if (state.Cooldown > _clock.UtcNow)
@@ -101,13 +103,13 @@ public sealed class ProviderManager
                     state.Usage.Record(state.Settings, reply);
                     lastReply = reply;
                     lastStatus = reply.Status;
-                    if (reply.Status == GenerationStatus.Succeeded)
+                    if (reply.Status is GenerationStatus.Succeeded or GenerationStatus.FunctionCallRequested)
                     {
                         state.Health = ProviderHealth.Healthy;
                         state.Circuit = CircuitState.Closed;
                         state.Cooldown = null;
                         state.Failures = 0;
-                        return new(selected, reply.Status, reply.Text, reply.Usage, attempts);
+                        return new(selected, reply.Status, reply.Text, reply.Usage, attempts) { FunctionTurn = reply.FunctionTurn };
                     }
                     if (reply.Status == GenerationStatus.UsageRestricted)
                     {

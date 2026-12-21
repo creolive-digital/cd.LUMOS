@@ -1,5 +1,11 @@
 # Bug tracker
 
+## BUG-002 — Local Cloud authentication configuration missing (resolved)
+
+Owner initially received `Cloud startup failed. Check local credentials and loopback port availability.` User-scope checks confirmed missing references LUMOS_OWNER_TOKEN, LUMOS_DEVICE_TOKENS, LUMOS_DEVICE_TOKEN and LUMOS_DEVICE_ID. The owner configured local authentication outside the repository and then completed the approximately10:55 live conversation verification successfully on2026-12-21. Resolved by local configuration; no source fix was required. Values were not supplied, inspected, regenerated or changed by the agent.
+
+The temporary Verify-LocalConnectivity.ps1 script supplies ephemeral credentials to its own child processes only. It does not provision persistent User-scope owner/device settings for normal Cloud/Agent startup. Existing credentials must not be regenerated; follow the RUNBOOK presence-only checks and separate manual setup/startup instructions. The generic startup error remains intentionally sanitized.
+
 ## BUG-001 — Project IDs configured in API-key references (resolved)
 
 - Reported/resolved by owner on 2026-12-21, before the successful 09:50 verification.

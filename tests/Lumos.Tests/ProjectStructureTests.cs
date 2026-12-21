@@ -17,7 +17,7 @@ public sealed class ProjectStructureTests
     [InlineData("src/Lumos.Contracts/Lumos.Contracts.csproj", new string[] { })]
     [InlineData("src/Lumos.Cloud/Lumos.Cloud.csproj", new[] { "src/Lumos.Contracts/Lumos.Contracts.csproj", "src/Lumos.Brain/Lumos.Brain.csproj" })]
     [InlineData("src/Lumos.Agent/Lumos.Agent.csproj", new[] { "src/Lumos.Contracts/Lumos.Contracts.csproj" })]
-    [InlineData("src/Lumos.Brain/Lumos.Brain.csproj", new string[] { })]
+    [InlineData("src/Lumos.Brain/Lumos.Brain.csproj", new[] { "src/Lumos.Contracts/Lumos.Contracts.csproj" })]
     [InlineData("tools/Lumos.GeminiVerify/Lumos.GeminiVerify.csproj", new[] { "src/Lumos.Brain/Lumos.Brain.csproj" })]
     [InlineData("tests/Lumos.Tests/Lumos.Tests.csproj", new[]
     {

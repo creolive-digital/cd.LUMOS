@@ -1,4 +1,14 @@
 # LUMOS — Personal AI
+
+## Current Task 02.03 — authenticated read-only AI tools
+
+Owner-authorized Gemini function calling is implemented with two explicit tools: list_connected_devices and system_ping. Existing conversation clients stay text-only unless enableTools:true. Application code validates/authorizes every call and verifies actual correlated SignalR pong; model prose is never execution proof. See [registry](docs/AI_TOOL_REGISTRY.md), [wire flow](docs/FUNCTION_CALLING.md), [security](docs/TOOL_SECURITY.md), [exact API catalog](docs/CODE_REFERENCE_TASK_0203.md) and [setup/owner verification](docs/RUNBOOK.md).
+
+Verified: all245 automated cases pass (184 preserved plus61 new), complete six-project build0 warnings/errors, fake Gemini→real Cloud/WebSocket Agent ping, separate-process pong/IPv4-loopback and11 saved authentication assertions. Build used repository-local artifacts because the owner's running Cloud locked ordinary Debug DLLs; it was left running. No real Gemini request or credential lookup was performed by tests.
+
+Owner's2026-12-21 approximately10:55 two-turn conversation verification is recorded verbatim in PHASE_02/PROGRESS/DEV_LOG/CONVERSATION_ENGINE (269 input,37 output,306 total). BUG-002 was resolved by owner local-auth configuration; no source fix or credential regeneration. Live AI-tool verification remains pending explicit owner execution: ./scripts/Verify-AITools.ps1 -AllowApiCharges -TargetDeviceId pc-one, after starting updated Cloud and Agent.
+
+History/tasks/audit/usage/deduplication remain volatile; no durable recovery or cross-message exactly-once behavior. Local HTTP/User-environment secret limitations remain. Changes await owner review; no Task02.04, automatic commit/push or deployment. Earlier sections below preserve historical checkpoints and are superseded where they state no function tools or pending live conversation evidence.
 Your Voice. Your World. Your AI.
 
 ## Task 02.02 — conversations and Cloud integration (current)
