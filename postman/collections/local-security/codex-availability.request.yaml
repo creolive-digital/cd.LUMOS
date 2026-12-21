@@ -1,0 +1,11 @@
+$kind: http-request
+method: GET
+url: '{{base_url}}/api/codex/pc-one/availability'
+order: 12000
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('codex-availability requires owner authentication before work', () => pm.response.to.have.status(401));

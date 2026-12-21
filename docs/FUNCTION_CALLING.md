@@ -1,5 +1,25 @@
 # Gemini structured function calling — Task 02.03
 
+## Task02.04 extension — metadata/proposals, no model execution authority
+
+A separate EnableCodexTools=false request property controls four reviewed declarations alongside existing EnableTools. Default clients still receive zero or original two functions. Authorized Codex context can contain6 declarations; short loop remains3 executions/4 rounds/20s, no parallel batches/replay. Only codex_review argument JSON can reach8192 characters for the bounded Unicode instruction; other argument bounds remain4096, transcript65536.
+
+codex_review creates server-owned AwaitingApproval metadata, with ProposalOnly risk and no process. The model cannot call approve/cancel/implement or infer owner consent. A dedicated Owner API later approves an exact immutable proposal and dispatches typed Agent work asynchronously. codex_task_status returns only owned minimal state; no full request, approval, numeric review result, raw output, thought or local source is sent to Gemini.
+
+Existing opaque signed continuation, provider pinning, singleton quota/failover/circuit/usage and final-round accounting remain. Production Codex live execution is unconditionally blocked until effective isolation gates verified. Owner13:32 evidence below verifies prior real AI discovery/ping, not Codex or complete provider token consumption.
+
+## Owner live AI-tool verification — 2026-12-21, 13:32 local
+
+Owner executed `./scripts/Verify-AITools.ps1 -AllowApiCharges -TargetDeviceId pc-one`. Exact sanitized owner-supplied evidence:
+
+```text
+AI TOOL: conversationId=556c5c42-cd50-4bfa-9131-767ff3fd67e0 tool=list_connected_devices invocationId=15c17437-47fb-4e18-aa38-45e7d36f7ddb taskId=none status=Completed code=DevicesListed elapsedMs=7160 finalRoundInputTokens=380 finalRoundOutputTokens=12 finalRoundTotalTokens=392
+AI TOOL: conversationId=556c5c42-cd50-4bfa-9131-767ff3fd67e0 tool=system_ping invocationId=a009a567-b935-4793-a9d1-565bdb9359e2 taskId=a4119e50-e8c1-4f0a-a628-ec211c669e48 status=Completed code=PongVerified elapsedMs=5464 finalRoundInputTokens=511 finalRoundOutputTokens=13 finalRoundTotalTokens=524
+AI TOOLS VERIFIED: conversationId=556c5c42-cd50-4bfa-9131-767ff3fd67e0 discovery=True correlatedPong=True
+```
+
+Successful tools2/2; mean observed operation duration6312 ms; final-round input891/output25/total916 tokens. These totals cover final rounds only, not complete provider consumption. Actual correlated SignalR ping verified by owner script. This is owner evidence, not agent live execution; it proves neither persistent memory nor Codex isolation. Historical pending-AI-tool checkpoints below are superseded by this run; live Codex verification remains pending.
+
 ## Official contract checked 2026-12-21
 
 Selected wire types retain the existing v1beta generateContent REST adapter. This does not migrate to Interactions. Official references checked before implementation: [GenerateContent](https://aistudio.google.com/api-reference/generate-content/generate-content), [function declarations/content types](https://aistudio.google.com/api-reference/caching), [function-calling guide](https://aistudio.google.com/docs/function-calling), [thinking/signatures](https://aistudio.google.com/docs/thinking). The current ai.google.dev redirects point to AI Studio; some guides now describe Interactions, so GenerateContent reference types determine this adapter.

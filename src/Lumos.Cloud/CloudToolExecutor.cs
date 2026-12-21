@@ -6,7 +6,7 @@ namespace Lumos.Cloud;
 
 /// <summary>Typed read-only bridge to the live registry and existing authenticated ping coordinator.</summary>
 internal sealed class CloudToolExecutor(TaskCoordinator tasks, LocalCredentials credentials,
-    IToolAuthorizationPolicy policy, TimeProvider clock, IToolAuditSink audit) : IToolExecutor
+    IToolAuthorizationPolicy policy, TimeProvider clock, IToolAuditSink audit, CodexTaskCoordinator codex) : IToolExecutor
 {
     /// <inheritdoc />
     public async Task<ToolExecutionResult> ExecuteAsync(ToolDefinition definition, ToolInvocation invocation,
@@ -20,6 +20,7 @@ internal sealed class CloudToolExecutor(TaskCoordinator tasks, LocalCredentials 
             return Result(invocation, context, ToolExecutionStatus.Rejected, ToolResultCode.UnknownTool);
         if (cancellationToken.IsCancellationRequested)
             return Result(invocation, context, ToolExecutionStatus.Cancelled, ToolResultCode.CancelledBeforeDispatch);
+        if (CodexName(invocation.Name)) return await ExecuteCodexAsync(invocation, context, cancellationToken);
         if (invocation.Name == ToolNames.ListConnectedDevices)
         {
             if (invocation.Arguments.TargetDeviceId is not null)
@@ -89,7 +90,45 @@ internal sealed class CloudToolExecutor(TaskCoordinator tasks, LocalCredentials 
             ping: new(request.TaskId, request.TargetDeviceId, "pong"));
     }
 
-    private static bool KnownName(string? name) => name is ToolNames.ListConnectedDevices or ToolNames.SystemPing;
+
+    private async Task<ToolExecutionResult> ExecuteCodexAsync(ToolInvocation invocation, ToolExecutionContext context, CancellationToken token)
+    {
+        if (!context.AllowCodexTools) return Result(invocation, context, ToolExecutionStatus.Rejected, ToolResultCode.Unauthorized);
+        if (invocation.Name == ToolNames.CodexTaskStatus)
+        {
+            var outcome = codex.Get(context.OwnerId, invocation.Arguments.CodexTaskId ?? Guid.Empty);
+            if (outcome.Code != CodexErrorCode.None || outcome.Task is null)
+                return Result(invocation, context, ToolExecutionStatus.Rejected, ToolResultCode.CodexUnavailable);
+            var summary = Summary(outcome.Task);
+            return Result(invocation, context, ToolExecutionStatus.Completed, ToolResultCode.CodexTaskObserved, summary.TaskId)
+                with { Codex = new(Task: summary) };
+        }
+        if (invocation.Name == ToolNames.CodexReview)
+        {
+            var outcome = await codex.ProposeAsync(context.OwnerId, new(invocation.Arguments.TargetDeviceId!,
+                invocation.Arguments.WorkspaceId!, invocation.Arguments.ReviewInstruction!), token);
+            if (outcome.Code != CodexErrorCode.None || outcome.Task is null)
+                return Result(invocation, context, outcome.Code == CodexErrorCode.AgentOffline ? ToolExecutionStatus.Offline : ToolExecutionStatus.Rejected,
+                    ToolResultCode.CodexUnavailable);
+            var summary = Summary(outcome.Task);
+            return Result(invocation, context, ToolExecutionStatus.AwaitingApproval, ToolResultCode.CodexProposalCreated, summary.TaskId)
+                with { Codex = new(Task: summary) };
+        }
+        var discovered = await codex.GetAgentAsync(context.OwnerId, invocation.Arguments.TargetDeviceId!, token);
+        if (discovered.Info is null)
+            return Result(invocation, context, discovered.Code == CodexErrorCode.AgentOffline ? ToolExecutionStatus.Offline : ToolExecutionStatus.Failed,
+                ToolResultCode.CodexUnavailable);
+        return Result(invocation, context, ToolExecutionStatus.Completed,
+            invocation.Name == ToolNames.CodexStatus ? ToolResultCode.CodexStatusObserved : ToolResultCode.WorkspacesListed)
+            with { Codex = invocation.Name == ToolNames.CodexStatus ? new(Availability: discovered.Info.Availability)
+                : new(Workspaces: discovered.Info.Workspaces) };
+    }
+
+    private static CodexTaskSummary Summary(CodexTaskSnapshot snapshot) => new(snapshot.Proposal.TaskId,
+        snapshot.Proposal.Request.TargetDeviceId, snapshot.Proposal.Request.WorkspaceId, snapshot.State, snapshot.Code);
+
+    private static bool CodexName(string? name) => name is ToolNames.CodexStatus or ToolNames.ListWorkspaces or ToolNames.CodexReview or ToolNames.CodexTaskStatus;
+    private static bool KnownName(string? name) => name is ToolNames.ListConnectedDevices or ToolNames.SystemPing || CodexName(name);
 
     private static ToolExecutionResult Result(ToolInvocation invocation, ToolExecutionContext context,
         ToolExecutionStatus status, ToolResultCode code, Guid? taskId = null,

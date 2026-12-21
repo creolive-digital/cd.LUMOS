@@ -28,14 +28,14 @@ internal sealed class LocalTestHost : IAsyncDisposable
     internal Uri Address { get; private set; } = null!;
     internal HttpClient Owner { get; private set; } = null!;
 
-    internal static async Task<LocalTestHost> StartAsync(int port = 0, TimeProvider? clock = null, BrainRuntime? brain = null)
+    internal static async Task<LocalTestHost> StartAsync(int port = 0, TimeProvider? clock = null, BrainRuntime? brain = null, CodexTaskOptions? codexOptions = null)
     {
         var host = new LocalTestHost();
         var credentials = LocalCredentials.Create(OwnerToken, new Dictionary<string, string>
         {
             ["pc-one"] = DeviceToken, ["pc-two"] = OtherToken
         });
-        host.App = CloudApplication.Build(credentials, port, clock, host.Logs, brain);
+        host.App = CloudApplication.Build(credentials, port, clock, host.Logs, brain, codexOptions);
         await host.App.StartAsync(host.Deadline.Token);
         host.Address = new Uri(host.App.Services.GetRequiredService<IServer>().Features
             .Get<IServerAddressesFeature>()!.Addresses.Single());
@@ -102,10 +102,10 @@ internal sealed class RunningAgent : IAsyncDisposable
     internal AgentRuntime Runtime { get; }
     internal Task Completion { get; }
 
-    internal RunningAgent(Uri address, TestLogs logs)
+    internal RunningAgent(Uri address, TestLogs logs, ICodexRuntime? codex = null)
     {
         _logging = LoggerFactory.Create(builder => builder.AddProvider(logs));
-        Runtime = new AgentRuntime(new AgentSettings(address, "pc-one", LocalTestHost.DeviceToken), _logging.CreateLogger<AgentRuntime>());
+        Runtime = new AgentRuntime(new AgentSettings(address, "pc-one", LocalTestHost.DeviceToken), _logging.CreateLogger<AgentRuntime>(), codex: codex);
         Runtime.Registered += info => _registrations.Writer.TryWrite(info);
         Completion = Runtime.RunAsync(_stop.Token);
     }

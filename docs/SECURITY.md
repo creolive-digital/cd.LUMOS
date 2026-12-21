@@ -1,5 +1,13 @@
 # Security requirements
 
+## Current Task02.04 — owner approval plus hard isolation gate
+
+WORKSPACE_SECURITY is the authoritative list of open effective-isolation gates; TASK_APPROVAL defines auth/decision/state flow. Read-only cannot prove confidentiality. Production denies every Codex generation independently of model/Owner/config/script flags. No actual repository is enabled. Supported authenticated Codex usage under an isolated OS identity, effective config/MCP/plugins/hooks/skills/rules and full process containment remain unverified.
+
+Implemented defense: trusted canonical native .exe/hash/version/help, locally reviewed synthetic workspace IDs/tree/Git restrictions, immutable exact single-use Owner approval, assigned-device protocol/time/result validation, one active bounded queue, fixed argv/stdin/no shell, cleared env except SystemRoot, bounded streams/events, no raw diagnostics/output/source sharing, uncertainty quarantine and no reconnect replay. Dedicated Owner cancel only; Device cannot approve. APIs remain IPv4 loopback/header-authenticated.
+
+Do not mistake fake test success or a sanitized capability report for OS attestation.320 tests pass including real junction rejection/fake-runtime real SignalR. No owner process stopped, credentials read/copied, account login/update/install, live generation, commit/push or deployment. User environment/static local HTTP credentials/managed-string/volatile-state limitations persist. Actual13:32 owner AI-tool proof is recorded separately and proves original ping only.
+
 ## Current Task02.03 — allowlisted functions with application-owned evidence
 
 See [TOOL_SECURITY](TOOL_SECURITY.md) for complete authorization/state/threat diagrams and preserved limitations. Explicit enableTools:true plus verified Owner/store ownership permits only list_connected_devices and system_ping. Strict registration/JSON/device/expiry/output checks occur independently of model instructions; Device role cannot access discovery/conversations. No new Windows capability or arbitrary instructions.

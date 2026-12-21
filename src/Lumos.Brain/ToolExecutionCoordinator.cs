@@ -60,6 +60,9 @@ public sealed class ToolExecutionCoordinator
             || evidence.TargetDeviceId != invocation.Arguments.TargetDeviceId || !Enum.IsDefined(evidence.Status)
             || !Enum.IsDefined(evidence.Code) || evidence.Status == ToolExecutionStatus.Executing
             || evidence.ElapsedMilliseconds < 0) return false;
+        if (definition.OutputContract == ToolOutputContract.CodexMetadata) return ValidCodexResult(definition, invocation, result);
+        if (result.Codex is not null) return false;
+        if (evidence.Status == ToolExecutionStatus.AwaitingApproval) return false;
         if (evidence.Status != ToolExecutionStatus.Completed) return result.Devices is null && result.Ping is null;
         if (definition.OutputContract == ToolOutputContract.ConnectedDevices)
             return evidence.Code == ToolResultCode.DevicesListed && evidence.TaskId is null && result.Ping is null
@@ -67,6 +70,38 @@ public sealed class ToolExecutionCoordinator
                 && result.Devices.Select(d => d.DeviceId).Distinct(StringComparer.Ordinal).Count() == result.Devices.Count;
         return evidence.Code == ToolResultCode.PongVerified && result.Devices is null && evidence.TaskId is { } id && id != Guid.Empty
             && result.Ping is { Output: "pong" } ping && ping.TaskId == id && ping.TargetDeviceId == invocation.Arguments.TargetDeviceId;
+    }
+
+    private static bool ValidCodexResult(ToolDefinition definition, ToolInvocation invocation, ToolExecutionResult result)
+    {
+        if (result.Devices is not null || result.Ping is not null) return false;
+        var evidence = result.Metadata;
+        if (evidence.Status is not (ToolExecutionStatus.Completed or ToolExecutionStatus.AwaitingApproval))
+            return result.Codex is null;
+        var payload = result.Codex;
+        if (payload is null) return false;
+        if (definition.Name == ToolNames.CodexStatus)
+            return evidence.Status == ToolExecutionStatus.Completed && evidence.Code == ToolResultCode.CodexStatusObserved
+                && evidence.TaskId is null && payload.Workspaces is null && payload.Task is null
+                && payload.Availability is { } a && Enum.IsDefined(a.Code)
+                && (a.Version is null || a.Version.Length <= 32 && a.Version.Split('.').Length == 3
+                    && a.Version.Split('.').All(p => p.Length > 0 && p.All(char.IsAsciiDigit)));
+        if (definition.Name == ToolNames.ListWorkspaces)
+            return evidence.Status == ToolExecutionStatus.Completed && evidence.Code == ToolResultCode.WorkspacesListed
+                && evidence.TaskId is null && payload.Availability is null && payload.Task is null
+                && payload.Workspaces is { Count: <= 8 } workspaces
+                && workspaces.All(w => w is not null && w.Synthetic && ProtocolRules.IsDeviceId(w.Id)
+                    && w.DisplayName is { Length: > 0 and <= 64 } && !w.DisplayName.Any(char.IsControl))
+                && workspaces.Select(w => w.Id).Distinct(StringComparer.Ordinal).Count() == workspaces.Count;
+        return payload.Availability is null && payload.Workspaces is null && payload.Task is { } task && task.TaskId != Guid.Empty
+            && evidence.TaskId == task.TaskId && ProtocolRules.IsDeviceId(task.WorkspaceId) && ProtocolRules.IsDeviceId(task.TargetDeviceId)
+            && Enum.IsDefined(task.State) && Enum.IsDefined(task.Code)
+            && (definition.Name == ToolNames.CodexReview
+                ? evidence.Status == ToolExecutionStatus.AwaitingApproval && evidence.Code == ToolResultCode.CodexProposalCreated
+                    && task.State == CodexTaskState.AwaitingApproval && task.Code == CodexErrorCode.None
+                    && task.WorkspaceId == invocation.Arguments.WorkspaceId && task.TargetDeviceId == invocation.Arguments.TargetDeviceId
+                : evidence.Status == ToolExecutionStatus.Completed && evidence.Code == ToolResultCode.CodexTaskObserved
+                    && task.TaskId == invocation.Arguments.CodexTaskId);
     }
 }
 
@@ -104,7 +139,7 @@ public sealed class ToolOperation
                 return Reject(name, null, ToolExecutionStatus.Rejected, ToolResultCode.Unauthorized);
             if (!_owner.Registry.TryBind(name, arguments, out var bound))
                 return Reject(name, null, ToolExecutionStatus.Rejected, ToolResultCode.InvalidArguments);
-            var canonical = name + "|" + bound.TargetDeviceId;
+            var canonical = name + "|" + bound.TargetDeviceId + "|" + bound.WorkspaceId + "|" + bound.CodexTaskId + "|" + bound.ReviewInstruction;
             if (providerCallId is not null)
             {
                 if (providerCallId.Length is 0 or > 256) return Reject(name, bound.TargetDeviceId, ToolExecutionStatus.Rejected, ToolResultCode.InvalidArguments);
@@ -150,7 +185,9 @@ public sealed class ToolOperation
             }
             catch (Exception) { result = new(start with { Status = ToolExecutionStatus.Uncertain, Code = ToolResultCode.DeliveryUncertain }); }
             result = result with { Metadata = result.Metadata with { ElapsedMilliseconds = watch.ElapsedMilliseconds },
-                Devices = result.Devices is null ? null : Array.AsReadOnly(result.Devices.ToArray()) };
+                Devices = result.Devices is null ? null : Array.AsReadOnly(result.Devices.ToArray()),
+                Codex = result.Codex is null ? null : result.Codex with
+                { Workspaces = result.Codex.Workspaces is null ? null : Array.AsReadOnly(result.Codex.Workspaces.ToArray()) } };
             if (!_owner.TryAudit(_context, result.Metadata))
                 result = new(result.Metadata with { Status = ToolExecutionStatus.Uncertain, Code = ToolResultCode.AuditUnavailable });
             _cache[canonical] = result;

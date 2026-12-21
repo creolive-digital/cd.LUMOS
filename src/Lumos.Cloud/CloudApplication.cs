@@ -10,7 +10,7 @@ namespace Lumos.Cloud;
 internal static class CloudApplication
 {
     internal static WebApplication Build(LocalCredentials credentials, int port = 5140,
-        TimeProvider? clock = null, ILoggerProvider? logProvider = null, BrainRuntime? brain = null)
+        TimeProvider? clock = null, ILoggerProvider? logProvider = null, BrainRuntime? brain = null, CodexTaskOptions? codexOptions = null)
     {
         ArgumentNullException.ThrowIfNull(credentials);
         if (port is < 0 or > 65535) throw new InvalidOperationException("Invalid local port.");
@@ -40,12 +40,16 @@ internal static class CloudApplication
         builder.Services.AddSingleton(credentials);
         builder.Services.AddSingleton(clock ?? TimeProvider.System);
         builder.Services.AddSingleton<TaskCoordinator>();
+        codexOptions ??= new();
+        codexOptions.Validate();
+        builder.Services.AddSingleton(codexOptions);
+        builder.Services.AddSingleton<CodexTaskCoordinator>();
         var runtime = brain ?? new BrainRuntime(clock: clock);
         builder.Services.AddSingleton(_ => runtime);
         builder.Services.AddSingleton(runtime.Store);
         builder.Services.AddSingleton(runtime.Conversations);
         builder.Services.AddSingleton(runtime.Configuration.Tools);
-        builder.Services.AddSingleton<IToolRegistry>(ToolRegistry.CreateDefault(runtime.Configuration.Tools.ToolTimeoutMilliseconds));
+        builder.Services.AddSingleton<IToolRegistry>(ToolRegistry.CreateWithCodex(runtime.Configuration.Tools.ToolTimeoutMilliseconds));
         builder.Services.AddSingleton<IToolAuthorizationPolicy, OwnerToolAuthorizationPolicy>();
         builder.Services.AddSingleton<IToolAuditSink, InMemoryToolAuditSink>();
         builder.Services.AddSingleton<IToolExecutor, CloudToolExecutor>();
@@ -89,6 +93,7 @@ internal static class CloudApplication
         });
         app.UseAuthentication();
         app.UseAuthorization();
+        CodexEndpoints.Map(app);
         app.MapGet("/api/agents", (TaskCoordinator tasks) => Results.Ok(tasks.Agents())).RequireAuthorization("Owner");
         app.MapPost("/api/tasks", SubmitAsync).RequireAuthorization("Owner");
         app.MapGet("/api/tasks/{taskId:guid}", (Guid taskId, TaskCoordinator tasks) =>

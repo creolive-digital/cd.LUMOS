@@ -1,5 +1,39 @@
 # Phase 02 — implementation and verification history
 
+## Active Task02.04 — infrastructure verified, live security gates open
+
+Owner's exact13:32 AI-tool evidence below supersedes older pending-AI-tool checkpoints. Task02.04 authorizes a controlled read-only review proposal/approval slice only, no Phase03.
+
+- [x] Exact owner AI-tool evidence/final-round accounting recorded in all five required docs.
+- [x] Baseline clean main da21365; restore/build0 warnings/errors; all245 tests pass.
+- [x] Installed native CLI0.179.0 version/help/current official docs checked without generation/auth extraction.
+- [x] Modular Agent runtime, native path/hash validation and strict approved synthetic workspace allowlist.
+- [x] Server-owned immutable proposal/device/workspace/instruction/deadline and separate exact single-use Owner approval/reject/cancel.
+- [x] Bounded asynchronous queue/concurrency/deadlines/streams/events/results, state-only reconnect and uncertainty quarantine.
+- [x] Typed authenticated SignalR integration with fake Codex, actual correlation and no replay verified.
+- [x] Owner-only APIs/model metadata proposal opt-in, no model approval or output/source sharing.
+- [x] Production fails closed for unverified isolation/config/auth/tree controls; no configuration enable bypass.
+- [x] Final six-project build0 warnings/errors13.14s;320 tests pass,0 failed/skipped,17s.
+- [x] Actual junction/descendant rejection; separate-process pong/IPv4 loopback;19 saved HTTP assertions pass.
+- [x] Required docs/XML/catalog/diagrams and guarded two-mode owner script prepared.
+- [ ] Effective OS read isolation/config/extensions/auth compatibility/whole-tree containment independently verified.
+- [ ] Owner executes acknowledged live Codex verification on one separately approved synthetic task.
+- [ ] Owner accepts remaining limitations and reviews Task02.04 exit criteria before any actual repository review.
+
+Live generation/actual source review remain disabled, not accepted as verified. No owner Cloud/Agent stopped, secrets accessed, install/login/config takeover, commit/push or Phase03. In-memory recovery/approval/dedup/audit limitations remain.
+
+## Owner live AI-tool verification — 2026-12-21, 13:32 local
+
+Owner executed `./scripts/Verify-AITools.ps1 -AllowApiCharges -TargetDeviceId pc-one`. Exact sanitized owner-supplied evidence:
+
+```text
+AI TOOL: conversationId=556c5c42-cd50-4bfa-9131-767ff3fd67e0 tool=list_connected_devices invocationId=15c17437-47fb-4e18-aa38-45e7d36f7ddb taskId=none status=Completed code=DevicesListed elapsedMs=7160 finalRoundInputTokens=380 finalRoundOutputTokens=12 finalRoundTotalTokens=392
+AI TOOL: conversationId=556c5c42-cd50-4bfa-9131-767ff3fd67e0 tool=system_ping invocationId=a009a567-b935-4793-a9d1-565bdb9359e2 taskId=a4119e50-e8c1-4f0a-a628-ec211c669e48 status=Completed code=PongVerified elapsedMs=5464 finalRoundInputTokens=511 finalRoundOutputTokens=13 finalRoundTotalTokens=524
+AI TOOLS VERIFIED: conversationId=556c5c42-cd50-4bfa-9131-767ff3fd67e0 discovery=True correlatedPong=True
+```
+
+Successful tools2/2; mean observed operation duration6312 ms; final-round input891/output25/total916 tokens. These totals cover final rounds only, not complete provider consumption. Actual correlated SignalR ping verified by owner script. This is owner evidence, not agent live execution; it proves neither persistent memory nor Codex isolation. Historical pending-AI-tool checkpoints below are superseded by this run; live Codex verification remains pending.
+
 ## Active Task 02.03 — implementation verified, owner review pending
 
 This owner authorization supersedes Task02.02's no-function-calling boundary for only the two read-only tools. Task02.04 is not started. Owner's exact conversation evidence follows below; BUG-002 is resolved by local credential configuration without a source fix.

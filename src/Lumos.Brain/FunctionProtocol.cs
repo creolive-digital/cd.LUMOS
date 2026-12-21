@@ -62,7 +62,7 @@ internal sealed class ProviderFunctionTurn
         }
         using var empty = JsonDocument.Parse("{}");
         var arguments = function.TryGetProperty("args", out var args) ? args : empty.RootElement;
-        if (arguments.ValueKind != JsonValueKind.Object || arguments.GetRawText().Length > 4096)
+        if (arguments.ValueKind != JsonValueKind.Object || arguments.GetRawText().Length > (functionName == ToolNames.CodexReview ? 8192 : 4096))
             return (GenerationStatus.InvalidFunctionCall, null);
         return (GenerationStatus.FunctionCallRequested, new(parts, functionName, id, arguments, bytes));
     }
@@ -77,7 +77,7 @@ internal sealed class ProviderFunctionTurn
             {
                 status = result.Metadata.Status.ToString(), code = result.Metadata.Code.ToString(),
                 invocationId = result.Metadata.InvocationId, taskId = result.Metadata.TaskId,
-                targetDeviceId = result.Metadata.TargetDeviceId, devices = result.Devices, ping = result.Ping
+                targetDeviceId = result.Metadata.TargetDeviceId, devices = result.Devices, ping = result.Ping, codex = result.Codex
             }
         };
         if (CallId is not null) response["id"] = CallId;
@@ -90,7 +90,7 @@ internal sealed class ProviderFunctionTurn
 internal sealed record FunctionRequestContext(IReadOnlyList<ToolDefinition> Declarations,
     IReadOnlyList<(ProviderFunctionTurn Turn, ToolExecutionResult Result)> Exchanges, string? PinnedProviderId = null)
 {
-    internal bool IsValid => Declarations.Count is > 0 and <= 2
+    internal bool IsValid => Declarations.Count is > 0 and <= 6
         && Declarations.All(d => d is { Allowlisted: true } && ToolRegistry.KnownName(d.Name))
         && Exchanges.Count <= 3 && Exchanges.Sum(e => e.Turn.ByteCount + JsonSerializer.SerializeToUtf8Bytes(e.Result).Length) <= 65536;
     internal void Apply(Dictionary<string, object> payload, IEnumerable<object> initial)

@@ -1,0 +1,14 @@
+$kind: http-request
+method: POST
+url: '{{base_url}}/api/codex/tasks'
+order: 14000
+auth:
+  type: noauth
+body:
+  type: json
+  content: '{}'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('codex-propose requires owner authentication before work', () => pm.response.to.have.status(401));

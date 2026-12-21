@@ -37,9 +37,10 @@ internal static class ConversationEndpoints
         app.MapGet("/api/tools", Tools).RequireAuthorization("Owner");
     }
 
-    private static IResult Tools(ClaimsPrincipal user, IToolRegistry registry, IToolAuthorizationPolicy policy, TimeProvider clock)
+    private static IResult Tools(ClaimsPrincipal user, IToolRegistry registry, IToolAuthorizationPolicy policy, TimeProvider clock, bool includeCodex = false)
     {
-        var context = new ToolExecutionContext(Owner(user), user.IsInRole("Owner"), Guid.NewGuid(), Guid.NewGuid(), clock.GetUtcNow().AddSeconds(20));
+        var context = new ToolExecutionContext(Owner(user), user.IsInRole("Owner"), Guid.NewGuid(), Guid.NewGuid(), clock.GetUtcNow().AddSeconds(20))
+        { AllowCodexTools = includeCodex };
         return Results.Ok(registry.Definitions.Where(d => policy.IsAuthorized(context, d)).ToArray());
     }
 

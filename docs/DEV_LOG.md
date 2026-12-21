@@ -1,5 +1,107 @@
 # Development journal
 
+## Owner-authorized Task02.04 publication — 2026-12-21
+
+After the implementation report, the owner explicitly requested `push to github`, authorizing the necessary commit and normal push to origin/main. This supersedes the uncommitted implementation checkpoint only. Effective Codex isolation/auth/config/extensions/tree-containment gates remain open; real generation and actual source review remain disabled. No Phase03 or deployment is authorized.
+
+Publication preflight: `git fetch origin` succeeded; `git rev-list --left-right --count HEAD...origin/main` returned0/0 at da213659d64aa5db424905da8bc95c7ca6dfc2c3. `./artifacts/task0204/Check-Changes.ps1` passed for58 files/21 Markdown, with clean diff/whitespace/links/script AST, no secret-pattern matches and unchanged branding/protected source. Test/build artifacts are ignored. Source is unchanged since the verified build and320 passing tests. Publication uses a staged-content review, descriptive commit, `git push origin main` and final remote/local HEAD/clean-status checks; actual outcome is reported after execution.
+
+## Task02.04 final acceptance checkpoint — 2026-12-21
+
+Final source review found a deadline race between validation and timer setup: crossing absolute expiry could throw before runner invocation. Added a final nonpositive-remaining check returning TimedOut/Expired and a deterministic advancing-clock test proving zero process calls. This does not weaken any policy or enable live execution.
+
+Actual commands:
+- `dotnet build Lumos.slnx --no-restore --artifacts-path artifacts/task0204/build` — exit0, all six projects,0 warnings/errors,13.14s.
+- `dotnet test Lumos.slnx --no-build --no-restore --artifacts-path artifacts/task0204/build --logger 'console;verbosity=minimal' --logger 'trx;LogFileName=codex-acceptance.trx' --results-directory artifacts/task0204` —320 passed,0 failed/skipped17s;245 original plus75 new.
+- `./artifacts/task0204/Check-Changes.ps1` — exit0 at final checkpoint;58 changed/new files,21 Markdown, whitespace/EOF/diff/local-link/fence/script-AST checks pass, no secret-pattern matches, unchanged branding/protected provider/SDK/ping sources. Pattern scanning is heuristic plus source review, not a proof of arbitrary secret absence.
+- Final source diff inspected; no staged files, commits, pushes or Phase03. Historical earlier319/317/316/293/failed-cleanup checkpoints below retained.
+
+Final actual fake-Codex + real SignalR correlation in codex-acceptance.trx:
+
+```text
+FAKE CODEX + REAL SIGNALR E2E: taskId=745e36dc-c4c1-4d43-a161-0f0df92029ff approvalId=fe57fd72-5635-4e7a-891c-3d811adaad01 state=Succeeded exitCode=0 findingCount=0 runs=1
+CODEX RECONNECT: real Cloud socket restart; cached state only, runs=1, no recovery/replay.
+FAKE GEMINI + REAL SIGNALR E2E: taskId=f5f35a39-05e8-47c0-a223-d3d8b0c08588 resultTaskId=f5f35a39-05e8-47c0-a223-d3d8b0c08588 status=Succeeded output=pong executions=2 modelRounds=3
+```
+
+Real owner-authenticated Codex generation was NOT run and is disabled. Effective OS confidentiality/config/extensions/authentication and complete descendant containment remain OPEN; no setting/approval bypass. Actual source workspace is not enabled, numeric results omit detailed findings, and all storage/approval/deduplication remains process-local. Owner review/live security acceptance pending.
+
+## Task02.04 — controlled Codex infrastructure, live gate open (2026-12-21)
+
+Read AGENTS.md/README/docs/current source/reference rules; initial clean main da213659d64aa5db424905da8bc95c7ca6dfc2c3. No owner process terminated. Isolated artifacts avoided locked normal binaries. Exact owner13:32 AI-tool evidence is preserved below and in PHASE_02/PROGRESS/AI_TOOL_REGISTRY/FUNCTION_CALLING;891/25/916 are FINAL-ROUND ONLY, not full provider consumption.
+
+### Actual commands/results
+
+| Actual command | Actual result |
+|---|---|
+| `git status --short; git branch --show-current; git log -1 --format='%h %s'` | clean main/da21365 before changes |
+| `dotnet restore Lumos.slnx --artifacts-path artifacts/task0204/build` | exit0, all six restored |
+| `dotnet build Lumos.slnx --no-restore --artifacts-path artifacts/task0204/build` | baseline0 warnings/errors35.88s; subsequent clean checkpoints21.11/13.11/6.69/5.95/6.55/4.29/5.08/8.52s; final reviewed7.86s |
+| `dotnet test Lumos.slnx --no-build --no-restore --artifacts-path artifacts/task0204/build --logger 'console;verbosity=minimal' --logger 'trx;LogFileName=baseline.trx' --results-directory artifacts/task0204` |245 passed,0 failed/skipped9s before changes |
+| Same test command with `existing-after-codex-core.trx` |245 existing cases pass10s after additive core protocol/API/runtime |
+| Test command with filter `FullyQualifiedName~CodexRuntimeTests` / normal logger / `runtime-initial.trx` |29 new cases pass,2.8712s total |
+| Filter `FullyQualifiedName~CodexIntegrationTests` / normal logger / `codex-integration-initial.trx` |19 new cases pass,8.0972s total; real Kestrel/WebSocket/fake Codex |
+| Full minimal run `codex-full-1.trx` |293 pass,0 failed/skipped22s |
+| Filter `FullyQualifiedName~CodexSecurityTests` / normal logger / `security-initial.trx` |14 pass/1 fail,4.4500s total; actual junction fixture cleanup UnauthorizedAccessException |
+| Same security filter after owned reparse unlink fix / `security-reviewed.trx` |15 pass,2.5398s total; real junction/root/descendant checks pass |
+| Full minimal run `codex-reviewed.trx` |316 pass,0 failed/skipped20s after event-order/immutable-field tests |
+| Full minimal run `codex-final.trx` |317 pass,0 failed/skipped13s after immediate output-fault cleanup test |
+| `dotnet test Lumos.slnx --no-build --no-restore --artifacts-path artifacts/task0204/build --logger 'console;verbosity=minimal' --logger 'trx;LogFileName=codex-final-reviewed.trx' --results-directory artifacts/task0204` |Final319 pass,0 failed/skipped11s;74 new plus all245 retained |
+| `Get-Command codex -All` (selected type/name/source), `codex --version`, `codex --help`, `codex exec --help` | installed0.179.0; npm .ps1/.cmd shims plus native binary located without auth/config reading |
+| Native executable `--version`, `exec --help` filtered to controls, `sandbox --help`, `Get-FileHash -Algorithm SHA256` |0.179.0; stdin/read-only/json/ephemeral/ignore-user-config/no-subagents supported. Native digest A6820F2E507DA17CA63F7D27B0AB1DAE8481895F99F8F3192924C6C0FDDD2213 |
+| Native fixed argv plus `--help` piped to Select-Object -First7 | printed help but early pipe closure yielded exit1; did not execute generation or establish unsupported flags |
+| Same fixed native plan plus `--help` fully consumed with Out-Null | exit0: --no-daemon --ask-for-approval never exec --ignore-user-config --no-subagents --sandbox read-only --json --ephemeral --color never --cd repository --help parsed; generation requests0 |
+| PowerShell Language.Parser.ParseFile on `scripts/Verify-CodexRuntime.ps1` | AST pass |
+| `./scripts/Verify-CodexRuntime.ps1 -Live -ApprovedTaskId '00000000-0000-0000-0000-000000000001'` inside expected-error assertion | usage guard refused before credentials/HTTP; no -AllowCodexUsage used, no preflight/live against owner credentials |
+| `postman collection lint postman/collections/local-security` |19 scanned,0 errors/warnings82ms |
+| `./scripts/Verify-LocalConnectivity.ps1 -ArtifactsPath artifacts/task0204/build -RunPostman` | exit0; separate fresh processes matching pong, IPv4 loopback only;19 saved local noauth assertions pass2.2s |
+| Parsed final TRX XML selecting only sanitized E2E/reconnect lines | actual correlation evidence below; raw stdout/thought/source not used as execution authority |
+| `Get-FileHash -LiteralPath LUMOS-logo.png -Algorithm SHA256` |unchanged12615704580A917C67F92F817F6F70ACC16B8B9EAFAC5C88982F065C2CEE220F |
+| `git -c core.safecrlf=false diff --check` |exit0 at review checkpoint; final expanded hygiene recorded below |
+
+All test commands use the common isolated solution/no-build/no-restore/results-directory arguments above. Exact inspection/command inventory is [DEV_LOG_TASK_0204_COMMANDS.md](DEV_LOG_TASK_0204_COMMANDS.md). Normal tests use fake runners/children/synthetic workspaces/secret stores and fake Gemini HTTP. No real authenticated Codex/Gemini generation, auth file access, login/logout/install/update, settings/ACL takeover or outside-repository mutation. Safe version/help probes only. Postman signed-out notice did not prevent local no-report-events collection; no login/workspace publication performed.
+
+### Actual local transport evidence
+
+Final `codex-final-reviewed.trx`:
+
+```text
+FAKE CODEX + REAL SIGNALR E2E: taskId=dfaea024-5ead-4184-babb-45ac79a9bc33 approvalId=7e44bc85-a3ff-43f6-b61d-896fbc7d0763 state=Succeeded exitCode=0 findingCount=0 runs=1
+CODEX RECONNECT: real Cloud socket restart; cached state only, runs=1, no recovery/replay.
+FAKE GEMINI + REAL SIGNALR E2E: taskId=a33f8b47-486b-4551-9c34-a2badc85833c resultTaskId=a33f8b47-486b-4551-9c34-a2badc85833c status=Succeeded output=pong executions=2 modelRounds=3
+```
+
+Separate executable processes:
+
+```text
+REAL PROCESS E2E: taskId=6c4271b3-5e2c-438f-918a-af1174a29734 resultTaskId=6c4271b3-5e2c-438f-918a-af1174a29734 status=Succeeded output=pong
+Verified Cloud listener: IPv4 loopback only.
+```
+
+Assertions verify immutable review binding, single-use approval, actual authenticated task/approval/result correlation, fake process exit0/typed result, one run, other-device refusal, cancellation and no replay. This is real SignalR transport with FAKE Codex, not evidence of authenticated generation/sandbox confidentiality.
+
+### Decisions, failures and remaining gates
+
+ADR028–031 record Agent-only/additive layers, exact Owner approval, unconditional production isolation denial and minimal output/live observation. New CODEX_INTEGRATION/CODEX_RUNTIME/WORKSPACE_SECURITY/TASK_APPROVAL/exact catalog plus all required docs updated, diagrams included. Six projects/current edges/packages remain; Agent csproj adds only disabled nonsecret config copy. Gemini gains four separately opted-in metadata/proposal declarations; no approve/cancel/implement declaration or raw local content.
+
+Initial junction test failed during cleanup; explicit boundary-checked FSCTL unlink before owned fixture removal fixed it without privilege/ACL change or outside data access. Later reviewed Git settings/alternates and ordered JSONL faults are rejected. Read-command glob syntax for Windows Codex*.cs paths initially returned123; corrected with rg -g. Some atomic patches/header matching or tool-cell syntax failed before mutation; corrected exact contexts applied. No failed test/build was reported as passing.
+
+Live blocker is deliberate and unresolved: read-only plus cleared environment does not establish profile/registry/file confidentiality; effective managed/system/user/project config/MCP/plugins/hooks/skills/rules and supported auth isolation remain unverified. Physical child cannot attest whole-tree containment; production gate denies every generation and has no enable toggle. Actual source workspace lumos is not configured/approved. Owner numeric results intentionally omit detailed findings/raw text; Gemini gets metadata only. No durable state/audit/recovery/exactly-once, no automatic task replay.
+
+Owner preflight/live observation script exists, but no live verification ran. Live script refuses production liveEnabled=false even with acknowledgment/approved ID. Formal Task02.04 exit/security acceptance remains Owner pending; no Phase03/commit/push/deployment.
+
+## Owner live AI-tool verification — 2026-12-21, 13:32 local
+
+Owner executed `./scripts/Verify-AITools.ps1 -AllowApiCharges -TargetDeviceId pc-one`. Exact sanitized owner-supplied evidence:
+
+```text
+AI TOOL: conversationId=556c5c42-cd50-4bfa-9131-767ff3fd67e0 tool=list_connected_devices invocationId=15c17437-47fb-4e18-aa38-45e7d36f7ddb taskId=none status=Completed code=DevicesListed elapsedMs=7160 finalRoundInputTokens=380 finalRoundOutputTokens=12 finalRoundTotalTokens=392
+AI TOOL: conversationId=556c5c42-cd50-4bfa-9131-767ff3fd67e0 tool=system_ping invocationId=a009a567-b935-4793-a9d1-565bdb9359e2 taskId=a4119e50-e8c1-4f0a-a628-ec211c669e48 status=Completed code=PongVerified elapsedMs=5464 finalRoundInputTokens=511 finalRoundOutputTokens=13 finalRoundTotalTokens=524
+AI TOOLS VERIFIED: conversationId=556c5c42-cd50-4bfa-9131-767ff3fd67e0 discovery=True correlatedPong=True
+```
+
+Successful tools2/2; mean observed operation duration6312 ms; final-round input891/output25/total916 tokens. These totals cover final rounds only, not complete provider consumption. Actual correlated SignalR ping verified by owner script. This is owner evidence, not agent live execution; it proves neither persistent memory nor Codex isolation. Historical pending-AI-tool checkpoints below are superseded by this run; live Codex verification remains pending.
+
 ## Owner-authorized Task02.03 publication — 2026-12-21
 
 The owner explicitly requested `push to github` after the implementation report, authorizing the necessary commit and normal push to origin/main. This supersedes the earlier uncommitted checkpoint only; live AI-tool verification and formal Task02.03 exit review remain pending. Task02.04 is not started.

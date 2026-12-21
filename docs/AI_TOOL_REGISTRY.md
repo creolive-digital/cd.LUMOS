@@ -1,5 +1,32 @@
 # AI tool registry — Task 02.03
 
+## Task02.04 additions — separate Codex proposal/metadata opt-in
+
+CreateDefault still exposes two read-only tools. Host registry additionally reviews four Codex functions, advertised only when EnableTools=true AND EnableCodexTools=true with server Owner context. GET /api/tools stays2; Owner ?includeCodex=true discovers6. No existing text/ping client gains Codex tools implicitly.
+
+| Name | Closed input | Safe output / effect |
+|---|---|---|
+| codex_status |targetDeviceId |Agent installation/version/capability only, no auth |
+| list_workspaces |targetDeviceId |approved synthetic IDs/display names, no paths |
+| codex_review |targetDeviceId,workspaceId,instruction |AwaitingApproval/CodexProposalCreated metadata; never execution authorization |
+| codex_task_status |taskId canonical nonempty UUID |owned task/device/workspace/state/code only, no instructions/results |
+
+codex_cancel is a dedicated Owner API, never a model declaration. Neither approve nor implement is registered. ProposalOnly risk cannot be relabeled ReadOnly. Strict schema/property/type/ID checks, independent Owner/expiry/opt-in policy, canonical dedup including workspace/instruction/task, bounded rounds and output validation remain. No raw Codex data/local source reaches Gemini. Long review runs separately after explicit owner approval, but production isolation currently denies every real generation.
+
+See CODEX_RUNTIME/TASK_APPROVAL/WORKSPACE_SECURITY and CODE_REFERENCE_TASK_0204. Actual13:32 owner evidence below verifies original discovery/ping only; it does not verify Codex. Earlier two-tool-only/pending-smoke descriptions are historical.
+
+## Owner live AI-tool verification — 2026-12-21, 13:32 local
+
+Owner executed `./scripts/Verify-AITools.ps1 -AllowApiCharges -TargetDeviceId pc-one`. Exact sanitized owner-supplied evidence:
+
+```text
+AI TOOL: conversationId=556c5c42-cd50-4bfa-9131-767ff3fd67e0 tool=list_connected_devices invocationId=15c17437-47fb-4e18-aa38-45e7d36f7ddb taskId=none status=Completed code=DevicesListed elapsedMs=7160 finalRoundInputTokens=380 finalRoundOutputTokens=12 finalRoundTotalTokens=392
+AI TOOL: conversationId=556c5c42-cd50-4bfa-9131-767ff3fd67e0 tool=system_ping invocationId=a009a567-b935-4793-a9d1-565bdb9359e2 taskId=a4119e50-e8c1-4f0a-a628-ec211c669e48 status=Completed code=PongVerified elapsedMs=5464 finalRoundInputTokens=511 finalRoundOutputTokens=13 finalRoundTotalTokens=524
+AI TOOLS VERIFIED: conversationId=556c5c42-cd50-4bfa-9131-767ff3fd67e0 discovery=True correlatedPong=True
+```
+
+Successful tools2/2; mean observed operation duration6312 ms; final-round input891/output25/total916 tokens. These totals cover final rounds only, not complete provider consumption. Actual correlated SignalR ping verified by owner script. This is owner evidence, not agent live execution; it proves neither persistent memory nor Codex isolation. Historical pending-AI-tool checkpoints below are superseded by this run; live Codex verification remains pending.
+
 The implemented registry contains exactly two reviewed read-only operations. Tools require an authenticated Owner **and** an explicit message request with `enableTools:true`. Default text clients remain text-only. Gemini requests are proposals; application authorization and validation decide execution. No new Windows execution capability, package or executable instruction format was added.
 
 | Function | Input JSON (closed) | Typed output | Required role / risk | Location / default timeout |

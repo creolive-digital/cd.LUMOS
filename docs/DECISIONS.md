@@ -1,5 +1,25 @@
 # Architecture decision log
 
+## Task02.04 decisions — 2026-12-21
+
+### ADR-028 — Agent-only read-only runtime and additive protocol
+
+Keep six projects/current edges/packages. Shared Codex protocol1 is separate from ping1; Cloud owns task state/Owner APIs, Agent owns local allowlist/queue/process boundary. Proposal/approval return before complete run; retained bounded state and cached reconnect reports avoid replay. No generic command or write kind. Consequences: small typed boundary, volatile loss/no recovery. Status: implemented, real SignalR with fake runner and320 regressions verified.
+
+### ADR-029 — Exact immutable single-use Owner approval
+
+Server creates owned proposal with device/workspace/text/kind/deadlines. Owner separately reviews and echoes exact proposal+confirmation; lock reserves approval before dispatch. Model has proposal/status declarations only, separately opted in; no approve/cancel/implement tool. Metadata/result retrieval enforces ownership/assignment. Consequence: model prose cannot authorize a process; ambiguous dispatch not retried. Status: immutable-field/replay/expiry/auth/device/cancel tests pass.
+
+### ADR-030 — Fail closed on unverified native Codex confidentiality
+
+Observed CLI0.179.0 flags do not prove effective OS read isolation/config/extensions/auth or child-tree containment. Default config has no executable/workspaces; production policy always IsolationUnverified with no enable override. Native hash/version/help, cleared environment/fixed argv/stdin, strict synthetic tree/Git checks implemented but not presented as full isolation. Physical child cannot attest full-tree termination; uncertainty quarantines. No ignoring managed restrictions or auth copy. Consequence: actual generation/source review blocked pending separately verified hardening. Status: deliberate open acceptance gates, fake-policy tests only.
+
+### ADR-031 — Minimal outputs and owner-only live observation
+
+Bound all streams/events; numeric final findingCount/exit/event result only, no raw review/source/thought text. Gemini gets even less: owned metadata, never full request/result. Preflight script uses metadata GETs; separately acknowledged live mode observes at most one already owner-approved synthetic task, submits/approves/replays zero. Consequence: no hidden charges/automatic approvals; detailed review findings not exposed yet. Status: script AST/guard and local transport verified, live blocked/pending.
+
+Earlier decisions are historical where superseded; no Phase03 or publication automatically.
+
 ## Task02.03 decisions — 2026-12-21
 
 ### ADR-024 — Typed two-tool registry and explicit Owner opt-in

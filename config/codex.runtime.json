@@ -1,0 +1,7 @@
+{
+  "executablePath": null,
+  "executableSha256": null,
+  "queueCapacity": 4,
+  "recordCapacity": 128,
+  "workspaces": []
+}

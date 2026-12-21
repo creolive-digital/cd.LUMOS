@@ -1,5 +1,39 @@
 # Development tracker
 
+## Task02.04 — verified infrastructure and open security acceptance
+
+| Criterion | Actual evidence/status |
+|---|---|
+| Owner13:32 live AI tools | Exact output below;2/2, mean6312ms; final-round891/25/916 only |
+| Baseline | Clean main da21365; isolated restore/build0 warnings/errors35.88s;245 pass9s |
+| CLI discovery | Native0.179.0 version/help + fixed candidate --help parse; no generation/auth read |
+| Modular runtime/workspaces | Agent-only queue/runner/strict synthetic allowlist, fixed native argv/stdin/env controls; no project/package changes |
+| Owner approval | Exact immutable single-use device/workspace/kind/text/deadline; expiry/replay/foreign changes rejected |
+| Typed SignalR | Fake Codex task 745e36dc-c4c1-4d43-a161-0f0df92029ff / approvalfe57fd72-5635-4e7a-891c-3d811adaad01; exit0/result/count/runs1 verified |
+| Authorization/data | Eight Owner routes, Device forbidden; second Gemini opt-in, no model approval or source/output disclosure |
+| Limits/lifecycle | Queue/concurrency/records/events/streams/deadlines/cancel/uncertainty quarantine; real reconnect no replay |
+| Workspace negative tests | Real Windows junction/descendant and Git alternates/executable config rejected |
+| Build/full tests |0 warnings/errors13.14s;320 passed,0 failed/skipped17s, codex-acceptance.trx |
+| Preserved transport | Separate processes6c4271b3-5e2c-438f-918a-af1174a29734 matching pong; IPv4 loopback;19 saved401 checks |
+| Docs/operator tooling | Required catalog/diagrams/runbook; script AST and no-usage guard pass; local lint19/0/0 |
+| Effective isolation/auth/config/tree | OPEN; production generation unconditionally disabled; not certified by mocks |
+| Live Codex | NOT RUN; explicit Owner execution and verified isolation required |
+| Exit review | Owner pending; GitHub publication separately requested after implementation; no actual source review or Phase03 |
+
+No completion percentage. Earlier pending-AI-tool/Task03 counts are historical, superseded by exact owner evidence; safety gates remain open.
+
+## Owner live AI-tool verification — 2026-12-21, 13:32 local
+
+Owner executed `./scripts/Verify-AITools.ps1 -AllowApiCharges -TargetDeviceId pc-one`. Exact sanitized owner-supplied evidence:
+
+```text
+AI TOOL: conversationId=556c5c42-cd50-4bfa-9131-767ff3fd67e0 tool=list_connected_devices invocationId=15c17437-47fb-4e18-aa38-45e7d36f7ddb taskId=none status=Completed code=DevicesListed elapsedMs=7160 finalRoundInputTokens=380 finalRoundOutputTokens=12 finalRoundTotalTokens=392
+AI TOOL: conversationId=556c5c42-cd50-4bfa-9131-767ff3fd67e0 tool=system_ping invocationId=a009a567-b935-4793-a9d1-565bdb9359e2 taskId=a4119e50-e8c1-4f0a-a628-ec211c669e48 status=Completed code=PongVerified elapsedMs=5464 finalRoundInputTokens=511 finalRoundOutputTokens=13 finalRoundTotalTokens=524
+AI TOOLS VERIFIED: conversationId=556c5c42-cd50-4bfa-9131-767ff3fd67e0 discovery=True correlatedPong=True
+```
+
+Successful tools2/2; mean observed operation duration6312 ms; final-round input891/output25/total916 tokens. These totals cover final rounds only, not complete provider consumption. Actual correlated SignalR ping verified by owner script. This is owner evidence, not agent live execution; it proves neither persistent memory nor Codex isolation. Historical pending-AI-tool checkpoints below are superseded by this run; live Codex verification remains pending.
+
 ## Task 02.03 — evidence-based acceptance, 2026-12-21
 
 | Criterion | Verified evidence / status |

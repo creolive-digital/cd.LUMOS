@@ -80,6 +80,8 @@ public sealed record ConversationMessageRequest(string Text, int MaxOutputTokens
 {
     /// <summary>Explicit opt-in to the two Owner-authorized read-only functions; false preserves text-only behavior.</summary>
     public bool EnableTools { get; init; }
+    /// <summary>Separate opt-in to Codex metadata/proposal tools; never approval or source sharing.</summary>
+    public bool EnableCodexTools { get; init; }
     /// <summary>Prevents accidental submitted-text disclosure.</summary>
     public override string ToString() => "ConversationMessageRequest [REDACTED]";
 }

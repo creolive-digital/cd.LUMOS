@@ -1,5 +1,15 @@
 # LUMOS — Personal AI
 
+## Current Task 02.04 — approval infrastructure, live Codex blocked
+
+Owner AI-tool smoke succeeded2026-12-21 at13:32: discovery and actual correlated pong verified; exact evidence/final-round-only916 tokens are preserved in Phase02/progress/journal/registry/function docs.
+
+Implemented: additive typed Codex protocol, Agent-local bounded runtime/process boundary, approved synthetic workspace validation, immutable single-use Owner approval, eight Owner APIs and separately opted-in Gemini proposal/status tools. Existing ping/conversations/provider policy remain. No new project/reference/package. See [Codex integration](docs/CODEX_INTEGRATION.md), [runtime](docs/CODEX_RUNTIME.md), [workspace security](docs/WORKSPACE_SECURITY.md), [approval](docs/TASK_APPROVAL.md), [exact catalog](docs/CODE_REFERENCE_TASK_0204.md), [runbook](docs/RUNBOOK.md).
+
+Verified complete isolated build0 warnings/errors13.14s;320 automated cases pass,0 failed/skipped,17s (245 preserved+75 new). Real SignalR with fake Codex verifies exact approval/task/result correlation and no replay; actual Windows junction rejection tested; separate processes return matching pong on IPv4 loopback;19 saved authentication checks pass.
+
+**Real Codex generation and actual repository review remain disabled.** Read-only flags do not establish confidentiality or full process containment. Production policy has no enable override; owner approval cannot bypass it. Existing authentication/effective config/extensions/OS read isolation/tree termination require separate verified hardening. No authenticated Codex generation or credential extraction occurred. Owner-only preflight/live-observation script is available; live remains pending. No automatic commit/push, Phase03, writes/automation/deployment. GitHub publication was separately requested by the owner after implementation. Prior sections are historical where superseded.
+
 ## Current Task 02.03 — authenticated read-only AI tools
 
 Owner-authorized Gemini function calling is implemented with two explicit tools: list_connected_devices and system_ping. Existing conversation clients stay text-only unless enableTools:true. Application code validates/authorizes every call and verifies actual correlated SignalR pong; model prose is never execution proof. See [registry](docs/AI_TOOL_REGISTRY.md), [wire flow](docs/FUNCTION_CALLING.md), [security](docs/TOOL_SECURITY.md), [exact API catalog](docs/CODE_REFERENCE_TASK_0203.md) and [setup/owner verification](docs/RUNBOOK.md).

@@ -103,8 +103,9 @@ public sealed class ConversationService : IConversationService
         if (request is null || string.IsNullOrWhiteSpace(request.Text) || request.Text.Length > _options.MaxMessageCharacters
             || request.MaxOutputTokens is < 1 or > 1024 || request.Text.Contains('\0'))
             return new(ConversationStatus.InvalidRequest);
+        if (request.EnableCodexTools && !request.EnableTools) return new(ConversationStatus.InvalidRequest);
         if (caller is null || request.EnableTools && !caller.IsAuthenticatedOwner) return new(ConversationStatus.Forbidden);
-        var toolContext = request.EnableTools ? _functions?.CreateContext(caller, conversationId) : null;
+        var toolContext = request.EnableTools ? _functions?.CreateContext(caller, conversationId, request.EnableCodexTools) : null;
         var result = await BoundedAsync(ct => _store.UpdateAsync(caller.OwnerId, conversationId,
             (session, token) => GenerateTurnAsync(session, request, toolContext, token), ct), cancellationToken);
         return toolContext is null ? result : result with { Executions = _functions!.ReadEvidence(toolContext) };

@@ -10,11 +10,17 @@ internal interface IAgentClient
 {
     /// <summary>Delivers an allowlisted task; device acknowledges separately.</summary>
     Task ReceiveTask(TaskRequest request);
+    /// <summary>Returns sanitized installation and approved workspace metadata only.</summary>
+    Task<CodexAgentInfo> GetCodexInfo();
+    /// <summary>Queues exactly one immutable server-approved review; never a generic command.</summary>
+    Task ReceiveCodexTask(CodexDispatch dispatch);
+    /// <summary>Requests cancellation of a correlated owned review.</summary>
+    Task CancelCodexTask(CodexCancellation cancellation);
 }
 
 /// <summary>Device-only hub; identity always derives from validated claims.</summary>
 [Authorize(Policy = "Device")]
-internal sealed class AgentHub(TaskCoordinator coordinator) : Hub<IAgentClient>
+internal sealed class AgentHub(TaskCoordinator coordinator, CodexTaskCoordinator codex) : Hub<IAgentClient>
 {
     private string Device => Context.User!.FindFirstValue(ClaimTypes.NameIdentifier)!;
 
@@ -44,4 +50,7 @@ internal sealed class AgentHub(TaskCoordinator coordinator) : Hub<IAgentClient>
 
     /// <summary>Validates and records a correlated terminal report from the assigned device.</summary>
     public ProtocolErrorCode ReportResult(TaskResult? result) => coordinator.Report(Device, Context.ConnectionId, result);
+
+    /// <summary>Records bounded Codex evidence only for the assigned authenticated current connection.</summary>
+    public CodexErrorCode ReportCodexUpdate(CodexTaskUpdate? update) => codex.Report(Device, Context.ConnectionId, update);
 }

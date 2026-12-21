@@ -1,5 +1,24 @@
 # Engineering concepts — living learning notes
 
+## Task02.04 concepts from actual code
+
+| Concept | Implementation and consequence |
+|---|---|
+| Approval vs model intent | Gemini codex_review produces AwaitingApproval; only dedicated Owner exact-echo API consumes approval |
+| Immutable authorization | CodexTaskProposal freezes device/workspace/kind/text/deadlines; changed/reused decisions fail |
+| Allowlist and canonical paths | CodexWorkspaceRegistry resolves IDs locally, rejects traversal/reparse/Git alternate roots; validation is not OS confinement |
+| Dependency inversion | Contracts shared; Agent ICodexRuntime/runner owns processes, Cloud coordinates via typed SignalR without Agent reference |
+| Structured process arguments | ProcessStartInfo.ArgumentList and stdin prevent model text becoming flags/shell syntax |
+| Environment vs OS identity | Clearing child env excludes inherited keys, but same-user registry/profile access remains possible, so live denied |
+| Asynchronous queue | Bounded Channel, one reader, Ready barrier, retained ID cache and cancellation keep HTTP separate from long work |
+| State and uncertainty | CancellationRequested is intent; only verified termination permits Cancelled, otherwise Uncertain/quarantine |
+| Event protocol | Bounded JSONL parser requires ordered completion and exit0; private reasoning/command content discarded |
+| Data minimization | Owner receives numeric process result; Gemini gets only task metadata, no local code/output |
+| Restart/idempotency | Cached state reconciles without reexecution; process-local state loss is not durable exactly-once |
+| Separate acceptance gates | Fake runner tests validate application protocol; only independent OS/effective-policy/live tests can establish isolation |
+
+See CODEX_RUNTIME and TASK_APPROVAL diagrams. No prompt instruction, file digest or read-only flag alone is a security sandbox. Owner approval does not bypass unresolved controls.
+
 ## Task02.03 concepts in the implemented flow
 
 | Concept | Actual LUMOS example and practical consequence |

@@ -1,0 +1,11 @@
+$kind: http-request
+method: GET
+url: '{{base_url}}/api/codex/pc-one/workspaces'
+order: 13000
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('codex-workspaces requires owner authentication before work', () => pm.response.to.have.status(401));

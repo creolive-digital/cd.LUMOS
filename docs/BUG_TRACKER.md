@@ -1,5 +1,11 @@
 # Bug tracker
 
+## Task02.04 validation notes and security gate
+
+No new owner credential incident. Owner13:32 AI-tool success supersedes pending live checks. Open effective Codex isolation/auth/config/extensions/tree-containment gates are tracked in WORKSPACE_SECURITY; generation remains disabled and these are not marked resolved.
+
+Actual development fixture issue: initial Windows-junction test cleanup hit UnauthorizedAccessException during recursive fixture removal (14/15 security cases passed). Explicit boundary-checked FSCTL unlink of the owned junction before fixture deletion fixed cleanup; all15 cases then passed and final expanded suite passes320. No outside/owner files or existing processes were removed. This was test fixture cleanup, not a change to credentials, OS permissions or sandbox configuration. Historical BUG-001/002 remain preserved.
+
 ## BUG-002 — Local Cloud authentication configuration missing (resolved)
 
 Owner initially received `Cloud startup failed. Check local credentials and loopback port availability.` User-scope checks confirmed missing references LUMOS_OWNER_TOKEN, LUMOS_DEVICE_TOKENS, LUMOS_DEVICE_TOKEN and LUMOS_DEVICE_ID. The owner configured local authentication outside the repository and then completed the approximately10:55 live conversation verification successfully on2026-12-21. Resolved by local configuration; no source fix was required. Values were not supplied, inspected, regenerated or changed by the agent.

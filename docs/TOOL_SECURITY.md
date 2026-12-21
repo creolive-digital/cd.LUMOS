@@ -1,5 +1,13 @@
 # Tool security — Task 02.03
 
+## Task02.04 — proposals are not approval
+
+Codex declarations require a second explicit Owner opt-in; no approval/cancellation/implementation tool exists. ProposalOnly creates an immutable task awaiting a dedicated Owner API decision. Exact echo, UTC expiry, task/device/workspace/kind/instruction binding and single-use approval are enforced in application code. Device credentials cannot access Owner routes; assigned current device/approval correlation protects reports.
+
+Agent revalidates allowlist/wire/expiry/isolation before runner; production isolation always denies generation. No config/API flag bypasses it. The fixed process candidate uses no shell/remote flags/inherited keys; output is bounded and numeric only. This does not establish profile/registry confidentiality or whole-tree containment: WORKSPACE_SECURITY records unresolved acceptance gates. No actual source review or real authenticated generation.
+
+Gemini receives only Codex IDs/capabilities/workspace labels/state/code, never raw output/source/results/full instructions/approval. Status is authoritative application evidence, not prose. Uncertain termination quarantines further Agent execution; reconnect reports state only. See TASK_APPROVAL/CODEX_RUNTIME for diagrams and limits; prior two-tool/no-Codex notes remain historical.
+
 ## Authorization flow
 
 HTTP claims create ConversationCaller and ToolExecutionContext; body/model arguments never confer privilege. The store separately checks session ownership. Only authenticated Owner plus explicit enableTools:true advertises tools. Device tokens cannot discover tools or access conversation APIs. The plain-owner-string SendAsync overload cannot opt in.

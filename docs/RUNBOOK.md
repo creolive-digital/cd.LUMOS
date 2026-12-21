@@ -1,5 +1,170 @@
 # Setup and operations runbook
 
+## Task02.04 — Codex preflight and separate Owner approval
+
+**Production Codex generation/actual repository review are disabled.** The runtime has no enable switch. Read CODEX_INTEGRATION, CODEX_RUNTIME, WORKSPACE_SECURITY and TASK_APPROVAL before configuration. Supported CLI flags do not close the effective isolation/auth/config/extensions/tree-containment gates. Tests/fake process success are not live proof.
+
+Owner13:32 AI discovery/ping verification succeeded; exact evidence is preserved in the five required docs. Codex verification is separate and pending. Do not install/update/login/logout, copy auth files, provision accounts/ACLs or weaken managed requirements for this task. Existing owner/device/Gemini credentials remain untouched.
+
+### Build without interrupting owner processes
+
+Actual agent checks used repository-local isolated artifacts, leaving existing owner Cloud/Agent running:
+
+```powershell
+Set-Location -LiteralPath 'F:\My\cd\cd.LUMOS'
+dotnet restore Lumos.slnx --artifacts-path artifacts/task0204/build
+dotnet build Lumos.slnx --no-restore --artifacts-path artifacts/task0204/build
+dotnet test Lumos.slnx --no-build --no-restore --artifacts-path artifacts/task0204/build
+./scripts/Verify-LocalConnectivity.ps1 -ArtifactsPath artifacts/task0204/build -RunPostman
+```
+
+Verified clean six-project build/320 cases and real separate-process ping/IPv4 loopback/19 local noauth assertions. No command above invokes authenticated Codex or Gemini generation. Verifier stops only its own synthetic child processes and does not persist owner auth.
+
+Before starting updated normal binaries on5140, owner stops their old Cloud/Agent with Ctrl+C in their own terminals. Do not kill arbitrary processes or use a second instance to reset provider/account restrictions. Existing credential setup/BUG-002 guidance below remains valid; temporary connectivity tests never provision persistent credentials.
+
+### Safe local CLI discovery, no generation
+
+These operator commands read installation metadata only, never auth/profile/config values:
+
+```powershell
+Get-Command codex -All | Select-Object CommandType, Name, Source
+codex --version
+codex exec --help
+codex sandbox --help
+$codexNative = Join-Path $env:APPDATA 'npm/node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe'
+& $codexNative --version
+Get-FileHash -LiteralPath $codexNative -Algorithm SHA256
+```
+
+Observed0.179.0 and native digest A6820F2E507DA17CA63F7D27B0AB1DAE8481895F99F8F3192924C6C0FDDD2213 on2026-12-21. This is evidence, not automatic publisher trust or future pin. Owner independently reviews their actual canonical native executable. .cmd/.ps1/npm wrapper paths are not accepted by the runtime. Never pass a model/API executable/flags, use dangerous bypass/automatic approval switches or run doctor/auth commands to reveal account material.
+
+### Optional local configuration and approved synthetic fixture
+
+Default config/codex.runtime.json has null executable/hash and zero approved workspaces. The intended real lumos/F:\My\cd\cd.LUMOS workspace is not enabled. Use a separately created/reviewed harmless synthetic Git fixture without secrets; do not copy project/source/credentials into it. Keep its root inside repository artifacts for this local slice. Creation/review is an explicit owner setup action, not a runtime filesystem tool.
+
+Use an ignored local configuration file, e.g. artifacts/codex.runtime.local.json. Review/edit it yourself; do not overwrite existing owner configuration or credentials. Example shape only (substitute reviewed paths/hash; it does not enable generation):
+
+```json
+{
+  "executablePath": "C:\\reviewed\\native\\codex.exe",
+  "executableSha256": "<reviewed 64 hexadecimal file digest>",
+  "queueCapacity": 4,
+  "recordCapacity": 128,
+  "workspaces": [
+    {
+      "id": "lumos-synthetic",
+      "displayName": "LUMOS synthetic fixture",
+      "path": "F:\\My\\cd\\cd.LUMOS\\artifacts\\codex-synthetic",
+      "expectedOrigin": "https://example.invalid/lumos-synthetic.git",
+      "approved": true,
+      "synthetic": true
+    }
+  ]
+}
+```
+
+Set approved/synthetic only after reviewing actual fixture content and local path. Registry requires a real .git directory, exact origin and strict core/origin metadata, no Git executable settings/includes/hooks/alternates, no instruction/skill/config/secret filenames or reparse points. Unexpected ordinary Git settings can make a fixture ineligible; inspect the safe configuration shape rather than weaken checks/organization policy. Filename checks do not prove harmless contents or OS confinement. Invalid optional config disables Codex only and preserves ping.
+
+### Terminal1 — updated Cloud
+
+```powershell
+Set-Location -LiteralPath 'F:\My\cd\cd.LUMOS'
+$env:LUMOS_OWNER_TOKEN = [Environment]::GetEnvironmentVariable('LUMOS_OWNER_TOKEN', 'User')
+$env:LUMOS_DEVICE_TOKENS = [Environment]::GetEnvironmentVariable('LUMOS_DEVICE_TOKENS', 'User')
+$env:LUMOS_DEVICE_TOKEN = $null
+$env:LUMOS_DEVICE_ID = $null
+$env:LUMOS_PORT = '5140'
+$env:LUMOS_GEMINI_CONFIG = (Resolve-Path './config/gemini.providers.json').Path
+$env:LUMOS_CONVERSATION_CONFIG = (Resolve-Path './config/conversation.json').Path
+dotnet ./artifacts/task0204/build/bin/Lumos.Cloud/debug/Lumos.Cloud.dll
+```
+
+### Terminal2 — updated standard-user Agent
+
+```powershell
+Set-Location -LiteralPath 'F:\My\cd\cd.LUMOS'
+$env:LUMOS_DEVICE_TOKEN = [Environment]::GetEnvironmentVariable('LUMOS_DEVICE_TOKEN', 'User')
+$env:LUMOS_DEVICE_ID = [Environment]::GetEnvironmentVariable('LUMOS_DEVICE_ID', 'User')
+$env:LUMOS_OWNER_TOKEN = $null
+$env:LUMOS_DEVICE_TOKENS = $null
+$env:LUMOS_CLOUD_URL = 'http://127.0.0.1:5140'
+$env:LUMOS_CODEX_CONFIG = (Resolve-Path './artifacts/codex.runtime.local.json').Path
+dotnet ./artifacts/task0204/build/bin/Lumos.Agent/debug/Lumos.Agent.dll
+```
+
+Omit LUMOS_CODEX_CONFIG to use the disabled output default. No variable values are printed or passed as process arguments. New configuration loads once; no remote reconfiguration or live enable toggle. No administrator elevation.
+
+### Terminal3 — non-generation preflight
+
+```powershell
+Set-Location -LiteralPath 'F:\My\cd\cd.LUMOS'
+./scripts/Verify-CodexRuntime.ps1 -Preflight -TargetDeviceId pc-one -WorkspaceId lumos-synthetic
+```
+
+Requires connected authenticated Agent and locally configured native executable/approved synthetic workspace. Only metadata GETs and fixed Agent version/help probes, generationRequests=0. It prints safe IDs/booleans/version/blocker. Defaults show NotConfigured/no eligible workspace; with reviewed setup expect liveEnabled=False and IsolationUnverified. A successful preflight proves no effective sandbox confidentiality/auth/extension/tree control.
+
+### Separate Owner API proposal/review/approval
+
+The following are explicit operator recipes, not implementation-agent execution. Review the exact owned proposal in your authenticated API client before the approval line. Reviews may use Codex account allocation/possible charges once future verified execution is available. Current production gate prevents process start even after approval.
+
+```powershell
+$codexBase = 'http://127.0.0.1:5140'
+$codexHeaders = @{ Authorization = 'Bearer ' + [Environment]::GetEnvironmentVariable('LUMOS_OWNER_TOKEN', 'User') }
+Invoke-RestMethod -Uri "$codexBase/api/codex/pc-one/availability" -Headers $codexHeaders -TimeoutSec 10
+Invoke-RestMethod -Uri "$codexBase/api/codex/pc-one/workspaces" -Headers $codexHeaders -TimeoutSec 10
+$codexBody = @{ targetDeviceId='pc-one'; workspaceId='lumos-synthetic'; instruction='Review the harmless synthetic Add function only.'; timeoutSeconds=120; kind='ReadOnlyReview' } | ConvertTo-Json -Compress
+$codexProposed = Invoke-RestMethod -Method Post -Uri "$codexBase/api/codex/tasks" -Headers $codexHeaders -ContentType 'application/json' -Body $codexBody -TimeoutSec 10
+$codexTaskId = $codexProposed.task.proposal.taskId
+$codexOwned = Invoke-RestMethod -Uri "$codexBase/api/codex/tasks/$codexTaskId" -Headers $codexHeaders -TimeoutSec 10
+
+# Stop here and review exact device/workspace/kind/instruction/deadlines.
+# Only the owner may deliberately execute the following approval after that review.
+$codexApprovalBody = @{ proposal=$codexOwned.task.proposal; confirmReadOnlyReview=$true } | ConvertTo-Json -Depth 8 -Compress
+$codexApproved = Invoke-RestMethod -Method Post -Uri "$codexBase/api/codex/tasks/$codexTaskId/approve" -Headers $codexHeaders -ContentType 'application/json' -Body $codexApprovalBody -TimeoutSec 10
+$codexStatus = Invoke-RestMethod -Uri "$codexBase/api/codex/tasks/$codexTaskId" -Headers $codexHeaders -TimeoutSec 10
+$codexStatus.task | Select-Object state, code, approvalId, cancellationRequested
+
+# Alternative Owner decision before approval: reject the same awaiting task.
+# Invoke-RestMethod -Method Post -Uri "$codexBase/api/codex/tasks/$codexTaskId/reject" -Headers $codexHeaders -ContentType 'application/json' -Body '{}' -TimeoutSec 10
+
+# Dedicated Owner cancellation when appropriate; intent is not termination proof.
+# Invoke-RestMethod -Method Post -Uri "$codexBase/api/codex/tasks/$codexTaskId/cancel" -Headers $codexHeaders -ContentType 'application/json' -Body '{}' -TimeoutSec 10
+
+# Only after Succeeded: sanitized numeric result (otherwise409 ResultUnavailable).
+# Invoke-RestMethod -Uri "$codexBase/api/codex/tasks/$codexTaskId/result" -Headers $codexHeaders -TimeoutSec 10
+Remove-Variable codexHeaders
+```
+
+No natural-language/model decision authorizes approval; do not automate replay of the approval POST after uncertainty. Read state first. Cloud caps records128 and does not delete/reuse task identities; no task deletion endpoint. No raw review/source/findings content is returned by this initial result contract.
+
+### Live verification mode — blocked pending security hardening
+
+Only after the separately verified isolation implementation and Owner acceptance, and one separately approved synthetic task, use:
+
+```powershell
+$codexApprovedTaskId = [guid](Read-Host 'Exact previously owner-approved synthetic task UUID')
+./scripts/Verify-CodexRuntime.ps1 -Live -AllowCodexUsage -ApprovedTaskId $codexApprovedTaskId -TargetDeviceId pc-one -WorkspaceId lumos-synthetic
+```
+
+This observes exactly one bound existing approved task; proposes/approves/submits/cancels/replays zero tasks. It requires explicit possible-usage/charge acknowledgment before credentials/requests. Script cannot enable live execution and currently refuses liveEnabled=False. It validates task+approval/device/workspace/kind/success/actual numeric process result, not model prose. Prints sanitized evidence only; no raw prompts/errors/output/credentials. Preflight40s/live400s total, HTTP10s, polling200ms; timeout never cancels someone else's task. No cleanup of owner tasks/files.
+
+### Troubleshooting
+
+| Symptom | Safe action |
+|---|---|
+| NotConfigured | Owner reviews existing nonsecret config path/native pin/eligible synthetic workspace; do not read auth files |
+| InvalidExecutable/UnsupportedVersion | Canonical native .exe/hash/version/help mismatch; no shim/auto update/fallback |
+| InvalidWorkspace | Review path/reparse/identity/metadata/secret/instruction restrictions; do not substitute actual source |
+| IsolationUnverified | Expected live blocker; no setting/approval can bypass, follow WORKSPACE_SECURITY gates |
+|401/403 | Owner token absent/invalid or Device role; never disable auth or put tokens in URL |
+|400/409 | Bad/mutated/expired/reused decision; retrieve owned state, do not auto replay |
+|429 | Bounded records/queue full; no evasion by reset/replay, inspect existing tasks |
+| Uncertain/TerminationUncertain | Runtime quarantined; investigate actual owned state, never infer stopped or launch replacement |
+| Missing task after Cloud restart | Deliberate in-memory loss; cached Agent reports cannot reconstruct approval or restart execution |
+| Parent exited but tree unknown | No successful live attestation; OS containment adapter remains required |
+
+No Phase03/automatic commit/push/deployment.
+
 ## Task02.03 — current setup and owner verification
 
 This is the current procedure; older sections below preserve historical checkpoints. Owner text-conversation verification succeeded2026-12-21 approximately10:55. **Live AI-tool verification is still pending.** All commands here are operator recipes, not agent execution. Never print credentials or run historical provisioning/removal steps against already configured owner variables.

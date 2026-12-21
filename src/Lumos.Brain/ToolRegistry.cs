@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using Lumos.Contracts;
 
 namespace Lumos.Brain;
@@ -45,7 +46,7 @@ public interface IToolRegistry
     bool TryBind(string name, JsonElement arguments, out ToolArguments bound);
 }
 
-/// <summary>Immutable two-tool allowlist; extension requires reviewed code, not remote registration.</summary>
+/// <summary>Immutable reviewed allowlist; Codex metadata/proposals require separate explicit opt-in.</summary>
 public sealed class ToolRegistry : IToolRegistry
 {
     private const string DevicePattern = "^[A-Za-z0-9._-]{1,64}$";
@@ -54,13 +55,13 @@ public sealed class ToolRegistry : IToolRegistry
     public IReadOnlyList<ToolDefinition> Definitions { get; }
 
     /// <summary>Copies and validates registrations, including duplicate/allowlist/schema/output/location checks.</summary>
-    /// <param name="definitions">At most two trusted definitions.</param>
+    /// <param name="definitions">At most six trusted reviewed definitions.</param>
     /// <exception cref="InvalidOperationException">Invalid or duplicate registration; no supplied values echoed.</exception>
     public ToolRegistry(IEnumerable<ToolDefinition> definitions)
     {
         ArgumentNullException.ThrowIfNull(definitions);
-        var copy = definitions.Take(3).ToArray();
-        if (copy.Length > 2 || copy.Any(d => !ValidDefinition(d))
+        var copy = definitions.Take(7).ToArray();
+        if (copy.Length > 6 || copy.Any(d => !ValidDefinition(d))
             || copy.Select(d => d.Name).Distinct(StringComparer.Ordinal).Count() != copy.Length)
             throw new InvalidOperationException("Invalid tool registration.");
         _definitions = copy.Select(d => d with { InputSchema = new(
@@ -89,7 +90,9 @@ public sealed class ToolRegistry : IToolRegistry
     public bool TryBind(string name, JsonElement arguments, out ToolArguments bound)
     {
         bound = new();
-        if (Find(name) is null || arguments.ValueKind != JsonValueKind.Object || arguments.GetRawText().Length > 4096) return false;
+        if (Find(name) is null || arguments.ValueKind != JsonValueKind.Object
+            || arguments.GetRawText().Length > (name == ToolNames.CodexReview ? 8192 : 4096)) return false;
+        if (CodexName(name)) return BindCodex(name, arguments, out bound);
         var properties = arguments.EnumerateObject().ToArray();
         if (name == ToolNames.ListConnectedDevices) return properties.Length == 0;
         if (properties.Length != 1 || properties[0].Name != "targetDeviceId" || properties[0].Value.ValueKind != JsonValueKind.String
@@ -98,14 +101,82 @@ public sealed class ToolRegistry : IToolRegistry
         return true;
     }
 
-    internal static bool KnownName(string? name) => name is ToolNames.ListConnectedDevices or ToolNames.SystemPing;
+    internal static bool KnownName(string? name) => name is ToolNames.ListConnectedDevices or ToolNames.SystemPing || CodexName(name);
+
+    /// <summary>Adds separately opted-in metadata/proposal functions; approval and cancellation are never model tools.</summary>
+    /// <param name="timeoutMilliseconds">Bounded short metadata/proposal budget.</param>
+    /// <returns>Reviewed six-definition immutable registry.</returns>
+    public static ToolRegistry CreateWithCodex(int timeoutMilliseconds = 5000) =>
+        new(CreateDefault(timeoutMilliseconds).Definitions.Concat(CodexDefinitions(timeoutMilliseconds)));
+
+    internal static bool CodexName(string? name) => name is ToolNames.CodexStatus or ToolNames.ListWorkspaces
+        or ToolNames.CodexReview or ToolNames.CodexTaskStatus;
+
+    private static IReadOnlyList<ToolDefinition> CodexDefinitions(int timeout)
+    {
+        var device = new ToolArgumentSchema(1, 64, DevicePattern);
+        return new[]
+        {
+            Definition(ToolNames.CodexStatus, "Observe sanitized Agent-local Codex installation/capability. Never authenticates or executes a review.",
+                new Dictionary<string, ToolArgumentSchema> { ["targetDeviceId"] = device }),
+            Definition(ToolNames.ListWorkspaces, "List only approved synthetic workspace identifiers/display names on the selected Agent, never filesystem paths.",
+                new Dictionary<string, ToolArgumentSchema> { ["targetDeviceId"] = device }),
+            Definition(ToolNames.CodexReview, "Create an immutable read-only review proposal. It awaits a separate explicit Owner API approval; this tool NEVER launches Codex.",
+                new Dictionary<string, ToolArgumentSchema> { ["targetDeviceId"] = device, ["workspaceId"] = device,
+                    ["instruction"] = new(1, 1024, @"^[\s\S]{1,1024}$") }),
+            Definition(ToolNames.CodexTaskStatus, "Read actual owned Codex task metadata only. Never return source, instructions or review output.",
+                new Dictionary<string, ToolArgumentSchema> { ["taskId"] = new(36, 36, @"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$") })
+        };
+
+        ToolDefinition Definition(string name, string description, Dictionary<string, ToolArgumentSchema> fields) =>
+            new(name, description, new(fields, fields.Keys.ToArray()), ToolOutputContract.CodexMetadata, "Owner",
+                name == ToolNames.CodexReview ? ToolRisk.ProposalOnly : ToolRisk.ReadOnly, timeout, ToolExecutionLocation.Cloud, true);
+    }
+
+    private bool BindCodex(string name, JsonElement arguments, out ToolArguments bound)
+    {
+        bound = new();
+        var definition = Find(name)!;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var property in arguments.EnumerateObject())
+        {
+            if (!seen.Add(property.Name) || !definition.InputSchema.Properties.TryGetValue(property.Name, out var schema)
+                || property.Value.ValueKind != JsonValueKind.String || property.Value.GetString() is not { } value
+                || value.Length < schema.MinLength || value.Length > schema.MaxLength
+                || !Regex.IsMatch(value, schema.Pattern, RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100))) return false;
+        }
+        if (seen.Count != definition.InputSchema.Required.Count) return false;
+        if (name == ToolNames.CodexTaskStatus)
+        {
+            if (!Guid.TryParseExact(arguments.GetProperty("taskId").GetString(), "D", out var id) || id == Guid.Empty) return false;
+            bound = new() { CodexTaskId = id };
+            return true;
+        }
+        var device = arguments.GetProperty("targetDeviceId").GetString()!;
+        if (!ProtocolRules.IsDeviceId(device)) return false;
+        if (name != ToolNames.CodexReview) { bound = new(device); return true; }
+        var workspace = arguments.GetProperty("workspaceId").GetString()!;
+        var instruction = arguments.GetProperty("instruction").GetString()!;
+        if (!CodexRules.ValidRequest(new(device, workspace, instruction))) return false;
+        bound = new(device) { WorkspaceId = workspace, ReviewInstruction = instruction };
+        return true;
+    }
 
     private static bool ValidDefinition(ToolDefinition? definition)
     {
         if (definition is null || !KnownName(definition.Name) || !definition.Allowlisted || definition.RequiredRole != "Owner"
-            || definition.Risk != ToolRisk.ReadOnly || definition.TimeoutMilliseconds is < 100 or > 10000
+            || definition.Risk != (definition.Name == ToolNames.CodexReview ? ToolRisk.ProposalOnly : ToolRisk.ReadOnly)
+            || definition.TimeoutMilliseconds is < 100 or > 10000
             || string.IsNullOrWhiteSpace(definition.Description) || definition.Description.Length > 256 || definition.Description.Any(char.IsControl)
             || definition.InputSchema?.Properties is null || definition.InputSchema.Required is null) return false;
+        if (CodexName(definition.Name))
+        {
+            var expected = CodexDefinitions(definition.TimeoutMilliseconds).Single(d => d.Name == definition.Name);
+            return definition.Location == expected.Location && definition.OutputContract == expected.OutputContract
+                && definition.InputSchema.Required.SequenceEqual(expected.InputSchema.Required)
+                && definition.InputSchema.Properties.Count == expected.InputSchema.Properties.Count
+                && expected.InputSchema.Properties.All(p => definition.InputSchema.Properties.TryGetValue(p.Key, out var schema) && schema == p.Value);
+        }
         if (definition.Name == ToolNames.ListConnectedDevices)
             return definition.Location == ToolExecutionLocation.Cloud && definition.OutputContract == ToolOutputContract.ConnectedDevices
                 && definition.InputSchema.Properties.Count == 0 && definition.InputSchema.Required.Count == 0;
@@ -139,7 +210,9 @@ public sealed class OwnerToolAuthorizationPolicy : IToolAuthorizationPolicy
         && context.OwnerId.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.')
         && context.ConversationId != Guid.Empty && context.OperationId != Guid.Empty && context.ExpiresAtUtc.Offset == TimeSpan.Zero
         && context.ExpiresAtUtc > _clock.GetUtcNow() && context.ExpiresAtUtc <= _clock.GetUtcNow().AddMinutes(2)
-        && definition is { Allowlisted: true, RequiredRole: "Owner", Risk: ToolRisk.ReadOnly } && ToolRegistry.KnownName(definition.Name);
+        && definition is { Allowlisted: true, RequiredRole: "Owner" } && ToolRegistry.KnownName(definition.Name)
+        && definition.Risk == (definition.Name == ToolNames.CodexReview ? ToolRisk.ProposalOnly : ToolRisk.ReadOnly)
+        && (!ToolRegistry.CodexName(definition.Name) || context.AllowCodexTools);
 }
 
 /// <summary>Cloud/Agent bridge consumes only authorized validated typed invocations.</summary>

@@ -1,5 +1,11 @@
 # Code reference
 
+## Current Task02.04 catalog
+
+[CODE_REFERENCE_TASK_0204.md](CODE_REFERENCE_TASK_0204.md) documents all new/changed classes/interfaces/functions/DTOs/enums/configuration/routes/scripts/tests with exact signatures/paths, inputs/outputs/effects/dependencies, errors/security/cancellation/examples/test references. Public APIs emit XML docs.
+
+See CODEX_INTEGRATION/CODEX_RUNTIME/WORKSPACE_SECURITY/TASK_APPROVAL for runtime, approval/state/process diagrams and effective-isolation gates. No project edge or package added. Baseline245/final320 pass and clean isolated build verified; only fake Codex generation used. Live production remains blocked and owner verification pending. Historical catalogs below are preserved.
+
 ## Current Task02.03 catalog
 
 [CODE_REFERENCE_TASK_0203.md](CODE_REFERENCE_TASK_0203.md) records all new/changed types, interfaces, enums, DTO fields, exact method signatures, paths, dependencies, validation/effects/errors/security/cancellation, examples, scripts and related tests. [AI_TOOL_REGISTRY](AI_TOOL_REGISTRY.md), [FUNCTION_CALLING](FUNCTION_CALLING.md) and [TOOL_SECURITY](TOOL_SECURITY.md) describe the implemented two-tool boundary and diagrams.

@@ -1,5 +1,11 @@
 # Project specification — baseline v0.1
 
+## Current authorized scope — Task02.04
+
+Implement only owner-approved read-only Codex review infrastructure. Codex runs on Agent, never Cloud; Gemini proposes with a separate explicit opt-in and cannot approve, cancel or launch. Exact immutable workspace ID/device/kind/instruction/limits bind a single-use Owner decision. Workspace paths/executable/options are trusted local configuration only. Long-running work is asynchronous/bounded, typed protocol/evidence authoritative; no automatic replay or source/output transfer to Gemini.
+
+Infrastructure and fake/real-local transport verification are implemented;320 tests pass/build0 warnings/errors. Real generation is blocked by an unconditional production isolation gate: effective read confidentiality/auth/config/extension review and whole-process containment are unverified. Only approved synthetic fixtures are eligible for metadata; actual lumos source workspace is not enabled. No model/tool approval, arbitrary shell, writes, commits/pushes/deployment, desktop/voice/mobile/database/VPS or Phase03. Earlier scopes below are historical.
+
 ## Current authorized scope — Task 02.03, 2026-12-21
 
 Owner authorizes structured Gemini function declarations/calls/responses, secure application-enforced allowlist, and only Cloud list_connected_devices and existing Agent system_ping. Explicit owner message opt-in, bounded model→tool→model rounds, safe evidence and real authenticated correlation are implemented. No natural-language command execution/new Windows capability. Brain now references Contracts; Cloud composes interfaces; Agent remains Contracts-only.

@@ -17,14 +17,16 @@ internal sealed class AgentRuntime
     private readonly HubConnection _connection;
     private CancellationToken _stopping;
     private int _started;
+    private readonly ICodexRuntime _codex;
     internal PingExecutor Executor { get; }
     internal event Action<AgentConnectionInfo>? Registered;
 
-    internal AgentRuntime(AgentSettings settings, ILogger<AgentRuntime> logger, TimeProvider? clock = null)
+    internal AgentRuntime(AgentSettings settings, ILogger<AgentRuntime> logger, TimeProvider? clock = null, ICodexRuntime? codex = null)
     {
         _settings = settings;
         _logger = logger;
         _clock = clock ?? TimeProvider.System;
+        _codex = codex ?? new CodexRuntimeManager(settings.DeviceId, new(), clock: _clock);
         Executor = new(settings.DeviceId);
         _connection = new HubConnectionBuilder()
             .WithUrl(new Uri(settings.CloudAddress, "/agentHub"), options =>
@@ -40,6 +42,10 @@ internal sealed class AgentRuntime
             .WithAutomaticReconnect([TimeSpan.Zero, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5)])
             .Build();
         _connection.On<TaskRequest>("ReceiveTask", ReceiveAsync);
+        _connection.On("GetCodexInfo", () => _codex.GetInfoAsync(_stopping));
+        _connection.On<CodexDispatch>("ReceiveCodexTask", ReceiveCodexAsync);
+        _connection.On<CodexCancellation>("CancelCodexTask", async request =>
+            { await _codex.CancelAsync(request, _stopping); });
         _connection.Reconnected += async _ =>
         {
             try { await RegisterAsync(_stopping); }
@@ -60,6 +66,7 @@ internal sealed class AgentRuntime
     {
         if (Interlocked.Exchange(ref _started, 1) != 0) throw new InvalidOperationException("Agent runtime can run only once.");
         _stopping = cancellationToken;
+        var codexWork = _codex.RunAsync(ReportCodexAsync, cancellationToken);
         var delay = TimeSpan.FromMilliseconds(250);
         try
         {
@@ -90,6 +97,8 @@ internal sealed class AgentRuntime
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         finally
         {
+            try { await codexWork.WaitAsync(TimeSpan.FromSeconds(10)); }
+            catch (Exception) { _logger.LogWarning("Agent Codex shutdown unconfirmed"); }
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             try { await _connection.StopAsync(deadline.Token); }
             finally { await _connection.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5)); }
@@ -109,6 +118,8 @@ internal sealed class AgentRuntime
         // Reconcile cached results only. Reconnect never calls the tool again.
         foreach (var result in Executor.Results(_clock.GetUtcNow()))
             await ReportAsync(result, deadline.Token);
+        foreach (var update in _codex.Snapshots())
+            await ReportCodexAsync(update, deadline.Token);
     }
 
     private async Task ReceiveAsync(TaskRequest request)
@@ -142,5 +153,23 @@ internal sealed class AgentRuntime
     {
         var code = await _connection.InvokeAsync<ProtocolErrorCode>("ReportResult", result, cancellationToken);
         _logger.LogInformation("Task {TaskId} report response {Code}", result.TaskId, code);
+    }
+
+    private async Task ReceiveCodexAsync(CodexDispatch dispatch)
+    {
+        try
+        {
+            var code = await _codex.EnqueueAsync(dispatch, _stopping);
+            if (code is CodexErrorCode.CapacityExceeded or CodexErrorCode.TerminationUncertain)
+                await ReportCodexAsync(new(CodexProtocol.Version, dispatch.Proposal.TaskId, dispatch.ApprovalId,
+                    CodexTaskState.Failed, code, null, _clock.GetUtcNow()), _stopping);
+        }
+        catch (Exception) { _logger.LogWarning("Agent Codex delivery unavailable"); }
+    }
+
+    private async Task ReportCodexAsync(CodexTaskUpdate update, CancellationToken cancellationToken)
+    {
+        var code = await _connection.InvokeAsync<CodexErrorCode>("ReportCodexUpdate", update, cancellationToken);
+        _logger.LogInformation("Codex task {TaskId} report response {Code}", update.TaskId, code);
     }
 }

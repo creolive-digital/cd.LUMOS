@@ -1,0 +1,14 @@
+$kind: http-request
+method: POST
+url: '{{base_url}}/api/codex/tasks/00000000-0000-0000-0000-000000000001/cancel'
+order: 18000
+auth:
+  type: noauth
+body:
+  type: json
+  content: '{}'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('codex-cancel requires owner authentication before work', () => pm.response.to.have.status(401));

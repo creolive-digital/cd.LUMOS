@@ -42,8 +42,16 @@ public sealed class FunctionCallOrchestrator
     /// <param name="caller">Authenticated server caller.</param>
     /// <param name="conversationId">Authorized session ID.</param>
     /// <returns>Unique operation with bounded UTC expiry.</returns>
-    public ToolExecutionContext CreateContext(ConversationCaller caller, Guid conversationId) =>
-        new(caller.OwnerId, caller.IsAuthenticatedOwner, conversationId, Guid.NewGuid(), _clock.GetUtcNow().AddMilliseconds(_options.OperationTimeoutMilliseconds));
+    public ToolExecutionContext CreateContext(ConversationCaller caller, Guid conversationId) => CreateContext(caller, conversationId, false);
+
+    /// <summary>Creates trusted explicit Codex metadata/proposal opt-in, never execution approval.</summary>
+    /// <param name="caller">Server-derived Owner identity.</param>
+    /// <param name="conversationId">Store-authorized session.</param>
+    /// <param name="allowCodexTools">Explicit message opt-in.</param>
+    /// <returns>Bounded operation context.</returns>
+    public ToolExecutionContext CreateContext(ConversationCaller caller, Guid conversationId, bool allowCodexTools) =>
+        new(caller.OwnerId, caller.IsAuthenticatedOwner, conversationId, Guid.NewGuid(), _clock.GetUtcNow().AddMilliseconds(_options.OperationTimeoutMilliseconds))
+        { AllowCodexTools = allowCodexTools };
 
     /// <summary>Reads safe latest evidence without contacting providers/devices.</summary>
     /// <param name="context">Trusted logical context.</param>

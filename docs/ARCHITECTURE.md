@@ -1,5 +1,13 @@
 # Architecture — implemented foundation and proposed runtime
 
+## Current Task02.04 — Agent-local review, Cloud approval
+
+No project edges/packages added; six projects and architecture guards preserved. Contracts adds separate Codex protocol1/typed states/requests/evidence. Cloud registers singleton CodexTaskCoordinator/limits and Owner routes, shares existing authenticated device registry. Agent owns queue/workspace/process boundary. Brain only proposes/observes through existing tool interface; no Agent or process reference in Cloud/Brain.
+
+See CODEX_RUNTIME architecture/process diagrams and TASK_APPROVAL sequence/state diagrams. Runtime defaults1 active/4 queued/128 retained IDs; Cloud128 retained proposals,120s decision/600s expiry. No lock across async I/O; Ready barrier orders Queued before Running. Cached state replay only after reconnect, no execution replay. Uncertainty quarantines the Agent runtime. Existing provider singleton/quota/circuit/usage remains.
+
+Typed SignalR callbacks GetCodexInfo/ReceiveCodexTask/CancelCodexTask and ReportCodexUpdate preserve identity/assignment/task/approval/version/UTC boundaries; ping unchanged. Production generation always denied until WORKSPACE_SECURITY gates are implemented/verified, not merely configured. Raw source/review/thought output never reaches Gemini; numeric results owner-only. Earlier no-Codex diagrams describe historical checkpoints.
+
 ## Current Task 02.03 — layered allowlisted function bridge
 
 Brain→Contracts is the only added project edge. Cloud→Brain/Contracts and Agent→Contracts remain; six projects/no new packages. New types use System.Text.Json, CancellationToken, TimeProvider and existing ASP.NET Core DI/SignalR. Registry/policy/audit/executor/coordinator/orchestrator are host singletons; ToolOperation/cache/context are per-message. Existing ProviderManager remains singleton, preserving quota/circuit/usage across all requests. ConfigureTools wires the already-created service once before listening, avoiding a cyclic service graph.

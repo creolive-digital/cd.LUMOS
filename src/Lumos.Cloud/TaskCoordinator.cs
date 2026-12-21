@@ -13,6 +13,12 @@ internal sealed class TaskCoordinator(IHubContext<AgentHub> hub, TimeProvider cl
     private readonly Dictionary<Guid, TaskSnapshot> _tasks = [];
     internal const int Capacity = 4096;
 
+    /// <summary>Server-only current transport route; never returned through an owner/model DTO.</summary>
+    internal string? Connection(string device) { lock (_gate) return _agents.TryGetValue(device, out var agent) ? agent.ConnectionId : null; }
+
+    /// <summary>Checks authenticated device/current transport under the registry lock.</summary>
+    internal bool CurrentConnection(string device, string connection) { lock (_gate) return IsCurrent(device, connection); }
+
     internal bool Register(string device, string connection)
     {
         lock (_gate)

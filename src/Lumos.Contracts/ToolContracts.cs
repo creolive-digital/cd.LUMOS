@@ -9,6 +9,14 @@ public static class ToolNames
     public const string ListConnectedDevices = "list_connected_devices";
     /// <summary>Alias mapped explicitly to existing system.ping.</summary>
     public const string SystemPing = "system_ping";
+    /// <summary>Sanitized Agent-local CLI availability, no authentication details.</summary>
+    public const string CodexStatus = "codex_status";
+    /// <summary>Approved workspace identifiers/names only.</summary>
+    public const string ListWorkspaces = "list_workspaces";
+    /// <summary>Creates an awaiting-approval proposal; cannot launch a process.</summary>
+    public const string CodexReview = "codex_review";
+    /// <summary>Reads owned authoritative task metadata without output content.</summary>
+    public const string CodexTaskStatus = "codex_task_status";
 }
 
 /// <summary>Only the reviewed read-only risk tier is supported.</summary>
@@ -16,7 +24,9 @@ public static class ToolNames
 public enum ToolRisk
 {
     /// <summary>No destructive or state-changing PC action.</summary>
-    ReadOnly
+    ReadOnly,
+    /// <summary>Proposal creation only; execution requires separate exact Owner approval.</summary>
+    ProposalOnly
 }
 /// <summary>Location of the actual implementation.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<ToolExecutionLocation>))]
@@ -34,7 +44,9 @@ public enum ToolOutputContract
     /// <summary>Minimal device IDs and connectivity.</summary>
     ConnectedDevices,
     /// <summary>Verified task correlation and pong.</summary>
-    PingReceipt
+    PingReceipt,
+    /// <summary>Minimal Codex capability/workspace/task metadata only.</summary>
+    CodexMetadata
 }
 /// <summary>Authoritative state independent of model prose.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<ToolExecutionStatus>))]
@@ -55,7 +67,9 @@ public enum ToolExecutionStatus
     /// <summary>Deadline/expiry without verified success.</summary>
     TimedOut,
     /// <summary>Dispatch may have occurred, completion unknown.</summary>
-    Uncertain
+    Uncertain,
+    /// <summary>A proposal exists; no process is authorized or launched.</summary>
+    AwaitingApproval
 }
 /// <summary>Safe allowlisted result codes with no raw errors.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<ToolResultCode>))]
@@ -102,7 +116,17 @@ public enum ToolResultCode
     /// <summary>Opaque call ID reused with different arguments.</summary>
     DuplicateConflict,
     /// <summary>Audit retention unavailable.</summary>
-    AuditUnavailable
+    AuditUnavailable,
+    /// <summary>Sanitized installation/capability observation, not execution.</summary>
+    CodexStatusObserved,
+    /// <summary>Approved IDs/names observed, not filesystem contents.</summary>
+    WorkspacesListed,
+    /// <summary>Proposal awaits a separate Owner action; no execution success.</summary>
+    CodexProposalCreated,
+    /// <summary>Actual owned task metadata read, no output/source disclosure.</summary>
+    CodexTaskObserved,
+    /// <summary>Codex metadata/queue/request unavailable.</summary>
+    CodexUnavailable
 }
 
 /// <summary>Typed JSON Schema string constraint.</summary>
@@ -130,7 +154,7 @@ public sealed record ToolInputSchema(IReadOnlyDictionary<string, ToolArgumentSch
 /// <param name="InputSchema">Closed argument schema.</param>
 /// <param name="OutputContract">Reviewed output type.</param>
 /// <param name="RequiredRole">Owner only.</param>
-/// <param name="Risk">ReadOnly only.</param>
+/// <param name="Risk">Read-only observation or proposal creation only; never executable approval.</param>
 /// <param name="TimeoutMilliseconds">Bounded execution budget.</param>
 /// <param name="Location">Cloud or existing Agent.</param>
 /// <param name="Allowlisted">Explicit membership, required true.</param>
@@ -149,10 +173,24 @@ public sealed record ConversationCaller(string OwnerId, bool IsAuthenticatedOwne
 /// <param name="OperationId">Logical message ID.</param>
 /// <param name="ExpiresAtUtc">Absolute UTC operation deadline.</param>
 public sealed record ToolExecutionContext(string OwnerId, bool IsAuthenticatedOwner, Guid ConversationId,
-    Guid OperationId, DateTimeOffset ExpiresAtUtc);
+    Guid OperationId, DateTimeOffset ExpiresAtUtc)
+{
+    /// <summary>Separate trusted opt-in to Codex proposal/metadata declarations, never approval.</summary>
+    public bool AllowCodexTools { get; init; }
+}
 /// <summary>Validated typed arguments.</summary>
 /// <param name="TargetDeviceId">Target for ping, null for discovery.</param>
-public sealed record ToolArguments(string? TargetDeviceId = null);
+public sealed record ToolArguments(string? TargetDeviceId = null)
+{
+    /// <summary>Validated approved workspace ID, never a filesystem path.</summary>
+    public string? WorkspaceId { get; init; }
+    /// <summary>Bounded review proposal text; cannot authorize or become CLI arguments.</summary>
+    public string? ReviewInstruction { get; init; }
+    /// <summary>Owned task identifier for status only.</summary>
+    public Guid? CodexTaskId { get; init; }
+    /// <summary>Never formats proposed review text.</summary>
+    public override string ToString() => "[TYPED TOOL ARGUMENTS]";
+}
 /// <summary>Application invocation without raw model JSON/signatures.</summary>
 /// <param name="InvocationId">Server evidence/deduplication ID.</param>
 /// <param name="Name">Known function.</param>
@@ -183,4 +221,15 @@ public sealed record ToolExecutionMetadata(Guid OperationId, Guid InvocationId, 
 /// <param name="Devices">Minimal discovery output, otherwise null.</param>
 /// <param name="Ping">Verified pong output, otherwise null.</param>
 public sealed record ToolExecutionResult(ToolExecutionMetadata Metadata,
-    IReadOnlyList<ConnectedDevice>? Devices = null, PingReceipt? Ping = null);
+    IReadOnlyList<ConnectedDevice>? Devices = null, PingReceipt? Ping = null)
+{
+    /// <summary>Minimal reviewed metadata only; no instructions, paths, raw output or source.</summary>
+    public CodexToolMetadata? Codex { get; init; }
+}
+
+/// <summary>Closed model-visible Codex result, with no code/output/approval secret.</summary>
+/// <param name="Availability">Sanitized CLI status only.</param>
+/// <param name="Workspaces">Approved ID/display names only.</param>
+/// <param name="Task">Owned task state/correlation only; no approved request or result content.</param>
+public sealed record CodexToolMetadata(CodexAvailability? Availability = null,
+    IReadOnlyList<CodexWorkspaceInfo>? Workspaces = null, CodexTaskSummary? Task = null);
