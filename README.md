@@ -1,7 +1,15 @@
 # LUMOS — Personal AI
 Your Voice. Your World. Your AI.
 
-Status: Phase 01 formally closed by owner approval on 2026-12-20. Phase 02 / Task 01 provider infrastructure is implemented and automatically verified; live Gemini verification remains pending explicit owner execution. No deployment or conversation/tool orchestration has begun.
+## Task 02.02 — conversations and Cloud integration (current)
+
+Cloud now references Brain and provides seven owner-authenticated conversation/monitoring routes. Bounded in-memory sessions use ownership checks, absolute expiry, complete-turn commits and per-session synchronization. One Cloud-lifetime provider manager preserves quota/circuit/cooldown/usage state. Gemini receives structured user/model contents and separate configurable LUMOS system instructions; flagged thoughts/signatures are excluded from assistant history. Missing Gemini configuration leaves SignalR available.
+
+Owner provider smoke passed2026-12-21 at09:50: all three providers succeeded,18 input/5 output/23 total tokens, zero thought/cached tokens. BUG-001 was corrected by the owner outside source; typed invalid-key diagnostics now report AuthenticationFailed. Final six-project build: **0 warnings/errors;184 automated tests passed**. Real separate-process pong/IPv4 loopback and10 saved unauthorized HTTP checks passed. Gemini tests use synthetic credentials/fake HTTP only.
+
+**Live conversation verification and owner review remain pending.** No voice, function calling, PC tools, Codex, database, PWA, deployment, automatic commit/push or Task02.03. See [conversation API/design](docs/CONVERSATION_ENGINE.md), [current code catalog](docs/CODE_REFERENCE_TASK_0202.md), [bug tracker](docs/BUG_TRACKER.md), [runbook](docs/RUNBOOK.md) and [evidence](docs/DEV_LOG.md). Superseded descriptions below are historical checkpoints.
+
+Status: Phase01 closed by owner approval; Task02.01 live provider verification passed2026-12-21. Task02.02 conversations and Cloud integration are implemented/automatically verified; live conversation verification and owner review remain pending. No deployment or tool execution.
 
 ## Start here
 1. Read `docs/PROJECT_SPEC.md` and `docs/ARCHITECTURE.md`.

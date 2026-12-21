@@ -28,14 +28,14 @@ internal sealed class LocalTestHost : IAsyncDisposable
     internal Uri Address { get; private set; } = null!;
     internal HttpClient Owner { get; private set; } = null!;
 
-    internal static async Task<LocalTestHost> StartAsync(int port = 0, TimeProvider? clock = null)
+    internal static async Task<LocalTestHost> StartAsync(int port = 0, TimeProvider? clock = null, BrainRuntime? brain = null)
     {
         var host = new LocalTestHost();
         var credentials = LocalCredentials.Create(OwnerToken, new Dictionary<string, string>
         {
             ["pc-one"] = DeviceToken, ["pc-two"] = OtherToken
         });
-        host.App = CloudApplication.Build(credentials, port, clock, host.Logs);
+        host.App = CloudApplication.Build(credentials, port, clock, host.Logs, brain);
         await host.App.StartAsync(host.Deadline.Token);
         host.Address = new Uri(host.App.Services.GetRequiredService<IServer>().Features
             .Get<IServerAddressesFeature>()!.Addresses.Single());

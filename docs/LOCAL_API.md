@@ -1,5 +1,8 @@
 # Task 02 local API contract — implemented and locally verified
 
+Current Task02.02 adds seven Owner-only conversation/provider-monitoring routes documented in [CONVERSATION_ENGINE.md](CONVERSATION_ENGINE.md) and [CODE_REFERENCE_TASK_0202.md](CODE_REFERENCE_TASK_0202.md). Existing ping HTTP/hub contracts below remain unchanged. Conversation bodies alone allow64 KiB; task HTTP/hub remain8192 bytes. All10 saved unauthorized HTTP requests passed; new xUnit cases verify authorized conversations against fake Gemini HTTP. No model/tool dispatch bridge.
+
+
 All listeners: IPv4 loopback only. Owner and devices use distinct canonical Base64 encodings of 32 random bytes in the Authorization: Bearer header. Tokens are never accepted through query strings. Only owner credentials can access the three HTTP routes; only device credentials can connect to /agentHub. Device IDs derive from server credential configuration, not result bodies. JSON is camelCase; enum values are strings; unknown request properties are rejected. No endpoint accepts executable instructions.
 
 | Route | Input | Successful output | Rejections |

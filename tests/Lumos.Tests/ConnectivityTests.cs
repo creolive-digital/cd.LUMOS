@@ -206,9 +206,14 @@ public sealed class ConnectivityTests(ITestOutputHelper output)
             await host.DisposeAsync();
             host = await LocalTestHost.StartAsync(port);
             await agent.RegisteredAsync();
+            // A queued registration event can belong to a connection draining on the old host.
+            // Synchronize with this new server's registry before testing replay acceptance.
+            await WaitUntilAsync(() => host.App.Services.GetRequiredService<TaskCoordinator>().Agents().Length == 1, host.Deadline.Token);
             using var lostState = await host.Owner.GetAsync($"/api/tasks/{first.TaskId}", host.Deadline.Token);
             Assert.Equal(HttpStatusCode.NotFound, lostState.StatusCode);
             using var replay = await host.Owner.PostAsJsonAsync("/api/tasks", first, host.Deadline.Token);
+            if (!replay.IsSuccessStatusCode)
+                output.WriteLine($"Reconnect replay rejected: {(int)replay.StatusCode} / {(await replay.Content.ReadFromJsonAsync<ProtocolError>(host.Deadline.Token))?.Code}");
             Assert.Equal(HttpStatusCode.Accepted, replay.StatusCode);
             Assert.Equal("pong", (await host.WaitForResultAsync(first.TaskId)).Result!.Output);
             Assert.Equal(1, agent.Runtime.Executor.ExecutionCount);

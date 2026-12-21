@@ -1,6 +1,9 @@
+using System.Text.Json.Serialization;
+
 namespace Lumos.Brain;
 
 /// <summary>Safe provider operation outcomes; no raw provider exception/body text.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<GenerationStatus>))]
 public enum GenerationStatus
 {
     /// <summary>Usable text response.</summary>
@@ -36,6 +39,7 @@ public enum GenerationStatus
 }
 
 /// <summary>Provider health is local observed state, not a Google service guarantee.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ProviderHealth>))]
 public enum ProviderHealth
 {
     /// <summary>No call has completed.</summary>
@@ -53,6 +57,7 @@ public enum ProviderHealth
 }
 
 /// <summary>Local availability circuit states.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<CircuitState>))]
 public enum CircuitState
 {
     /// <summary>Normal operation.</summary>
@@ -63,12 +68,14 @@ public enum CircuitState
     HalfOpen
 }
 
-/// <summary>Single text generation request; no conversation, tools or executable instructions.</summary>
+/// <summary>One-shot or structured text generation request, without tools or executable instructions.</summary>
 /// <param name="Prompt">Bounded nonempty text, never logged.</param>
 /// <param name="MaxOutputTokens">One to 1024 output tokens.</param>
 /// <param name="AuthorizeTransientFailover">Explicit per-request permission, also requires target configuration approval.</param>
 public sealed record GenerationRequest(string Prompt, int MaxOutputTokens = 128, bool AuthorizeTransientFailover = false)
 {
+    /// <summary>Optional separate system instruction and visible context; null preserves the one-shot REST shape.</summary>
+    public GenerationContext? Context { get; init; }
     /// <summary>Prevents accidental prompt disclosure through object formatting.</summary>
     public override string ToString() => "GenerationRequest [REDACTED]";
 }

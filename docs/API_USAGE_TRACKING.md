@@ -1,5 +1,12 @@
 # API usage and cost tracking — Task 02.01
 
+## Task02.02 update
+
+Cloud registers one provider manager for its lifetime; all conversations and GET /api/providers/usage use that instance. GET /api/providers/health exposes observed health/circuit/cooldown without usage duplication. Both require Owner and only read snapshots, never keys or model probes; their wait limit is5 seconds. No per-request reset or project rotation bypasses a restriction.
+
+The owner independently verified three providers at09:50 on2026-12-21:18 input/5 output/23 total tokens, zero thought/cache. Those separate process diagnostics are historical evidence, not backfilled Cloud counters or an invoice. New Cloud counters start at zero and disappear on restart. Conversation outcome usage is final-attempt metadata; aggregate attempted work includes retries/failures/unknowns exactly as below. Numeric thought usage is permitted, private thought text/signatures are not exposed or persisted. No new price estimates/hard budget claims; no billing API calls.
+
+
 `ProviderManager` maintains one serialized in-memory UsageTracker per configured provider. Credential values, prompts, generated output and raw error bodies are never stored in the tracker. Snapshot access is cancellable and waits for the current operation; state is local, not durable/distributed and not a Google billing ledger.
 
 ## Recorded fields

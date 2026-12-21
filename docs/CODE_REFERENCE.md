@@ -1,5 +1,12 @@
 # Code reference
 
+## Current Task02.02 catalog
+
+[CODE_REFERENCE_TASK_0202.md](CODE_REFERENCE_TASK_0202.md) documents all new/changed classes, interfaces, functions, DTO/config properties, endpoints, scripts and tests: exact signatures/paths, purposes, inputs/outputs, effects, validation, dependencies, errors, security, cancellation, examples and limitations. [CONVERSATION_ENGINE.md](CONVERSATION_ENGINE.md) supplies schemas/limits/diagrams; BUG_TRACKER records BUG-001. Public production APIs emit XML docs. Cloud now references Brain; older catalogs below remain historical where superseded.
+
+Final Task02.02: build0 warnings/errors,184 tests passed. Owner's live provider smoke is separate evidence from fake-provider tests. Live conversation verification and final owner review remain pending. No automatic commit/push or Task02.03.
+
+
 ## Current Phase 02 / Task 01 catalog
 
 See [CODE_REFERENCE_PHASE_02.md](CODE_REFERENCE_PHASE_02.md) for all new provider/credential/usage/smoke classes, interfaces, functions, DTOs, configuration properties, project references and test/tool signatures. [GEMINI_INTEGRATION.md](GEMINI_INTEGRATION.md), [API_KEY_MANAGEMENT.md](API_KEY_MANAGEMENT.md) and [API_USAGE_TRACKING.md](API_USAGE_TRACKING.md) supply the operational contracts/diagrams. Public APIs emit XML docs. No provider HTTP endpoint was added; existing local routes remain unchanged. Live Gemini verification is pending owner execution.

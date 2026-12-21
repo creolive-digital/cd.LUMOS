@@ -2,6 +2,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Lumos.Contracts\Lumos.Contracts.csproj" />
+    <ProjectReference Include="..\Lumos.Brain\Lumos.Brain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="..\..\config\gemini.providers.json" Link="config\gemini.providers.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\config\conversation.json" Link="config\conversation.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <PropertyGroup>

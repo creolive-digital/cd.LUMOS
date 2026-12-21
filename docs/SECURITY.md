@@ -1,5 +1,18 @@
 # Security requirements
 
+## Current Task02.02 — owner-only untrusted conversation data
+
+All seven new routes require Owner; Device receives403, missing/invalid auth401. Owner ID derives from authenticated NameIdentifier, never client JSON. UUIDs identify sessions; ownership authorizes access. Unknown/foreign/expired sessions are404. Client-supplied owner/roles/system instructions/tools are rejected. Conversation body cap64 KiB accommodates escaped multilingual text; existing task HTTP/hub caps remain8192 bytes.
+
+Only explicit text, bounded visible history and nonsecret configured instructions are sent upstream. No PC data is automatically collected or tools advertised/executed. Thought=true text is dropped; signatures ignored; malformed thought flags refused. Only numeric thought usage may be exposed. Unflagged ordinary text cannot be proven free of reasoning and remains untrusted; messages/answers must never be executed or rendered as trusted HTML.
+
+Cloud keeps one provider manager: rate/circuit/quota/usage state cannot reset per request. Monitoring has5-second snapshot waits and performs no probes. All no-quota-escape/failover policies remain. Keys resolve lazily, Process then explicit Windows User fallback for isolated local Cloud owner requests; no startup lookup, raw exceptions, payload logging or credential-value settings. API_KEY_INVALID uses typed ErrorInfo only. Owner resolved BUG-001 outside source; no values were inspected.
+
+Session limits/queues/absolute TTL and cancellation/membership rechecks prevent partial/late commits. Expired in-use entries retain their capacity slot until exit. No durable history/audit, production vault, message idempotency or hard spending cap. A successful commit may precede a lost HTTP response; do not automatically replay uncertain message POSTs. Local HTTP/bearer/User-environment/managed-string limitations below remain.
+
+Owner-only Verify-Conversation.ps1 requires -AllowApiCharges before credential lookup; literal loopback URL, redirects/cookies disabled, at most two128-token message POSTs with failoverfalse. Existing retries allow up to6 physical generation attempts;270-second budget plus5-second own-session cleanup. Sanitized metadata only. Script parsed, not executed; live conversation acceptance remains pending. No Task02.03/deployment/automatic publication.
+
+
 ## Task 02.01 — referenced Gemini credentials and no-quota-escape boundary
 
 Phase 01 closure was explicitly approved; its local-only HTTP, environment credentials and volatile-task limitations remain in force. This task adds no model-to-task/OS execution path and no new listener/HTTP endpoint. Owner's existing LUMOS_GEMINI_KEY_01/02/03 values were not inspected or changed. Only reference names are configured/documented.

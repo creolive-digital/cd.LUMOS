@@ -1,5 +1,12 @@
 # Credential management — Task 02.01
 
+## Task02.02 update
+
+Owner live provider smoke succeeded2026-12-21 at09:50 after correcting BUG-001 (Project IDs had been entered instead of API keys). Exact sanitized evidence is in PHASE_02/DEV_LOG; no values were supplied/inspected/changed by the agent.
+
+Cloud now references Brain and captures a lazy EnvironmentSecretStore with explicit local Windows User fallback. No startup/config/monitoring operation reads Gemini values; only an authenticated owner message generation resolves its configured reference. Automated conversation tests use synthetic stores/no-network handlers. Process precedence, opaque leases, no value logging/export and production-vault limitations below remain unchanged. Earlier Cloud-not-referenced statements describe Task02.01, superseded by this integration. Keys are never transferred to SignalR tasks/Agent. Live conversation verification remains pending.
+
+
 Owner-reported existing Windows User references (values never inspected/copied by the implementation agent):
 
 | Provider | Logical credential reference |

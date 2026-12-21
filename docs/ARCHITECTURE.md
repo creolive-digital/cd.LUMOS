@@ -1,5 +1,30 @@
 # Architecture — implemented foundation and proposed runtime
 
+## Current Task 02.02 — Cloud/Brain conversations
+
+Cloud adds its permitted reference to Brain; Agent still references only Contracts. Six projects, no new NuGet packages. DI registers one BrainRuntime, IConversationStore and IConversationService; configured ProviderManager is a singleton shared by all requests/monitoring. Program loads only explicit nonsecret files, without enumerating environment variables, resolving keys or making startup probes. Missing/invalid optional setup disables generation without breaking authenticated SignalR.
+
+```mermaid
+flowchart LR
+    O[Authenticated owner / loopback] --> E[Conversation API]
+    E --> S[ConversationService / request deadline]
+    S --> R[Owner-isolated bounded session store]
+    S --> C[Structured context / configurable personality]
+    S --> P[Singleton ProviderManager]
+    P --> K[Lazy credential resolver]
+    P --> T[HTTPS Gemini adapter]
+    T --> G[Gemini generateContent]
+    E --> M[Sanitized health and usage]
+    M --> P
+    A[Authenticated Windows Agent] --> H[Existing SignalR hub]
+    H --> Q[Existing ping coordinator]
+```
+
+A short registry lock protects membership/capacity; a per-session semaphore serializes read/update/delete without holding that registry lock over I/O. Counted active/waiting operations pin expired entries until exit. Complete user/assistant turns commit only while membership/expiry/cancellation permit. List exposes committed metadata; physical history and context trim complete oldest pairs independently. ConversationService cannot access TaskCoordinator, AgentHub or OS tools.
+
+Payload has user/model contents plus separate systemInstruction; null Context preserves one-shot behavior. Flagged thought parts/signatures are not visible/stored. Typed invalid-key classification and all restriction/failover policies remain safe. See CONVERSATION_ENGINE and CODE_REFERENCE_TASK_0202; older standalone/foundation sections below are retained history.
+
+
 ## Task 02.01 — standalone Gemini provider boundary
 
 Owner approved Phase 01 closure and this task on2026-12-20. `Lumos.Brain` is an independent class library with no project/NuGet dependencies; the existing SignalR Contracts remain separate. `Lumos.GeminiVerify` (tools console) references Brain. Tests reference Brain in addition to the previous three production projects; strict architecture cases now cover all six projects. Cloud/Agent continue to reference only Contracts. No provider HTTP endpoint, conversation or tool bridge is introduced. New architecture, request/credential flows and circuit transition diagrams are in GEMINI_INTEGRATION and API_KEY_MANAGEMENT.

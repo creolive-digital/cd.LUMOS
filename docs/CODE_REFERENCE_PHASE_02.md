@@ -1,5 +1,8 @@
 # Code reference — Phase 02 / Task 01
 
+Task02.02 supersedes this historical standalone checkpoint where noted: Cloud now references Brain, GenerationRequest gains optional structured Context, provider enums have string JSON converters, adapter excludes thought parts and recognizes typed invalid-key reasons, and CloudApplication.Build has an optional BrainRuntime parameter. Full exact current entries are [CODE_REFERENCE_TASK_0202.md](CODE_REFERENCE_TASK_0202.md). Owner provider smoke passed2026-12-21; live conversation verification remains pending. All existing one-shot/provider tests remain active.
+
+
 Implementation date2026-12-20; owner-authorized GitHub publication2026-12-21. Namespace `Lumos.Brain`, C#14/net10.0. All public production declarations have XML documentation; constructor/parameter/default/property details below complement it. Paths are repository-relative. No new NuGet dependency. Library operations use no Cloud/Agent task API, conversation orchestration or executable instructions.
 
 ## Entry conventions / shared contracts

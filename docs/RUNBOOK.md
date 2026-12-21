@@ -1,5 +1,105 @@
 # Setup and operations runbook
 
+## Task 02.02 — conversations (current)
+
+Normal development verification uses synthetic Gemini stores/fake HTTP and makes no real generation request:
+
+```powershell
+Set-Location -LiteralPath 'F:\My\cd\cd.LUMOS'
+dotnet restore Lumos.slnx
+dotnet build Lumos.slnx --no-restore
+dotnet test Lumos.slnx --no-build --no-restore --logger 'console;verbosity=minimal' --results-directory artifacts/task0202 --logger 'trx;LogFileName=final.trx'
+postman collection lint postman/collections/local-security
+./scripts/Verify-LocalConnectivity.ps1 -RunPostman
+```
+
+Actual final build0 warnings/errors;184 tests passed,0 failed/skipped. Real separate-process pong/IPv4-loopback and10 saved unauthorized HTTP assertions passed; none invokes Gemini. Provider live smoke was separately executed by the owner at09:50 on2026-12-21, all three Succeeded; exact evidence in PHASE_02/DEV_LOG. BUG-001 (Project IDs instead of API keys) was corrected by the owner; no source fix was needed for credential validity. Do not print or regenerate credentials.
+
+### Terminal 1 — start Cloud with optional Gemini configuration
+
+Existing owner/device User variables must already be configured using the preserved Phase01 procedure below. These commands retrieve only local auth into process memory, never print values or pass them as arguments. Gemini references resolve lazily inside the Cloud only on explicit owner message submission.
+
+```powershell
+Set-Location -LiteralPath 'F:\My\cd\cd.LUMOS'
+$env:LUMOS_OWNER_TOKEN = [Environment]::GetEnvironmentVariable('LUMOS_OWNER_TOKEN', 'User')
+$env:LUMOS_DEVICE_TOKENS = [Environment]::GetEnvironmentVariable('LUMOS_DEVICE_TOKENS', 'User')
+$env:LUMOS_PORT = '5140'
+$env:LUMOS_GEMINI_CONFIG = (Resolve-Path './config/gemini.providers.json').Path
+$env:LUMOS_CONVERSATION_CONFIG = (Resolve-Path './config/conversation.json').Path
+dotnet run --project src/Lumos.Cloud/Lumos.Cloud.csproj --no-build --no-restore --no-launch-profile
+```
+
+Only127.0.0.1 listens. Without explicit path variables, Cloud reads copied output/config files; rebuild after editing those source files or use absolute paths above. Settings load once, no runtime reload/reset endpoint. Missing/invalid optional files disable generation safely; owner/device credential failure still fails Cloud startup. No key lookup or generation occurs at startup. Stop with Ctrl+C. Agent startup in a second terminal remains unchanged in the preserved Phase01 runbook and is optional for text conversations.
+
+### Terminal 2/3 — owner HTTP examples (potential Gemini charges on message POSTs)
+
+The following are operator recipes, not commands executed by the implementation agent. Creating/listing/reading/deleting sessions and reading monitoring have no model cost. Each explicit message POST can generate billable output and availability retries. Do not automatically replay an uncertain message POST.
+
+```powershell
+$conversationBase = 'http://127.0.0.1:5140'
+$conversationHeaders = @{ Authorization = 'Bearer ' + [Environment]::GetEnvironmentVariable('LUMOS_OWNER_TOKEN', 'User') }
+$conversationCreated = Invoke-RestMethod -Method Post -Uri "$conversationBase/api/conversations" -Headers $conversationHeaders -ContentType 'application/json' -Body '{}' -TimeoutSec 5
+$conversationId = $conversationCreated.session.conversationId
+Invoke-RestMethod -Uri "$conversationBase/api/conversations" -Headers $conversationHeaders -TimeoutSec 5
+
+# Explicit owner submission: may incur Gemini API charges.
+$conversationBody = @{ text = 'Hello LUMOS. Please reply briefly in English.'; maxOutputTokens = 128; authorizeTransientFailover = $false } | ConvertTo-Json -Compress
+$conversationReply = Invoke-RestMethod -Method Post -Uri "$conversationBase/api/conversations/$conversationId/messages" -Headers $conversationHeaders -ContentType 'application/json' -Body $conversationBody -TimeoutSec 125
+$conversationReply.session.messages | Select-Object role, content
+
+Invoke-RestMethod -Uri "$conversationBase/api/conversations/$conversationId" -Headers $conversationHeaders -TimeoutSec 125
+Invoke-RestMethod -Uri "$conversationBase/api/providers/health" -Headers $conversationHeaders -TimeoutSec 10
+Invoke-RestMethod -Uri "$conversationBase/api/providers/usage" -Headers $conversationHeaders -TimeoutSec 10
+Invoke-RestMethod -Method Delete -Uri "$conversationBase/api/conversations/$conversationId" -Headers $conversationHeaders -TimeoutSec 125
+Remove-Variable conversationHeaders
+```
+
+For a next turn, POST only the next text to the same ID; Cloud supplies bounded prior visible turns, correct roles and configured system instructions. Do not send system/role/owner/tool fields. History returns untrusted plain text; never execute it or render raw HTML. Device tokens authorize none of these routes.
+
+### Owner-only live conversation smoke — possible API charges
+
+**Not run by the implementation agent.** Once Cloud is running and the owner accepts possible charges:
+
+```powershell
+Set-Location -LiteralPath 'F:\My\cd\cd.LUMOS'
+./scripts/Verify-Conversation.ps1 -AllowApiCharges
+# Optional literal loopback root for another local port:
+# ./scripts/Verify-Conversation.ps1 -AllowApiCharges -BaseUrl 'http://127.0.0.1:5141'
+```
+
+At most two harmless128-token message POSTs, failoverfalse. Existing per-provider availability retries can make up to3 physical attempts each (up to6 overall); default settings allow2 each. No project rotation, automatic reconfiguration or retry of whole conversation submissions. Script requires charge flag before owner-token lookup, validates loopback URL, disables redirects/cookies, uses270-second total/125-second HTTP deadlines and separate5-second cleanup. It creates one temporary session, remembers/retrieves a harmless code word, checks4 visible messages and deletes only its own UUID. Model output/code word are never printed. A cleanup warning means session expires by TTL; no arbitrary deletion.
+
+Expected output shape only, **not live evidence**:
+
+```text
+CONVERSATION: id=<uuid> turn=1 status=Succeeded elapsedMs=<n> inputTokens=<n or unknown> outputTokens=<n or unknown> totalTokens=<n or unknown>
+CONVERSATION: id=<same uuid> turn=2 status=Succeeded elapsedMs=<n> inputTokens=<n or unknown> outputTokens=<n or unknown> totalTokens=<n or unknown>
+MULTI-TURN VERIFIED: id=<same uuid> turns=2 visibleMessages=4 codeWordCorrelated=True
+```
+
+Provide only sanitized output/date/configured model for review. Live provider smoke success is not live conversation success; keep conversation acceptance unchecked until this actual owner execution succeeds. Missing opt-in refuses before lookup; raw script/auth/provider exceptions are suppressed.
+
+### Conversation troubleshooting and limitations
+
+| Symptom | Safe interpretation / action |
+|---|---|
+| 401 /403 | Missing/invalid local owner auth or Device role; never put tokens in URL/body or disable auth |
+| 400 /413 | Wrong JSON/unknown fields/empty UUID/text/output bound, or conversation body exceeds64 KiB; inspect only nonsecret shape |
+| 404 | Unknown, foreign, deleted, expired or malformed session ID; restart also loses sessions |
+| 429 Busy | Per-session operation queue full; stop parallel submissions and inspect current history before deliberate retry |
+| 503 CapacityExceeded | Bounded session capacity; review/delete owned sessions or allow TTL, not blind restarts |
+| 503 ProviderUnavailable | Check safe monitoring configurationStatus, trusted config path/model/reference spelling; missing setup does not affect ping |
+| 503 MissingCredential/AuthenticationFailed | Owner checks credential type/scope/restrictions without printing values; a Project ID is not an API key. API_KEY_INVALID now maps to AuthenticationFailed; no alternate-key fallback |
+| 503 UsageRestricted/PolicyHold/LocalRateLimited/CoolingDown | Respect upstream/local limits and operator investigation; do not rotate projects/keys or reset instances to evade restrictions |
+| 502 | Provider failed/blocked/invalid/uncertain/output-limited answer; history not partially appended, remote charges possible |
+| 504 / cancellation | Whole operation/provider budget or caller abort; remote work or an earlier commit may already exist; inspect history before another deliberate submission |
+| Missing old context | Complete pairs trimmed by physical/context limits; no automatic summary/memory retrieval |
+| Missing sessions after restart | Intentional in-memory storage; no recovery/database/durable idempotency |
+| Unexpected model claim | Text is untrusted, not evidence of execution; no tools/PC access/function calling are available |
+
+Configure limits/personality only in nonsecret conversation.json (table in CONVERSATION_ENGINE); owner display name is not auth identity. Do not add keys, private personal data or file contents to system instructions. User environment is not an encrypted production vault; string memory cannot promise erasure. Cost estimates are not bills/hard caps. Stop after Task02.02 owner review; no Task02.03/commit/push/deployment automatically. Older procedures below describe preserved checkpoints where superseded.
+
+
 ## Phase 02 / Task 01 — provider infrastructure (current)
 
 Phase01 closure was approved in the addendum; its security limitations and exact owner pong remain in PHASE01. Do not modify/regenerate the owner's already configured Gemini keys. Current source names only LUMOS_GEMINI_KEY_01/02/03; do not print values, dump environment/configuration or put credentials in command-line arguments.

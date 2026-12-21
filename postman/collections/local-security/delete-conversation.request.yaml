@@ -1,0 +1,11 @@
+$kind: http-request
+method: DELETE
+url: '{{base_url}}/api/conversations/00000000-0000-0000-0000-000000000001'
+order: 8000
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('delete-conversation requires owner authentication before work', () => pm.response.to.have.status(401));

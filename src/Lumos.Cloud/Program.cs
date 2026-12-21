@@ -6,8 +6,21 @@ try
     var credentials = LocalCredentials.Load(Environment.GetEnvironmentVariable);
     var portText = Environment.GetEnvironmentVariable("LUMOS_PORT") ?? "5140";
     if (!int.TryParse(portText, out var port) || port is < 1 or > 65535) throw new InvalidOperationException();
-    await using var app = CloudApplication.Build(credentials, port);
-    await app.RunAsync();
+    using var stopping = new CancellationTokenSource();
+    ConsoleCancelEventHandler onCancel = (_, e) => { e.Cancel = true; stopping.Cancel(); };
+    Console.CancelKeyPress += onCancel;
+    try
+    {
+        var providerPath = Environment.GetEnvironmentVariable("LUMOS_GEMINI_CONFIG")
+            ?? Path.Combine(AppContext.BaseDirectory, "config", "gemini.providers.json");
+        var conversationPath = Environment.GetEnvironmentVariable("LUMOS_CONVERSATION_CONFIG")
+            ?? Path.Combine(AppContext.BaseDirectory, "config", "conversation.json");
+        using var brain = await BrainRuntime.LoadAsync(providerPath, conversationPath, stopping.Token);
+        await using var app = CloudApplication.Build(credentials, port, brain: brain);
+        await app.RunAsync(stopping.Token);
+    }
+    catch (OperationCanceledException) when (stopping.IsCancellationRequested) { }
+    finally { Console.CancelKeyPress -= onCancel; }
     return 0;
 }
 catch (Exception)

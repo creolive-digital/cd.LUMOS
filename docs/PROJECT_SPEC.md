@@ -1,4 +1,11 @@
 # Project specification — baseline v0.1
+
+## Current authorized scope — Task02.02,2026-12-21
+
+Owner provider smoke succeeded09:50 for all three providers (18 input,5 output,23 total tokens). Implement bounded in-memory multi-turn Brain conversations and owner-only Cloud session/message/health/usage APIs, configurable personality, structured Gemini roles/system instructions and shared provider state. Preserve local SignalR/auth/listeners and existing credential/resilience policies. This supersedes the earlier standalone-only boundary below for this task.
+
+Only explicit submitted text, bounded visible history and nonsecret configured instructions are sent to Gemini; no automatic PC-data collection. No Live voice, function calling, PC execution, Codex runtime, database, PWA, VPS, automatic publication or Task02.03. Live/chargeable conversation checks require owner execution. Sessions/provider state are process-local and lost on restart; live conversation verification and final owner review remain pending.
+
 ## Objective
 A private, single-owner personal AI assistant accessible through a mobile PWA with live voice and text, capable of securely dispatching tasks to the owner's Windows PC. Gemini is the proposed conversational model; Codex CLI handles software development in explicitly allowed workspaces. Contabo VPS hosts the control plane.
 

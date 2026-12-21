@@ -44,8 +44,9 @@ public sealed class ProviderManager
     /// <returns>Safe result; cancellation/deadline are explicit outcomes, never raw exceptions.</returns>
     public async Task<GenerationResult> GenerateAsync(GenerationRequest request, CancellationToken cancellationToken)
     {
-        if (request is null || string.IsNullOrWhiteSpace(request.Prompt) || request.Prompt.Length > 8192 || request.MaxOutputTokens is < 1 or > 1024)
+        if (!GenerationRequestRules.TrySnapshot(request, out var validated))
             return Result(null, GenerationStatus.InvalidRequest, 0);
+        request = validated;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(_configuration.RequestTimeoutMilliseconds);
         var expires = _clock.UtcNow.AddMilliseconds(_configuration.RequestTimeoutMilliseconds);

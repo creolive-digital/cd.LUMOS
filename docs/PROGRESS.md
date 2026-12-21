@@ -1,11 +1,47 @@
 # Development tracker
-Current evidence (2026-12-20): Phase 01 formally closed by explicit owner approval; owner-side correlated pong/loopback evidence preserved. Phase 02 / Task 01 provider infrastructure is implemented and automatically verified; live Gemini validation and Task 02.01 owner review remain pending. Estimates below are historical planning ranges.
+
+## Task02.02 — verified acceptance evidence (2026-12-21)
+
+| Criterion | Evidence / status |
+|---|---|
+| Owner provider smoke recorded | All three09:50 successes and exact latencies/counts above; total18 input/5 output/23 total, zero thought/cache |
+| BUG-001 | Owner credential incident resolved without source fix; seven typed-classification regression cases pass |
+| Baseline | Restore succeeded; build0 warnings/errors4.74 s;121 tests pass11 s before implementation |
+| Conversation model/context/personality | Typed UUID sessions/messages; user/model contents and separate configured instructions; immutable/multilingual/session-isolation fixtures pass |
+| Resource/concurrency limits | History/context/capacity/TTL/queue limits, parallel turns, cancelled waiter cleanup, delete serialization and no late/partial commits tested |
+| Owner Cloud API | Create/list/history/send/delete/health/usage; seven-route401/403 tests; malformed/forged fields and size/ID/capacity limits tested |
+| Long-lived provider state | Actual HTTP second-conversation quota hold/circuit cooldown and cumulative usage without another provider attempt |
+| Missing optional setup | Real Agent ping remains successful with missing/invalid Gemini config; safe conversation503 |
+| Thought-text exclusion / no tools | Flagged thoughts/signatures absent from visible history, next context, HTTP responses and captured logs; no execution path |
+| Final build/tests | Complete six-project build0 warnings/errors6.28 s;184 passed,0 failed/skipped,10 s; TRX artifacts/task0202/final.trx |
+| Real process + saved API checks | a25ffd1f-054f-409f-b33d-40f8e819fac4 correlated Succeeded/pong; IPv4 loopback only;10 requests/assertions pass; lint0 issues |
+| Documentation | Required docs, exact symbol/config/API catalog, diagrams, XML docs, BUG tracker/runbook/evidence updated |
+| Live conversation | **Pending owner execution**; opt-in script parsed only, no live or chargeable request automatically executed |
+| Owner review/publication | Owner explicitly authorized Task02.02 GitHub publication2026-12-21; live conversation verification/final review remain pending; no deployment or Task02.03 |
+
+First181-case run had one existing reconnect replay503; targeted retry and later synchronized181/184-case runs passed. Cause of the original503 was not proven; safe-code diagnostics/new-server registry barrier added without weakening assertions. No remaining build/test blocker is observed. Known volatile-state/local-auth/HTTP/secret-store/cost/idempotency/untrusted-output limits remain in SECURITY/CONVERSATION_ENGINE. No estimated percentage or whole-Phase02 closure.
+
+
+## Owner live provider verification — 2026-12-21, 09:50
+
+Owner-reported actual execution: `./scripts/Verify-GeminiProviders.ps1 -AllowApiCharges`. This was executed by the owner, not the implementation agent.
+
+| Provider | Status | Elapsed ms | Input tokens | Output tokens | Total tokens | Thought tokens | Cached tokens |
+|---|---|---:|---:|---:|---:|---:|---:|
+| gemini-primary | Succeeded | 1560 | 6 | 2 | 8 | 0 | 0 |
+| gemini-secondary | Succeeded | 1173 | 6 | 1 | 7 | 0 | 0 |
+| gemini-backup | Succeeded | 1109 | 6 | 2 | 8 | 0 | 0 |
+| Total | Three successful independent probes | — | 18 | 5 | 23 | 0 | 0 |
+
+This verifies the three providers at that time; it does not establish continuous availability, pricing, conversation behavior or production security. Historical pending-live statements below describe earlier checkpoints and are superseded for the provider smoke only. Live conversation verification remains pending owner execution. Real credential values were not supplied or inspected. See [BUG_TRACKER.md](BUG_TRACKER.md) for the resolved configuration incident.
+
+Current evidence (2026-12-21): Phase01 closed by explicit owner approval; correlated pong/loopback evidence preserved. Owner live provider smoke passed09:50. Task02.02 conversation/Cloud implementation builds with0 warnings/errors and184 tests pass; live conversation verification/final owner review remain pending. Estimates below are historical planning ranges.
 
 | Phase | Deliverable | Target effort (days) | Status | Evidence / actual |
 |---|---|---:|---|---|
 | 00 | Planning and starter documentation | — | Draft ready | This pack; owner review pending |
 | 01 | Foundation and authenticated local API/agent; no VPS work | 1–2 | Closed — owner approved2026-12-20 | Earlier clean build/45 tests; owner task/result b9c5bdf2-0eb3-4da4-95d1-441ab6cd7845, Succeeded/pong, IPv4 loopback only; development limitations retained |
-| 02 | Task01: Gemini providers; orchestration/Codex deferred | 1–2 | Task02.01 automated verification passed; live/owner review pending |121 tests pass, build0 warnings/errors; synthetic provider tests only; no live API call |
+| 02 | Task02: text conversations and Cloud integration; tools/Codex deferred | 1–2 | Automated/local verification passed; live conversation/owner review pending |184 tests pass, build0 warnings/errors; real local HTTP/SignalR, fake Gemini; separate owner provider smoke passed |
 | 03 | Mobile PWA and voice | 2–3 | Not started | — |
 | 04 | Desktop/browser automation | 3–5 | Not started | — |
 | 05 | Durable tasks, memory, reminders | 2–4 | Not started | — |
@@ -79,7 +115,7 @@ Full verbatim output is preserved in PHASE_01 and DEV_LOG. Earlier automated/imp
 | Automated build/tests | Six-project Debug build0 warnings/errors;121 tests passed,0 failed/skipped; TRX under ignored artifacts/phase02 |
 | Existing local transport | Full prior coverage retained; fresh separate-process ID8afc2e91-fc2c-4fb9-99f3-54874806efe8 returns matching pong/IPv4 loopback after empty-bootstrap hardening |
 | Owner-only smoke protection | Mocked acknowledgment/one-attempt checks pass; PowerShell parsed without running; no-opt-in CLI returns expected2 before secret lookup |
-| Live Gemini verification | **Pending owner execution**; nonempty variables reported by owner do not establish valid API/model/quota/billing access |
+| Live Gemini verification | **Owner verified2026-12-21 at09:50** for all three providers;18 input/5 output/23 total tokens. Live conversation is a separate pending gate |
 | Documentation/diff/owner review | Updated implementation catalog, diagrams/security/runbook/evidence; owner authorized GitHub publication2026-12-21; live verification and final task review remain pending |
 
 No percentages or whole-Phase02 closure asserted. Conversation orchestration, AI tool execution, Codex runtime, mobile, desktop and deployment remain unstarted. Next action: owner reviews Task02.01 and elects whether to run the explicitly charge-acknowledged smoke test.

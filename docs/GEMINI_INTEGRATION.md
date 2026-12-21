@@ -1,5 +1,30 @@
 # Gemini provider infrastructure — Task 02.01
 
+## Task02.02 Cloud integration (current)
+
+Cloud now references Brain and registers long-lived provider/session services. Construction/config load/health/usage do not resolve keys or send requests; an owner message POST triggers generation. Missing/invalid optional setup preserves SignalR. Local Cloud opts into Process-first/Windows User reference resolution. Tests inject synthetic stores and fake HTTP only.
+
+GenerationRequest keeps its original three positional parameters/one-shot REST shape; optional Context carries separate system instructions and structured alternating visible messages. Adapter maps User→user, Assistant→model; systemInstruction is a separate text Content. No concatenated transcript, tools, voice, PC-data collection or thought signatures. Active-key echo redaction remains; thought=true text is excluded and malformed flags refused. Thought-only responses cannot become assistant answers.
+
+Google's [generateContent request reference](https://aistudio.google.com/api-reference/generate-content/generate-content) defines contents/system instructions; its [Content/Part reference](https://aistudio.google.com/api-reference/caching) defines user/model roles and thought metadata. No new model choice or automatic live request occurred.
+
+Typed google.rpc.ErrorInfo/API_KEY_INVALID maps to AuthenticationFailed with HTTP400/INVALID_ARGUMENT; ordinary INVALID_ARGUMENT remains InvalidRequest. Restriction precedence and no project rotation remain. Seven synthetic diagnostic cases pass. Earlier standalone/live-pending text below is retained Task02.01 history, superseded by owner evidence and current integration. Live conversation verification remains pending; see CONVERSATION_ENGINE and BUG_TRACKER.
+
+
+## Owner live provider verification — 2026-12-21, 09:50
+
+Owner-reported actual execution: `./scripts/Verify-GeminiProviders.ps1 -AllowApiCharges`. This was executed by the owner, not the implementation agent.
+
+| Provider | Status | Elapsed ms | Input tokens | Output tokens | Total tokens | Thought tokens | Cached tokens |
+|---|---|---:|---:|---:|---:|---:|---:|
+| gemini-primary | Succeeded | 1560 | 6 | 2 | 8 | 0 | 0 |
+| gemini-secondary | Succeeded | 1173 | 6 | 1 | 7 | 0 | 0 |
+| gemini-backup | Succeeded | 1109 | 6 | 2 | 8 | 0 | 0 |
+| Total | Three successful independent probes | — | 18 | 5 | 23 | 0 | 0 |
+
+This verifies the three providers at that time; it does not establish continuous availability, pricing, conversation behavior or production security. Historical pending-live statements below describe earlier checkpoints and are superseded for the provider smoke only. Live conversation verification remains pending owner execution. Real credential values were not supplied or inspected. See [BUG_TRACKER.md](BUG_TRACKER.md) for the resolved configuration incident.
+
+
 Scope: standalone `Lumos.Brain` library and owner-only `Lumos.GeminiVerify` console. Existing Cloud/Agent SignalR endpoints do not call Gemini. There is no conversation history, conversation orchestration, model-to-tool bridge, Codex runtime, mobile, desktop, database or deployment. No new HTTP endpoint/listener is exposed.
 
 ## Provider configuration

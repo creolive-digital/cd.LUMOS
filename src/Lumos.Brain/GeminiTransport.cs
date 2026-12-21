@@ -35,19 +35,24 @@ public sealed class GeminiTransport : IProviderTransport, IDisposable
     {
         try
         {
-            if (request is null || string.IsNullOrWhiteSpace(request.Prompt) || request.Prompt.Length > 8192
-                || request.MaxOutputTokens is < 1 or > 1024)
+            if (!GenerationRequestRules.TrySnapshot(request, out var validated))
                 return Reply(GenerationStatus.InvalidRequest);
+            request = validated;
             try { new ProviderConfiguration { Providers = [provider] }.Validate(); }
             catch (InvalidOperationException) { return Reply(GenerationStatus.InvalidRequest); }
             using var message = new HttpRequestMessage(HttpMethod.Post,
                 new Uri($"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(provider.Model)}:generateContent"));
             secret.Attach(message);
-            message.Content = JsonContent.Create(new
+            var contents = (request.Context?.Messages ?? [new GenerationMessage(ConversationRole.User, request.Prompt)])
+                .Select(m => new { role = m.Role == ConversationRole.User ? "user" : "model", parts = new[] { new { text = m.Text } } }).ToArray();
+            var payload = new Dictionary<string, object>
             {
-                contents = new[] { new { role = "user", parts = new[] { new { text = request.Prompt } } } },
-                generationConfig = new { maxOutputTokens = request.MaxOutputTokens, candidateCount = 1 }
-            });
+                ["contents"] = contents,
+                ["generationConfig"] = new { maxOutputTokens = request.MaxOutputTokens, candidateCount = 1 }
+            };
+            if (request.Context is { } context)
+                payload["systemInstruction"] = new { parts = new[] { new { text = context.SystemInstruction } } };
+            message.Content = JsonContent.Create(payload);
             using var response = await _client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             var retryAfter = ParseRetryAfter(response, _clock.GetUtcNow());
             var body = await ReadBoundedAsync(response.Content, cancellationToken);
@@ -83,6 +88,11 @@ public sealed class GeminiTransport : IProviderTransport, IDisposable
                     {
                         if (part.ValueKind != JsonValueKind.Object) return new(GenerationStatus.InvalidResponse, "", usage);
                         if (part.TryGetProperty("functionCall", out _)) return new(GenerationStatus.ContentBlocked, "", usage);
+                        if (part.TryGetProperty("thought", out var thought))
+                        {
+                            if (thought.ValueKind == JsonValueKind.True) continue;
+                            if (thought.ValueKind != JsonValueKind.False) return new(GenerationStatus.InvalidResponse, "", usage);
+                        }
                         if (part.TryGetProperty("text", out var value) && value.ValueKind == JsonValueKind.String) text.Append(value.GetString());
                     }
                 }
@@ -110,8 +120,21 @@ public sealed class GeminiTransport : IProviderTransport, IDisposable
             status = name.GetString();
         if ((int)code is 402 or 403 or 429 || status is "RESOURCE_EXHAUSTED" or "PERMISSION_DENIED" or "FAILED_PRECONDITION")
             return GenerationStatus.UsageRestricted;
-        if ((int)code == 401 || status == "UNAUTHENTICATED") return GenerationStatus.AuthenticationFailed;
+        if ((int)code == 401 || status == "UNAUTHENTICATED" || HasInvalidApiKeyReason(root)) return GenerationStatus.AuthenticationFailed;
         return (int)code is 500 or 502 or 503 or 504 ? GenerationStatus.ServiceUnavailable : GenerationStatus.InvalidRequest;
+    }
+
+    private static bool HasInvalidApiKeyReason(JsonElement? root)
+    {
+        // Inspect typed allowlisted metadata only; never classify by or expose free-form error text.
+        if (root is not { ValueKind: JsonValueKind.Object } element
+            || !element.TryGetProperty("error", out var error) || error.ValueKind != JsonValueKind.Object
+            || !error.TryGetProperty("details", out var details) || details.ValueKind != JsonValueKind.Array) return false;
+        return details.EnumerateArray().Any(detail => detail.ValueKind == JsonValueKind.Object
+            && detail.TryGetProperty("@type", out var type) && type.ValueKind == JsonValueKind.String
+            && type.GetString() == "type.googleapis.com/google.rpc.ErrorInfo"
+            && detail.TryGetProperty("reason", out var reason) && reason.ValueKind == JsonValueKind.String
+            && reason.GetString() == "API_KEY_INVALID");
     }
 
     private static TimeSpan? ParseRetryAfter(HttpResponseMessage response, DateTimeOffset now)

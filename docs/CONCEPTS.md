@@ -1,4 +1,26 @@
 # Engineering concepts — living learning notes
+
+## Task 02.02 concepts grounded in the implementation
+
+| Concept | Actual example / reason | Trade-off / failure mode / verification |
+|---|---|---|
+| Conversation versus one-shot generation | GenerationRequest.Context is optional; PromptContextBuilder supplies structured messages and separate system text | Null keeps the original one-user request/smoke; structured role validation before keys; original121 cases plus payload tests |
+| System instructions versus message roles | Configured personality→systemInstruction; user text→user; visible answer→model | Text cannot select a system role via HTTP; instructions guide behavior but are not authorization; multilingual/role fixtures |
+| Owner identity versus display name | ConversationEndpoints.Owner reads authenticated NameIdentifier; OwnerDisplayName is configurable Anuradha | A display preference cannot grant access; forged owner JSON rejected and Device role403 |
+| Session aggregate and atomic turn | Immutable ConversationSession publishes a user/assistant pair together after success | Failed generation never leaves a dangling user turn; history snapshots do not mutate; failure/isolation tests |
+| Bounded history versus bounded context | Store retains newest whole pairs; builder may omit additional old pairs for its character budget | Old context is intentionally forgotten; characters are not input tokens; SmallHistoryStillProvidesPreviousTurn/ContextCharacterBudgetTrimsCompletePairs |
+| Per-session async serialization | Store reserves a bounded pending slot then awaits an entry semaphore | No registry lock over provider I/O; no FIFO promise, full queues return Busy; concurrent/cancelled-waiter tests |
+| Absolute TTL and pinned active entries | Fixed UTC expiry; expired in-use entry counts toward capacity until operations exit | Prevents capacity bypass by creating sessions while expired work remains in flight; expiry/late-commit test |
+| Singleton DI lifetime | Cloud shares one ProviderManager across all conversations and monitoring | Preserves quota holds/circuits/usage; globally serialized provider work can consume queued deadlines; HTTP state-persistence fixtures |
+| Graceful optional capability | BrainRuntime returns safe Unconfigured/InvalidConfiguration without breaking SignalR | Session management still works; sends return503 until config is fixed and host restarted; real ping regression |
+| Typed diagnostics rather than error text | API_KEY_INVALID recognized only in google.rpc.ErrorInfo details | No raw provider message/key copied; ordinary400 remains InvalidRequest, quota precedence retained; seven BUG-001 fixtures |
+| Visible text versus private metadata | Adapter skips thought=true parts and ignores signatures; retains numeric thought counts | Unflagged text remains untrusted, no claim to detect arbitrary reasoning; fake HTTP/history exclusion tests |
+| Cancellation versus rollback | Request deadline covers session wait and provider generation; token checked before commit | Cannot retract already committed turns or remote charges; uncertain POST must not be blindly retried; HTTP abort tests |
+| Live versus mocked evidence | Owner's three-provider smoke succeeded; new Cloud uses a real local host with fake Gemini HTTP in tests | Offline multi-turn success does not establish live conversation/model/language behavior; owner-only smoke remains pending |
+| In-memory state and idempotency limits | Sessions/history/provider counters/circuits are process-local | Restart loses them; no durable message ID/replay guarantee or hard spend cap; future task requires separate approval |
+
+All exact symbols/signatures and examples are in CODE_REFERENCE_TASK_0202/CONVERSATION_ENGINE/RUNBOOK. No model text becomes an Agent task or executable command.
+
 - SignalR: persistent bidirectional messaging; the PC initiates an outbound connection, so inbound PC ports are not necessary. Reconnection alone does not guarantee delivery.
 - Tool calling: AI proposes structured arguments; ordinary application code validates and executes authorized operations. The model is not the security boundary.
 - Idempotency: a repeated task ID must not repeat side effects. Durable storage is necessary to preserve deduplication across restarts.

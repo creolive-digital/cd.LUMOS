@@ -1,6 +1,8 @@
 using System.Net;
 using Lumos.Contracts;
+using Lumos.Brain;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Http.Features;
 
 namespace Lumos.Cloud;
 
@@ -8,7 +10,7 @@ namespace Lumos.Cloud;
 internal static class CloudApplication
 {
     internal static WebApplication Build(LocalCredentials credentials, int port = 5140,
-        TimeProvider? clock = null, ILoggerProvider? logProvider = null)
+        TimeProvider? clock = null, ILoggerProvider? logProvider = null, BrainRuntime? brain = null)
     {
         ArgumentNullException.ThrowIfNull(credentials);
         if (port is < 0 or > 65535) throw new InvalidOperationException("Invalid local port.");
@@ -38,6 +40,11 @@ internal static class CloudApplication
         builder.Services.AddSingleton(credentials);
         builder.Services.AddSingleton(clock ?? TimeProvider.System);
         builder.Services.AddSingleton<TaskCoordinator>();
+        var runtime = brain ?? new BrainRuntime(clock: clock);
+        builder.Services.AddSingleton(_ => runtime);
+        builder.Services.AddSingleton(runtime.Store);
+        builder.Services.AddSingleton(runtime.Conversations);
+        if (runtime.Providers is { } providers) builder.Services.AddSingleton(providers);
         builder.Services.AddAuthentication("Local").AddScheme<AuthenticationSchemeOptions, LocalAuthenticationHandler>("Local", _ => { });
         builder.Services.AddAuthorization(options =>
         {
@@ -53,6 +60,10 @@ internal static class CloudApplication
         var app = builder.Build();
         app.Use(async (context, next) =>
         {
+            // Text JSON may expand Sinhala characters; task/hub limits remain unchanged.
+            if (context.Request.Path.StartsWithSegments("/api/conversations")
+                && context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } bodyLimit)
+                bodyLimit.MaxRequestBodySize = 65536;
             if (context.Connection.RemoteIpAddress is not { } remote || !IPAddress.IsLoopback(remote))
             {
                 context.Response.StatusCode = 403;
@@ -73,6 +84,7 @@ internal static class CloudApplication
         app.MapGet("/api/tasks/{taskId:guid}", (Guid taskId, TaskCoordinator tasks) =>
             tasks.Get(taskId) is { } task ? Results.Ok(task) : Error(ProtocolErrorCode.UnknownTask)).RequireAuthorization("Owner");
         app.MapHub<AgentHub>("/agentHub");
+        ConversationEndpoints.Map(app);
         return app;
     }
 

@@ -1,10 +1,29 @@
 # Architecture decision log
+
+## Task 02.02 decisions — 2026-12-21
+
+### ADR-020 — Structured conversation aggregate with complete-turn commits
+
+Context: owner authorizes text conversations, bounded volatile storage and multi-turn context. Alternatives: concatenate a role transcript, append users before provider success, unbounded history, or durable database now. Decision: typed visible messages; separate systemInstruction and user/model contents; immutable session snapshots; validate owner/UUID/limits; commit only a successful visible user/assistant pair under per-session serialization. Registry lock does not span I/O. Count active/waiting operations and retain expired in-use entries against capacity; fixed absolute TTL and complete-pair context/history trimming. Consequences: honest failed-turn behavior and bounded state, but forgotten old context/restart loss/no HTTP POST idempotency. Files: ConversationModels/Configuration/Store/Service/PromptContextBuilder/StructuredGeneration; new tests. Status: implemented;184-case suite passes, owner review pending.
+
+### ADR-021 — Cloud-lifetime provider state and optional capability
+
+Context: per-request managers could reset quota/circuit/usage; missing Gemini configuration must not disable ping. Alternatives: construct manager per endpoint, make keys mandatory for Cloud startup, or isolate optional capability. Decision: Cloud→Brain reference; singleton BrainRuntime/store/service/optional manager via DI; explicit nonsecret config paths copied to output, lazy Process/Windows User credential references. Invalid/missing optional setup reports safe state and leaves authenticated SignalR available. Health/usage read existing state with5-second waits and never probe. Consequences: no key/startup calls and preserved restrictions across sessions; deliberate host restart needed for settings, volatile state remains, globally serialized generation may queue. Files: Cloud Program/CloudApplication/BrainRuntime/csproj/ConversationEndpoints; architecture graph guard and real HTTP/ping tests. Status: implemented and locally verified; no new package.
+
+### ADR-022 — Typed key diagnostics and visible-only model output
+
+Context: BUG-001 was owner credential misconfiguration, resolved without a source fix; HTTP400 had hidden invalid-key meaning. Model replies can include private thought parts. Alternatives: expose raw errors/thoughts, search arbitrary messages, or classify only allowlisted typed metadata. Decision: exact ErrorInfo/API_KEY_INVALID→AuthenticationFailed with restriction precedence; no raw diagnostics/failover for auth. Separate thought flag filtering/signature omission; malformed thought flags/empty visible replies fail safely; no tools advertised/executed. Consequences: safer actionable diagnosis and visible history, while unknown semantic errors remain generic and unflagged model text stays untrusted. Files: GeminiTransport/GenerationModels and transport/Cloud tests, BUG_TRACKER. Status: seven diagnostic and thought/context cases pass; incident itself remains resolved by owner action.
+
+### ADR-023 — Owner-only bounded live conversation verification
+
+Context: owner wants a real multi-turn check without automatic charges. Alternatives: run live during tests, rely only on mocks, or provide explicit operator procedure. Decision: opt-in PS script against already-running loopback Cloud, require -AllowApiCharges before owner-token lookup, at most two harmless128-token message POSTs/failoverfalse, bounded270-second run+5-second cleanup, verify code-word/history, output sanitized metadata only. Existing provider retries remain bounded (up to6 physical generations); no automatic reset/rotation. Add seven noauth saved checks to existing local collection; actual xUnit Cloud runs against fake Gemini HTTP. Consequences: reproducible owner verification without hidden live calls; script syntax is verified but live behavior awaits owner. Files: Verify-Conversation.ps1, Postman request files, runbook/catalog/evidence. Status: local checks pass; live conversation unchecked. No Task02.03/automatic publication.
+
 | ID | Decision | Status | Rationale / trade-off |
 |---|---|---|---|
 | ADR-001 | LUMOS name; second orbital light-beam logo | User approved | Distinct from star logo |
 | ADR-002 | Mobile PWA rather than telephone gateway | User approved | No telephony dependency; mobile background limitations |
 | ADR-003 | C#/.NET cloud and Windows agent | Foundation and local transport implemented | .NET 10/C# 14 verified; desktop automation remains deferred |
-| ADR-004 | Gemini conversational model + Codex CLI | Gemini provider infrastructure implemented; conversation/Codex deferred | Model/account access still requires owner live verification |
+| ADR-004 | Gemini conversational model + Codex CLI | Text conversations implemented; Codex deferred | Owner provider smoke passed; live conversations await owner verification |
 | ADR-005 | Outbound SignalR; local first | Local transport implemented in Task 02; remote deferred | Minimize exposed PC surface; reconnect tested locally |
 | ADR-006 | Typed allowlisted tools; no arbitrary remote shell | Ping allowlist implemented; other tools deferred | Limits blast radius; more integration work |
 | ADR-007 | Scope Task 01 to solution foundation | Historical; Task 02 authorization supersedes scope restriction | Original gate preserved while each task followed owner authorization |
@@ -19,7 +38,7 @@
 | ADR-016 | Referenced opaque credentials and empty host bootstrap | Implemented; owner review pending | No automatic value inspection or ambient Gemini-secret ingestion in tests |
 | ADR-017 | Explicit availability failover; global restriction hold | Implemented/tested | Avoid using multiple projects to evade quotas/billing/policy |
 | ADR-018 | Known/unknown usage and configurable decimal estimates | Implemented/tested | Honest uncertainty instead of invented zero charge |
-| ADR-019 | Guarded one-attempt independent owner probes | Implemented/tested offline; live pending | Verify each credential independently without hidden retries or raw output |
+| ADR-019 | Guarded one-attempt independent owner probes | Implemented/tested; owner live success2026-12-21 | Three independent successes; exact sanitized evidence preserved in PHASE_02 |
 
 New ADR: context, alternatives, decision, consequences, status, date and affected files.
 

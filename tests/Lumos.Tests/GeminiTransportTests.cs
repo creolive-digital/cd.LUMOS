@@ -12,6 +12,69 @@ public sealed class GeminiTransportTests
          "usageMetadata":{"promptTokenCount":100,"candidatesTokenCount":10,"totalTokenCount":115,"cachedContentTokenCount":20,"thoughtsTokenCount":5}}
         """;
 
+    /// <summary>Flagged thoughts and signatures are excluded; malformed flags or thought-only replies cannot become answers.</summary>
+    [Theory]
+    [InlineData("[{\"thought\":true,\"text\":\"private-reasoning\",\"thoughtSignature\":\"private-signature\"},{\"thought\":false,\"text\":\"visible\"}]", GenerationStatus.Succeeded, "visible")]
+    [InlineData("[{\"thought\":true,\"text\":\"private-reasoning\"}]", GenerationStatus.InvalidResponse, "")]
+    [InlineData("[{\"thought\":\"true\",\"text\":\"private-reasoning\"}]", GenerationStatus.InvalidResponse, "")]
+    public async Task ThoughtPartsNeverBecomeVisibleText(string parts, GenerationStatus status, string visible)
+    {
+        using var transport = new GeminiTransport(new GeminiHttpStub((_, _) => Task.FromResult(GeminiHttpStub.Json(
+            "{\"candidates\":[{\"finishReason\":\"STOP\",\"content\":{\"parts\":" + parts + "}}]}"))));
+        using var secret = new SecretValue(SyntheticKey);
+        var reply = await transport.GenerateAsync(ProviderTestData.Configuration(1).Providers[0], secret, new("synthetic"), CancellationToken.None);
+        Assert.Equal(status, reply.Status);
+        Assert.Equal(visible, reply.Text);
+        Assert.DoesNotContain("private-reasoning", reply.Text);
+        Assert.DoesNotContain("private-signature", reply.Text);
+    }
+
+    /// <summary>Invalid structured roles, counts or shadow prompts fail before resolving any synthetic secret.</summary>
+    [Theory]
+    [InlineData("role")]
+    [InlineData("even")]
+    [InlineData("shadow")]
+    [InlineData("system")]
+    public async Task InvalidStructuredContextFailsBeforeSecrets(string kind)
+    {
+        var config = ProviderTestData.Configuration(1);
+        var store = new SyntheticSecretStore();
+        var transport = new FakeProviderTransport();
+        var manager = ProviderTestData.Manager(config, transport, store: store);
+        var messages = kind switch
+        {
+            "role" => new[] { new GenerationMessage(ConversationRole.Assistant, "synthetic") },
+            "even" => new[] { new GenerationMessage(ConversationRole.User, "synthetic"), new GenerationMessage(ConversationRole.Assistant, "answer") },
+            _ => new[] { new GenerationMessage(ConversationRole.User, kind == "shadow" ? "other" : "synthetic") }
+        };
+        var request = new GenerationRequest("synthetic") { Context = new(kind == "system" ? "" : "system", messages) };
+        var result = await manager.GenerateAsync(request, CancellationToken.None);
+        Assert.Equal(GenerationStatus.InvalidRequest, result.Status);
+        Assert.Equal(0, store.Calls);
+        Assert.Empty(transport.Providers);
+    }
+
+    /// <summary>BUG-001: typed invalid-key metadata is authentication failure; malformed/unrelated data stays safe.</summary>
+    [Theory]
+    [InlineData("{\"error\":{\"status\":\"INVALID_ARGUMENT\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.ErrorInfo\",\"reason\":\"API_KEY_INVALID\"}]}}", 400, GenerationStatus.AuthenticationFailed)]
+    [InlineData("{\"error\":{\"status\":\"INVALID_ARGUMENT\",\"message\":\"API_KEY_INVALID\"}}", 400, GenerationStatus.InvalidRequest)]
+    [InlineData("{\"error\":{\"details\":[{\"reason\":\"API_KEY_INVALID\"}]}}", 400, GenerationStatus.InvalidRequest)]
+    [InlineData("{\"error\":{\"details\":[{\"@type\":\"unrelated\",\"reason\":\"API_KEY_INVALID\"}]}}", 400, GenerationStatus.InvalidRequest)]
+    [InlineData("{\"error\":{\"details\":{\"reason\":\"API_KEY_INVALID\"}}}", 400, GenerationStatus.InvalidRequest)]
+    [InlineData("{\"error\":{\"details\":[null,{\"@type\":\"type.googleapis.com/google.rpc.ErrorInfo\",\"reason\":42}]}}", 400, GenerationStatus.InvalidRequest)]
+    [InlineData("{\"error\":{\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.ErrorInfo\",\"reason\":\"API_KEY_INVALID\"}]}}", 429, GenerationStatus.UsageRestricted)]
+    public async Task InvalidApiKeyReasonIsClassifiedSafely(string body, int httpStatus, GenerationStatus expected)
+    {
+        var handler = new GeminiHttpStub((_, _) => Task.FromResult(GeminiHttpStub.Json(body, httpStatus)));
+        using var transport = new GeminiTransport(handler);
+        using var key = new SecretValue(SyntheticKey);
+        var result = await transport.GenerateAsync(ProviderTestData.Configuration(1).Providers[0], key, new("synthetic"), CancellationToken.None);
+        Assert.Equal(expected, result.Status);
+        Assert.Empty(result.Text);
+        Assert.Equal(1, handler.Calls);
+        Assert.DoesNotContain(body, result.ToString());
+    }
+
     /// <summary>Standard handlers cannot redirect credential-bearing requests or share a cookie context across projects.</summary>
     [Fact]
     public void StandardHandlerDisablesRedirectsAndCookiesWithoutNetworkAccess()

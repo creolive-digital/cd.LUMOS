@@ -1,5 +1,128 @@
 # Development journal
 
+## 2026-12-21 — Owner-authorized Task02.02 GitHub publication
+
+Owner requested `push to github`, authorizing commit/push of the reviewed Task02.02 changes to origin/main. This supersedes the previous uncommitted handoff; live conversation verification/final acceptance remain pending, and no Task02.03 or deployment is authorized. Status/inventory unchanged:26 modified tracked files and22 new files,no deletions,main at3089c92,origin https://github.com/creolive-digital/cd.LUMOS.git. Reviewed current instruction/progress/journal and whitespace. Targeted hardcoded-secret-pattern scan across48 files passed with values suppressed; protected instructions/logo/Agent/Contracts/provider JSON/SDK diff empty. Parsed existing final TRX:184 passed,0 failed/notExecuted. Source has not changed since the clean build/184-test run and actual local process/10-request verification; only publication documentation updated, so tests were not rerun. No real credential lookup or live Gemini request.
+
+Actual inspection commands: `git status --short`, `git branch --show-current`, `git remote -v`, `git log -1 --oneline`, `Get-Content AGENTS.md`, journal/progress/publication text reads/search, `git diff --check`, changed/new-file inventory, suppressed-value Select-String pattern scan, protected-baseline diff and TRX counter parsing. Fetch:
+
+```powershell
+git -c credential.helper= -c 'credential.helper=!gh auth git-credential' -c credential.interactive=never fetch origin main; if ($LASTEXITCODE -ne 0) { throw 'Remote fetch failed.' }; git rev-list --left-right --count origin/main...HEAD
+```
+
+Fetch exited0; divergence0/0. Existing GitHub CLI helper is used per invocation without printing/storing tokens or modifying global configuration. Initial staged whitespace check caught extra blank lines at EOF in new BUG_TRACKER/CONVERSATION_ENGINE docs; stopped before commit, normalized only those trailing line endings using ReadAllText/TrimEnd/WriteAllText UTF8 without BOM, and restaged the two docs/journal. No application code changed. Publication procedure: stage only reviewed README/docs/conversation config/Postman requests/script/Brain/Cloud/tests; check staged48-file inventory and whitespace, commit `feat: add conversation engine and Cloud integration`, push normally, then compare origin/main with HEAD and require clean working tree. Commands below run sequentially and stop on any failure; resulting commit/synchronization evidence is reported to the owner and retained in Git history. No force push or live verification.
+
+```powershell
+git add -- README.md docs config/conversation.json postman/collections/local-security scripts/Verify-Conversation.ps1 src/Lumos.Brain src/Lumos.Cloud tests/Lumos.Tests
+git diff --cached --check
+git diff --cached --stat
+git diff --cached --name-status
+git commit -m 'feat: add conversation engine and Cloud integration'
+git -c credential.helper= -c 'credential.helper=!gh auth git-credential' -c credential.interactive=never push origin main
+git -c credential.helper= -c 'credential.helper=!gh auth git-credential' -c credential.interactive=never ls-remote origin refs/heads/main
+git rev-parse HEAD
+git status --short
+```
+
+## 2026-12-21 — Phase02 / Task02.02 conversation engine and Cloud integration
+
+### Authorization, baseline and owner evidence
+
+Owner authorized Task02.02 only; no Task02.03, voice/function calling/PC tools/Codex/database/mobile/VPS, automatic commit/push or automatic live/chargeable requests. Reviewed AGENTS, README, existing documentation/source/project references and Git status before implementation. Checkout was clean; current implementation extends the reviewed3089c92 provider commit. Earlier standalone/no-conversation restrictions are historical and superseded only for this authorized slice. No other scope conflict or baseline blocker was found. Branding/instruction/history preservation remains mandatory.
+
+The owner's09:50 actual provider smoke is recorded verbatim as sanitized numbers in the following owner-evidence section and PHASE_02/PROGRESS/GEMINI_INTEGRATION: all three Succeeded,1560/1173/1109 ms, input6/6/6, output2/1/2, totals8/7/8; aggregate18 input/5 output/23 total, zero thought/cache. This is owner-reported live execution, not a new agent request. BUG-001 records the initially wrong Project IDs, catalog400/INVALID_ARGUMENT/API_KEY_INVALID, owner-only credential correction and subsequent success. No source fix was required for incident resolution; later typed classification is separate diagnostic improvement. No real key values were read/displayed/changed by this task.
+
+Baseline command:
+```powershell
+dotnet restore Lumos.slnx; if ($LASTEXITCODE -ne 0) { throw 'Baseline restore failed.' }; dotnet build Lumos.slnx --no-restore; if ($LASTEXITCODE -ne 0) { throw 'Baseline build failed.' }; dotnet test Lumos.slnx --no-build --no-restore --logger 'console;verbosity=minimal' --logger 'trx;LogFileName=baseline.trx' --results-directory artifacts/task0202; if ($LASTEXITCODE -ne 0) { throw 'Baseline tests failed.' }
+```
+Actual exit0: restore up-to-date; six-project build0 warnings/errors4.74 s;121 passed,0 failed/skipped,11 s. TRX artifacts/task0202/baseline.trx.
+
+Applied Postman API-engineer/discovery/documentation/testing/simulation/schema guidance for contract-first/local saved checks. Read the installed SKILL.md files and HTTP schema reference. Did not initialize/publish a workspace, log in, fetch organization-wide Context Graph/Orbit resources, deploy a mock or intercept real provider traffic. Used current public Google generateContent and Content/Part docs for systemInstruction/user-model roles/thought flags instead; these are linked in GEMINI_INTEGRATION. Existing no-network .NET handler injection satisfies the user's fake-provider requirement without external simulation/proxy/certificate setup. Mocked evidence is not live-provider evidence.
+
+### Implementation and files
+
+Added Brain ConversationModels, ConversationConfiguration, StructuredGeneration, PromptContextBuilder, InMemoryConversationStore and ConversationService. Typed session/message/outcome/config records, unique IDs, trusted owner isolation, bounded complete-turn history/context/capacity/queues/absolute TTL, per-session async serialization, whole-operation cancellation/deadline and no partial/late commits. Configurable LUMOS/Anuradha/Sinhala-English guidance is separate systemInstruction; Gemini contents have actual user/model roles. No Agent/OS tool bridge or PC data collection. Added optional GenerationRequest.Context with defensive validation/copying; null preserves original one-shot REST/smoke. Adapter filters flagged thoughts/signatures and classifies exact ErrorInfo invalid-key reasons while retaining restriction precedence.
+
+Added Cloud BrainRuntime and ConversationEndpoints; Cloud→Brain reference and two explicit nonsecret content-copy entries. Singleton runtime/store/service/provider manager; no manager per request, no startup key/probe. Optional setup failures degrade only generation; existing local auth/loopback/task/hub stay intact. Seven Owner-only routes, claim-derived ownership, strict typed JSON, safe status mapping,64 KiB conversation bodies versus unchanged8192-byte task/hub caps; five-second monitoring waits and safe configuration state. Program gains cancellable optional config load and idempotent adapter disposal. New config/conversation.json contains only policy/personality; existing provider config/key references unchanged. No NuGet dependency added.
+
+New ConversationTests/ConversationApiTests plus14 transport regression cases cover boundaries/state/concurrency/expiry/cancellation/context/thought/error classification. Original architecture guard still has six exact-edge cases; only permitted Cloud→Brain edge extends. LocalTestHost optionally injects fake BrainRuntime, default remains unconfigured without ambient keys. Seven new credential-free Postman requests extend local-security; no existing request removed. Owner Verify-Conversation.ps1 has explicit charge opt-in before lookup, literal loopback/no redirects, two128-token message submissions/failoverfalse, bounded deadlines and own-session cleanup, safe metadata-only output. It was parsed, not executed.
+
+All required documentation updated; new BUG_TRACKER/CONVERSATION_ENGINE/CODE_REFERENCE_TASK_0202 provide exact APIs/config/functions/tests/limitations and architecture/sequence/state diagrams. Related key/usage/old catalogs/local-API docs get current supersession notes while history/evidence remains. Decisions ADR020–023, concepts and runbook explain actual implementation. No code changes after the final184-test build; subsequent work is documentation/review.
+
+### Actual development commands and outcomes
+
+Read/inventory commands: git status --short; rg --files docs and source/test/script/config/tool paths excluding bin/obj; Get-Content AGENTS/README and existing docs/source/csproj/scripts, with targeted rereads after long output abbreviation; public/private signature rg; git diff/stat; logo SHA256. Reads were development-scoped, not environment dumps. One signature rg subcommand mistakenly passed a wildcard Windows filename and reported error123; reran with directory/-g filters successfully. A documentation patch containing two operations for one path was rejected atomically; reapplied valid unique-path updates. No partial code change resulted.
+
+| Command / stage | Actual result |
+|---|---|
+| dotnet build Lumos.slnx --no-restore; then dotnet test ... --filter 'FullyQualifiedName~InvalidApiKeyReasonIsClassifiedSafely' --logger 'console;verbosity=minimal' | Exit0; build0 warnings/errors35.48 s;7 regression cases pass191 ms |
+| dotnet restore Lumos.slnx; dotnet build Lumos.slnx --no-restore | Exit0; Cloud/Tests references restored; initial integrated build0 warnings/errors11.28 s |
+| dotnet build ...; dotnet test ... --logger 'trx;LogFileName=conversation.trx' --results-directory artifacts/task0202 | Build0 warnings/errors5.18 s; first full181-case suite180 pass/1 fail,11 s. Existing reconnect replay expected202 but received503 at ConnectivityTests line212 |
+| dotnet test ... --filter 'FullyQualifiedName~AgentReconnectsAfterCloudRestartWithoutReexecution' --logger 'console;verbosity=normal' --logger 'trx;LogFileName=reconnect-diagnostic.trx' --results-directory artifacts/task0202 | Exit0; targeted reconnect1 pass, total4.9806 s; real replay and next ping succeeded |
+| Build/test after new-server registry barrier; TRX conversation-synchronized.trx | Exit0; build0 warnings/errors4.98 s;181 pass,0 failed/skipped,9 s |
+| Final full build/test command below | Exit0; build0 warnings/errors6.28 s;184 pass,0 failed/skipped,10 s |
+| postman collection lint postman/collections/local-security | Exit0; scanned10,errors0,warnings0,112 ms |
+| PowerShell Parser.ParseFile on scripts/Verify-Conversation.ps1 | Zero syntax errors; script never executed |
+| ./scripts/Verify-LocalConnectivity.ps1 -RunPostman | Exit0; separate-process pong/IPv4 loopback plus10 requests/assertions pass760 ms |
+
+The initial503 application's precise error code was not captured. A queued old-host registration event was a plausible synchronization hazard, not a proven production root cause. Reconnect test now also waits for the newly started Cloud's current registry and emits only parsed safe protocol codes on a future failure. All acceptance assertions remain; Agent/ping production logic was not changed to make a test pass. Initial failing TRX is retained alongside later passing runs. No acceptance advancement was claimed on failure.
+
+Exact final command:
+```powershell
+dotnet build Lumos.slnx --no-restore; if ($LASTEXITCODE -ne 0) { throw 'Final Task02.02 build failed.' }; dotnet test Lumos.slnx --no-build --no-restore --logger 'console;verbosity=minimal' --logger 'trx;LogFileName=final.trx' --results-directory artifacts/task0202; if ($LASTEXITCODE -ne 0) { throw 'Final Task02.02 tests failed.' }
+```
+Actual output:
+```text
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+Time Elapsed 00:00:06.28
+Passed!  - Failed:     0, Passed:   184, Skipped:     0, Total:   184, Duration: 10 s - Lumos.Tests.dll (net10.0)
+Results File: F:\My\cd\cd.LUMOS\artifacts\task0202\final.trx
+```
+
+184 cases include all121 baseline cases plus63 new conversation/HTTP/transport regressions. Normal Gemini tests use only synthetic stores/keys and HTTP handlers incapable of network access. Real HTTP/SignalR boundary tests bind actual ephemeral loopback Kestrel sockets. Captured log assertions exclude synthetic local credentials, prompts, answers, thought/signature and key markers. No real values were accessed or any live/chargeable Gemini request executed.
+
+Exact local verification command was preceded by collection lint and AST parsing, then:
+```powershell
+./scripts/Verify-LocalConnectivity.ps1 -RunPostman
+```
+Actual sanitized output:
+```text
+REAL PROCESS E2E: taskId=a25ffd1f-054f-409f-b33d-40f8e819fac4 resultTaskId=a25ffd1f-054f-409f-b33d-40f8e819fac4 status=Succeeded output=pong
+Verified Cloud listener: IPv4 loopback only.
+requests: 10 executed, 0 failed
+assertions: 10 executed, 0 failed
+total run duration: 760 ms
+```
+All10 Postman requests returned401 before work; the three existing routes plus seven new routes. CLI's signed-out notice did not prevent local --no-report-events checks; no login/workspace/upload occurred. This verifies separate actual Cloud/Agent processes and local HTTP auth, not live Gemini. Owner conversation smoke remains explicitly unverified.
+
+### Review, risks and next action
+
+Final audit completed successfully after documentation updates: git diff --check; modified/new-file trailing-whitespace and suppressed-value hardcoded bearer/GitHub/Google-key/private-key pattern scans; all README/docs Markdown fences and local links excluding code; parsed Brain XML and checked new public type entries; parsed final TRX counters (184 executed/passed,0 failed/notExecuted); protected-baseline diff and logo hash; empty staged diff. Only existing Git LF→CRLF notices, separate from zero compiler warnings. Original AGENTS/logo/Agent/Contracts/provider JSON/SDK pin are unchanged. Logo SHA256 remains12615704580A917C67F92F817F6F70ACC16B8B9EAFAC5C88982F065C2CEE220F.
+
+Git branch main, HEAD3089c92; **26 modified tracked files,22 new files,no deletions**, all unstaged for review. New files: config/conversation.json; BUG_TRACKER/CONVERSATION_ENGINE/CODE_REFERENCE_TASK_0202 docs; seven Postman requests; Verify-Conversation.ps1; six Brain files; BrainRuntime/ConversationEndpoints; ConversationTests/ConversationApiTests. Modified: README and fifteen existing docs; GeminiTransport/GenerationModels/ProviderManager; CloudApplication/Program/csproj; existing architecture/transport/helper tests. No new dependency or source change after the final clean build/184-pass run. Final journal-only whitespace/status check follows; no live Gemini request or owner credential inspection occurred.
+
+Inspected source, permitted graph, endpoint auth/ownership/body bounds, cancellation/commit synchronization, thought filtering, provider state lifetime and scoped file inventory. No secrets are intentionally present; final targeted pattern/whitespace/Markdown/XML/branding/TRX audit follows this journal append. Pattern review is not a universal secret-detection guarantee. Original owner b9 pong and all prior history/security limits remain. No staging/commit/push or deployment; do not start Task02.03.
+
+Known limits: volatile sessions/provider state, one-owner development auth/plain local HTTP, User environment not a production vault, managed-memory strings/no secure erasure, globally serialized provider operations, no durable idempotency/audit/usage/billing hard cap, cancellation/lost HTTP responses cannot prove no charge/commit, old context intentionally forgotten, unflagged model text untrusted and model language/personality quality not live-verified. Custom injected stores/transports are trusted/cooperative code. No observed final build/test blocker. Next: owner reviews Task02.02 and independently elects to execute the explicitly charge-acknowledged conversation smoke; report only sanitized evidence. Stop here.
+
+
+## Owner live provider verification — 2026-12-21, 09:50
+
+Owner-reported actual execution: `./scripts/Verify-GeminiProviders.ps1 -AllowApiCharges`. This was executed by the owner, not the implementation agent.
+
+| Provider | Status | Elapsed ms | Input tokens | Output tokens | Total tokens | Thought tokens | Cached tokens |
+|---|---|---:|---:|---:|---:|---:|---:|
+| gemini-primary | Succeeded | 1560 | 6 | 2 | 8 | 0 | 0 |
+| gemini-secondary | Succeeded | 1173 | 6 | 1 | 7 | 0 | 0 |
+| gemini-backup | Succeeded | 1109 | 6 | 2 | 8 | 0 | 0 |
+| Total | Three successful independent probes | — | 18 | 5 | 23 | 0 | 0 |
+
+This verifies the three providers at that time; it does not establish continuous availability, pricing, conversation behavior or production security. Historical pending-live statements below describe earlier checkpoints and are superseded for the provider smoke only. Live conversation verification remains pending owner execution. Real credential values were not supplied or inspected. See [BUG_TRACKER.md](BUG_TRACKER.md) for the resolved configuration incident.
+
+
 ## 2026-12-20 — planning baseline
 Created proposed architecture, phase tracker, security rules and Phase 01 plan. No code, commands on owner's PC, API keys or deployments verified. Next: owner extracts pack, verifies environment and starts local scaffold.
 
