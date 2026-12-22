@@ -4,7 +4,7 @@
 
 AvatarPortrait(Choice:AvatarChoice, Size:PortraitSize) is the single portrait-rendering boundary. AvatarSelector emits only Male/Female; PreferenceStore owns nonsecret selection. MainLayout applies reduced motion. The portrait component uses explicit AvatarAssets import flags and exact owner-approved relative filenames; absent assets render a labeled geometric placeholder, and image error falls back without an error/retry loop. The DOM marks data-renderer="static". There is no animation engine, Three.js package, WebGL context, lip sync, eye tracking, audio analysis or microphone access.
 
-No approved human image file was supplied in the repository. Asset import is deliberate and reviewed; use AVATAR_ASSET_SPEC, not unrelated portraits. These2D images do not contain a rig or morph targets.
+Both exact owner-approved PNGs are supplied and enabled; SHA256/1086×1448 verified2026-12-22 in regression tests and live browser DOM. They are used on Home, avatar selection and Settings without modifying bytes or appearance. Premium CSS presentation added: `.avatar-portrait` has a richer letterbox background (ambient blue-teal at the top quarter) and a `::after` vignette that blends the portrait edges into the navy background while keeping the face-area center transparent. `object-fit:contain` and `object-position:center` are preserved; no cropping or face clipping. Portraits are static2D images; no rig or morph targets. Use AVATAR_ASSET_SPEC for hashes/dimensions/import procedure; do not substitute identities.
 
 ## Future reviewed extension point (not implemented)
 

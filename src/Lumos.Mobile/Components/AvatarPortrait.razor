@@ -7,10 +7,10 @@
     else
     {
         <div class="portrait-grid" aria-hidden="true"></div><div class="portrait-ring" aria-hidden="true"></div>
-        <div class="portrait-placeholder" role="img" aria-label="@($"{Choice} avatar placeholder; approved portrait not imported")">
+        <div class="portrait-placeholder" role="img" aria-label="@($"{Choice} avatar placeholder; approved portrait unavailable")">
             <div class="silhouette-head"></div><div class="silhouette-body"></div>
         </div>
-        <div class="placeholder-caption"><span class="eyebrow">YOUR LUMOS · @Choice</span><strong>Portrait coming into focus.</strong><span>Approved human image not imported</span></div>
+        <div class="placeholder-caption"><span class="eyebrow">YOUR LUMOS · @Choice</span><strong>Portrait coming into focus.</strong><span>@(AvatarAssets.IsAvailable(Choice) ? "Approved image could not load" : "Approved image not imported")</span></div>
     }
 </div>
 @code {

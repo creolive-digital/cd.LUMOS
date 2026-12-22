@@ -6,7 +6,7 @@
             <button type="button" class="avatar-option @(Selected == choice ? "selected" : "")" aria-pressed="@(Selected == choice)" @onclick="() => SelectedChanged.InvokeAsync(choice)">
                 <AvatarPortrait Choice="choice" Size="PortraitSize.Thumbnail" />
                 <span class="avatar-option-label"><strong>@choice</strong><span class="selection-check"><Icon Name="@(Selected == choice ? "check" : "plus")" /></span></span>
-                <small>Approved concept · image pending</small>
+                <small>@(AvatarAssets.IsAvailable(choice) ? "Approved static portrait" : "Approved image not imported")</small>
             </button>
         }
     </div>

@@ -2,7 +2,7 @@
 
 ## Current Task03.01 — local Mobile PWA foundation
 
-Owner-approved Blazor WebAssembly PWA architecture and male/female human concepts are implemented as a separate local interface foundation. Nine screens, responsive navy/cyan design, exact approved logo, validated nonsecret avatar/language/motion preferences and a publish-only public offline shell. Approved human PNGs are absent: explicit placeholders are used; no alternative identity was generated.
+Owner-approved Blazor WebAssembly PWA architecture and male/female human concepts are implemented as a separate local interface foundation. Nine screens, responsive navy/cyan design, exact approved logo, validated nonsecret avatar/language/motion preferences and a publish-only public offline shell. Both exact owner-approved male/female PNGs are imported and selectable on Home, avatar selection and Settings. Their original bytes and 3:4 aspect ratio are preserved; explicit placeholders remain only for unavailable images.
 
 Start locally at http://127.0.0.1:5180 using the exact [runbook commands/checklist](docs/RUNBOOK.md). See [Phase03 roadmap](docs/PHASE_03.md), [Mobile PWA](docs/MOBILE_PWA.md), [design system](docs/UI_DESIGN_SYSTEM.md), [avatar engine/assets](docs/AVATAR_ENGINE.md), [asset specification](docs/AVATAR_ASSET_SPEC.md), [mobile security](docs/MOBILE_SECURITY.md) and [exact code catalog](docs/CODE_REFERENCE_TASK_0301.md). Actual screenshots are in docs/images/task0301. Baseline320 passed; expanded363 .NET cases and9 JavaScript cache/storage cases pass; final browser/build evidence is in DEV_LOG.
 

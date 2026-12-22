@@ -1,5 +1,9 @@
 # Architecture — implemented foundation and proposed runtime
 
+## Task03.01 approved portrait follow-up
+
+The shared AvatarPortrait now selects the exact imported male/female PNGs through existing AvatarAssets flags. No project reference/service/route/interop/storage/cache-policy change. Existing static object-fit:contain preserves image aspect ratio; failures fall back locally and never authorize anything. Both public assets enter the generated hash/version shell manifest at their already allowlisted paths. Owner preference selects the image; no voice/3D/lip-sync engine exists. Task03.02 and the unchanged Codex isolation gate remain outside this follow-up.
+
 ## Current Task03.01 — isolated browser-only PWA
 
 Lumos.slnx now contains seven projects. Lumos.Mobile is a standalone Microsoft Blazor WebAssembly PWA with **zero project references**, two Microsoft10.0.16 packages and no HttpClient/auth/provider/Agent/runtime service. Existing edges remain exactly Cloud→Brain/Contracts, Brain→Contracts, Agent→Contracts, GeminiVerify→Brain and Tests→the four backend projects. Tests compile-link the actual Mobile preference/asset files to avoid a test-to-WASM executable reference; a seventh architecture guard verifies zero Mobile edges.

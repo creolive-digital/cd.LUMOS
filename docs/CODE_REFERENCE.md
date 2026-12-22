@@ -1,5 +1,9 @@
 # Code reference
 
+## Task03.01 final avatar integration — 2026-12-22
+
+AvatarAssets.MaleImported/FemaleImported are true for the exact two1086x1448 PNGs; SHA256 and dimensions confirmed by regression tests. Shared AvatarPortrait shows real portraits with contain fitting and has distinct imported-but-failed versus unimported fallback text. Premium CSS added to app.css: `.assistant-panel` box-shadow ambient glow; `.avatar-portrait` richer letterbox background and `::after` vignette (z-index:1, pointer-events:none, transparent center → dark edge blend); `.asset-caption` and `.placeholder-caption` z-index:2 above vignette. No Razor/component/JS/worker/security changes. No new dependency, auth/API/voice/lip-sync or renderer capability. CODE_REFERENCE_TASK_0301 records component signatures; app.css documents the token/layout system.
+
 ## Current Task03.01 catalog
 
 [CODE_REFERENCE_TASK_0301.md](CODE_REFERENCE_TASK_0301.md) is the exact component/class/method/parameter/route/configuration/dependency/JavaScript/test catalog for the browser-only foundation. It defines shared behavior profiles covering inputs, outputs, call flow, validation, effects, exceptions, cancellation, examples, security and test references, then lists every new signature/path. The original backend catalogs remain authoritative for unchanged backend code. No Cloud endpoint or task protocol was added by Mobile.

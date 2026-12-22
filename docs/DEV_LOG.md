@@ -1,5 +1,43 @@
 # Development journal
 
+## Task03.01 Final Avatar Integration — 2026-12-22
+
+Owner supplied both exact approved PNG files. All build, test and browser verification steps completed2026-12-22.
+
+**PNG asset verification:** Both files confirmed present with original sizes (male 2238159 B, female 2146206 B); PNG signature bytes validated; `ApprovedPortraitBytesArePreserved` confirmed SHA256 `153190E4D2185D397673B53BDD8B17448769842E1C79142699A43879927867B3` / `161299F1FF62FD88091EC8475B4A4689A3DE7202E85EF00CBF0524639311EF66` and dimensions 1086×1448 for both; `ApprovedAssetPathsAndImportFlagsAgree` confirmed import flags=true match file presence.
+
+**Premium portrait CSS enhancements** (app.css only, no Razor/component/security/worker changes):
+- `.assistant-panel`: added `box-shadow:0 0 60px #22d3ee07, inset 0 1px 0 #22d3ee18` (ambient cyan outer glow, subtle top highlight).
+- `.avatar-portrait` background: replaced single radial gradient with `radial-gradient(ellipse 55% 60% at 50% 28%,#102a4266,transparent 68%), var(--navy)` for richer letterbox treatment.
+- `.avatar-portrait::after`: added vignette pseudo-element `radial-gradient(ellipse 88% 82% at 50% 38%,transparent 50%,#070d1854 100%)` with `z-index:1; pointer-events:none` — blends portrait edges into navy background, face area transparent.
+- `.asset-caption` and `.placeholder-caption`: added `z-index:2` so captions remain above vignette layer.
+- `object-fit:contain` and `object-position:center` unchanged on `human-portrait`; no image pixels modified.
+
+**Actual executed commands and results:**
+- `dotnet restore Lumos.slnx --artifacts-path artifacts/task0301final/build` — succeeded.
+- `dotnet build Lumos.slnx --no-restore --artifacts-path artifacts/task0301final/build` — 0 warnings/errors, 37.2s.
+- `dotnet test ... --artifacts-path artifacts/task0301final/build --logger trx;LogFileName=avatar-integration.trx` — **365 passed, 0 failed/skipped, 11s**.
+- `dotnet build ... --artifacts-path artifacts/task0301final/build` (after CSS edits) — 0 warnings/errors, 8.09s.
+- `dotnet publish src/Lumos.Mobile/Lumos.Mobile.csproj -c Release ... -o artifacts/task0301/publish` — succeeded.
+- `node scripts/Verify-MobileShell.mjs` (server on 5181) — **9/9 pass, 0 fail, 203ms**.
+- `node scripts/Verify-MobileBrowser.mjs --published` — **10/10 assertion groups pass, 0 unhandled exceptions, 0 console errors**.
+
+**Browser assertion groups (Chrome 159.0.8154.113, published mode):**
+1. Desktop launch, original logo, approved female portrait (naturalWidth=1086 naturalHeight=1448, objectFit=contain, filter=none, transform=none, opacity=1), disabled microphone, no overflow.
+2. Keyboard Tab reaches visible skip-to-content link.
+3. All nine screens and unknown-route fallback render without horizontal overflow; avatars/settings show both male+female portraits; no "image pending" text.
+4. Male selection, language and reduced-motion persist across reload with only nonsecret schema keys.
+5. Female switch and 390×844 portrait / 844×390 landscape layouts verified.
+6. Image-load error safely falls back to placeholder; valid portrait recovers on navigation without changing selection.
+7. Corrupted persisted preferences recover to safe defaults.
+8. Login cannot grant session; chat and voice cannot submit or capture data.
+9. Browser parses standalone manifest with no errors.
+10. Published worker caches both approved PNGs; actual offline reload, avatar selection/persistence and Settings portraits verified.
+
+**Screenshots** captured to docs/images/task0301 from actual published headless browser: home-desktop, avatars-desktop, home-male-desktop, home-male-mobile, settings-mobile, home-mobile, home-landscape. These show actual approved portrait images, not placeholders. Emulated viewports (1440×1000, 390×844, 844×390); no physical device.
+
+Existing build/test/worker/browser evidence from the Task03.01 foundation is preserved and superseded only where it stated images are pending. Codex isolation gate unchanged/OPEN. No commit/push or Task03.02.
+
 ## Owner-authorized Task03.01 GitHub publication — 2026-12-21
 
 After the implementation report, the owner explicitly requested `push to github`, authorizing the necessary commit and normal push to origin/main. Inspected AGENTS, current phase/spec/architecture/security/progress, Git status/branch/remote and diff. Remote is https://github.com/creolive-digital/cd.LUMOS.git; starting HEAD0e93fe2; the reviewed Task03.01 changes remain available with no staged files at inspection. Existing build/test/browser evidence is preserved; publication does not claim a new test run or close the physical-device, avatar-asset, runtime-maintenance or Codex isolation gates. Task03.02 remains unstarted.

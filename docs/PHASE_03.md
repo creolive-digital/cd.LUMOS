@@ -13,14 +13,15 @@ The owner approved Blazor WebAssembly PWA, ASP.NET Core .NET 10/C# 14, mobile-fi
 | Existing baseline | Clean main 0e93fe2; isolated restore succeeded; build 0 warnings/errors,28.65s;320 passed,0 failed/skipped,22s; baseline.trx |
 | Browser architecture | Seventh project Lumos.Mobile, standalone .NET10 PWA; zero project references; no backend client/auth service |
 | Design/screens | Nine requested screens plus not-found, responsive token-based dark system; actual screenshot evidence under docs/images/task0301 |
-| Avatars | Male/female selection and Settings switching; exact assets absent, explicit placeholders; original logo copied byte-identically |
+| Avatars | Both exact approved male/female PNGs imported; flags true; original bytes/3:4 content preserved; selection/Home/Settings share AvatarPortrait with load-error fallback |
 | Preferences | Closed version1 schema; bounded parsing, corrupt/default recovery, serialized updates, blocked-storage memory fallback; xUnit and actual-browser checks |
 | Install/offline | Manifest and publish-only static shell; worker excludes API/auth/private data, writes, query and Authorization requests; update waiting behavior documented |
-| Final automated checks | Complete build0 warnings/errors12.86s; Release publish succeeded;363 .NET tests passed,0 failures/skips16s;9 Node worker/storage tests pass |
-| Browser/device verification | Installed Chrome159.0.8154.113 development9/published10 assertion groups pass;0 console errors/exceptions; published actual offline reload and /settings render; physical Android/iOS/install pending |
+| Final automated checks | Asset-import follow-up: build0 warnings/errors37.2s; Release publish succeeded;365 .NET tests passed,0 failures/skips11s (PNG SHA256/dimensions confirmed);9 Node shell checks pass |
+| Browser/device verification | Chrome159.0.8154.113 published10/10 assertion groups pass;0 console errors/exceptions; vignette/glow CSS verified with objectFit=contain/filter=none/transform=none; both PNGs cached offline; portrait selection/persistence offline verified; 7 actual-portrait screenshots in docs/images/task0301; physical Android/iOS/install pending |
+| Premium portrait CSS | `.assistant-panel` ambient cyan glow; `.avatar-portrait` richer letterbox background; `::after` vignette blends portrait edges (z-index:1); captions z-index:2 above vignette; object-fit:contain/object-position:center preserved; no image pixels modified |
 | Browser safety | No credentials/API configuration/HttpClient/backend references, microphone/camera capture, session grants, request replay or fake execution |
 | Codex gate | Unchanged, OPEN; production isolation policy still denies real execution |
-| Missing deliverables outside this foundation | Actual approved human PNG import, physical-device/install/a11y/performance certification, secure browser authentication and live features |
+| Missing deliverables outside this foundation | Physical-device/install/a11y/performance certification, rigged/animated avatars, secure browser authentication and live features; static PNG import is complete |
 | Exit review | Owner UI/exit review pending; GitHub publication separately authorized after the report; no Task03.02 or deployment |
 
 No completion percentage. Conditional avatar placeholders satisfy the explicitly authorized missing-asset behavior; they do not implement realistic animated humans.

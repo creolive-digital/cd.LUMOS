@@ -47,7 +47,7 @@ Browser script requires the already installed Chrome at its documented Windows p
 - Change language/motion; reload. Confirm language is currently a saved preference, not full translated UI; OS reduced motion also applies.
 - With synthetic corrupted UI preference only, reload and verify safe default recovery; blocked storage should report tab-only persistence. Do not put credentials into storage.
 - Navigate Home/Chat/Devices/Tasks/Approvals/Settings/Login and an unknown route. Check honest unavailable/unknown states and disabled microphone/send/sign-in. No session or execution success should appear.
-- Confirm missing human images have explicit placeholders/no repeated failed requests. For future approved import, follow AVATAR_ASSET_SPEC, flip only corresponding import flags and rebuild; inspect face containment and broken-image fallback.
+- Confirm both approved human PNGs load on /avatars, Home and Settings; choose each, reload and check selection persists. Verify no stretched/cropped faces, no stale image-pending labels, static-only captions and a safe placeholder on image-load failure. Follow AVATAR_ASSET_SPEC for reviewed replacements; preserve original files and compare hashes.
 - Check manifest/install menu and iOS instructions where supported; review actual installed icon/safe areas on real devices when an approved HTTPS environment exists.
 - Verify published offline shell as above; confirm no API/auth/private responses in Cache Storage and no queued/replayed operation. Close all app tabs and reopen online to test version updates.
 - Confirm no microphone/camera permission request at startup or interaction; actual human animation/voice/wake word remain unavailable.

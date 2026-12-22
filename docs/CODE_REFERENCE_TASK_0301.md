@@ -63,7 +63,7 @@ Namespace Lumos.Mobile.Components, src/Lumos.Mobile/Avatars/AvatarAssets.cs:
 |---|---|
 |public enum PortraitSize { Hero, Thumbnail }|Layout only; no rendering capability, deadline or side effect|
 |public static class AvatarAssets|Application-owned image allowlist/import metadata, no directory/network lookup|
-|public const bool MaleImported = false; public const bool FemaleImported = false|Exact absent owner files; owner import requires deliberate flag update/rebuild; never a security/authorization gate|
+|public const bool MaleImported = true; public const bool FemaleImported = true|Exact owner-approved PNGs imported unchanged,1086x1448 each; original hashes in AVATAR_ASSET_SPEC and regression tests; never a security/authorization gate|
 |public static bool IsAvailable(AvatarChoice choice)|Known imported flag, false for unknown enum; no exception/I/O|
 |public static string Path(AvatarChoice choice)|Male→images/avatars/lumos-avatar-male.png, otherwise female default path; never model/user URL; no I/O|
 |Asset files/root copy|wwwroot/images/lumos-logo.png is byte-identical1254x1254 approved root logo; original hash preserved; AvatarAssets paths exact expected names; tests ApprovedAssetPathsAndImportFlagsAgree and ManifestAndBrandingAreConsistent|
@@ -81,7 +81,7 @@ Paths are src/Lumos.Mobile/Components/<Name>.razor and .razor.cs. All classes ar
 |AssistantStateIndicator|None|Preview · voice unavailable; no listening/thinking/execution claim|
 |LumosHeader|None|Approved logo/name/local preview + disconnected/settings links; browser branding/image/network checks|
 |LumosBottomNavigation|None|Five typed framework NavLinks Home/Chat/Devices/Tasks/Settings, active-route state; no task/action dispatch|
-|AvatarPortrait|AvatarChoice Choice = Female; PortraitSize Size = Hero; protected override void OnParametersSet(); private void ImageFailed()|Choice/import flag selects exact static image; otherwise explicit placeholder; Choice change resets image failure; image error sets local fallback, no retry. Example <AvatarPortrait Choice="AvatarChoice.Male" />; browser initial missing-assets fallback; exact path/handler guards|
+|AvatarPortrait|AvatarChoice Choice = Female; PortraitSize Size = Hero; protected override void OnParametersSet(); private void ImageFailed()|Choice/import flag selects exact static image; otherwise explicit placeholder; Choice change resets image failure; image error sets local fallback, no retry. Example <AvatarPortrait Choice="AvatarChoice.Male" />; browser actual approved image decoding/contain rendering and injected load-error fallback; exact path/handler guards|
 |AvatarSelector|AvatarChoice Selected; EventCallback<AvatarChoice> SelectedChanged|fieldset/legend, two enum buttons/aria-pressed; callback only, parent owns persistence. Example <AvatarSelector Selected="..." SelectedChanged="SelectAsync" />; actual-browser Male/Female/settings/reload assertions|
 |VoiceWaveform|None; private static readonly int[] Heights|29 static bars with bounded predefined heights; accessible inactive description; no animation loop/audio|
 |VoiceControlPanel|None|Disabled mic with aria-describedby; chat/audio settings links; browser disabled/first-viewport checks; no media calls|
@@ -154,6 +154,7 @@ Node24.13.1 and installed Chrome159.0.8154.113 were discovered. Scripts add no N
 - async function navigate(route): Promise<void> — fixed local route, waits actual Blazor shell/h1.
 - async function viewport(width,height,mobile): Promise<void> — explicit emulated dimensions/orientation only; no physical-device claim.
 - async function screenshot(name): Promise<void> — published-only real viewport pixels to docs/images/task0301/*.png; no owner profile/data; no image generation/editing.
+- async function verifyPortraits(count = 1): Promise<void> — scripts/Verify-MobileBrowser.mjs; waits up to45s for the exact number of actual images to decode at1086x1448, then asserts contain fitting, nonzero box, no CSS filter/transform and full opacity. Calls until/evaluate/assert, returns completion or throws a bounded timeout/assertion failure. DOM only, no asset edits/credentials/backend request or new process; caller's test lifetime owns cancellation. Used for Home(1) and selection/Settings(2), both online and offline. Example: await verifyPortraits(2). This verifies static framing only, not physical-phone color accuracy, GPU performance or animation.
 - function verified(message): void — sanitized assertion-group output/evidence list.
 - Entry arguments only --published; constants development5180/published5181; fresh artifacts/task0301/browser-profiles/isolated-* profile, repo-local TEMP/TMP, child env only SystemRoot/TEMP/TMP; trusted installed fixed Chrome path, headless/read-only UI checks, no --no-sandbox/security bypass. No Gemini/Codex generation.
 - Tests actual styled startup/branding, nine screens/not-found, keyboard skip link, selection/reload/three-value storage/corruption, disabled login/chat/mic, portrait/landscape overflow, mic above nav, manifest, local-only request destinations/zero unhandled exceptions and console errors (Log domain); published mode adds real worker control/cache/offline reload and settings route.
@@ -172,6 +173,7 @@ tests/Lumos.Tests/MobileFoundationTests.cs: public sealed class MobileFoundation
 - public Task PreferenceCancellationPropagates() — pre-cancelled gate, zero JS calls/readiness.
 - public Task PreferenceUpdatesAreSerialized() —20 concurrent valid updates, persisted/current equality.
 - public void ApprovedAssetPathsAndImportFlagsAgree(AvatarChoice avatar, string path) —2 cases, exact allowlist/import flag/file presence/unknown enum.
+- public void ApprovedPortraitBytesArePreserved(string filename, string expectedSha256) — tests/Lumos.Tests/MobileFoundationTests.cs;2 fixed-data cases. Reads each supplied PNG, asserts PNG signature,1086x1448 dimensions and original SHA256 from AVATAR_ASSET_SPEC. Inputs are fixed owner-approved filenames/hash baseline, output is assertion completion. Depends on source checkout/BCL binary primitives/SHA256; read-only effect, missing/unreadable files or mismatches fail. No credentials/network/cancellation/deadline because local bounded synchronous test reads; no image modification. Example theory data: lumos-avatar-male.png and its documented original hash. Protects appearance/aspect ratio at the file boundary alongside actual-browser contain checks.
 - public void ManifestAndBrandingAreConsistent() — manifest/root theme/icon dimensions/hash and byte-identical mobile copy.
 - public void RequiredRouteExists(string page, string route) —9 explicit routes.
 - public void BrowserSourceCannotAccessBackendSecretsOrTools() — production-source allowlist boundaries, disabled controls/no login inputs/image fallback.
@@ -180,4 +182,4 @@ Private helpers string Root() searches source checkout above test assembly; stri
 
 ## Known limitations
 
-No actual human image import, rig/GLB/animation/voice/auth/API integration; future interop signatures are proposals only. No secret scanner can prove absence of all unknown secrets; reviewed closed code/assets plus bundle inventory/pattern/hash checks supply evidence without reading real environment credentials. Current filesystem/installed runtime/security gaps and physical-device acceptance remain open. See MOBILE_SECURITY, AVATAR_ENGINE, AVATAR_ASSET_SPEC and final DEV_LOG evidence.
+Actual human PNG import is complete; no rig/GLB/animation/voice/auth/API integration. Future interop signatures are proposals only. No secret scanner can prove absence of all unknown secrets; reviewed closed code/assets plus bundle inventory/pattern/hash checks supply evidence without reading real environment credentials. Current filesystem/installed runtime/security gaps and physical-device acceptance remain open. See MOBILE_SECURITY, AVATAR_ENGINE, AVATAR_ASSET_SPEC and final DEV_LOG evidence.

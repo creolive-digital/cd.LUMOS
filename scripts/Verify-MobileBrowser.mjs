@@ -29,6 +29,8 @@ let socket;
 const pending = new Map();
 let nextId = 0;
 let sessionId;
+let completedNavigations = 0;
+let activeRoute = '/';
 const exceptions = [];
 const consoleErrors = [];
 const destinations = new Set();
@@ -62,8 +64,19 @@ async function evaluate(expression) {
 
 /** Loads a known local route and waits for the actual Blazor shell to render. */
 async function navigate(route) {
+    activeRoute = route;
+    const previousLoads = completedNavigations;
     await call('Page.navigate', { url: base + route });
+    await until(() => completedNavigations > previousLoads, 'new document load ' + route);
     await until(() => evaluate("!!document.querySelector('.app-shell') && !!document.querySelector('h1') && getComputedStyle(document.body).backgroundColor === 'rgb(7, 13, 24)'"), 'styled Blazor route ' + route);
+}
+
+/** Waits for a new document before checking reload state; an older DOM cannot satisfy an offline assertion. */
+async function reloadShell() {
+    const previousLoads = completedNavigations;
+    await call('Page.reload');
+    await until(() => completedNavigations > previousLoads, 'new reload document ' + activeRoute);
+    await until(() => evaluate("!!document.querySelector('.app-shell') && !!document.querySelector('h1')"), 'reloaded Blazor shell');
 }
 
 /** Applies an explicit portrait/landscape test viewport without claiming physical-device verification. */
@@ -79,6 +92,12 @@ async function screenshot(name) {
     if (!published) return; // Keep owner-review screenshots from the final published build only.
     const result = await call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
     await writeFile(path.join(screenshots, name + '.png'), Buffer.from(result.data, 'base64'));
+}
+
+/** Checks loaded approved PNGs retain their natural 3:4 content with contain fitting and no appearance transforms. */
+async function verifyPortraits(count = 1) {
+    await until(() => evaluate("document.querySelectorAll('.human-portrait').length === " + count + " && [...document.querySelectorAll('.human-portrait')].every(image => image.complete && image.naturalWidth === 1086 && image.naturalHeight === 1448)"), 'approved static portraits loaded');
+    assert.equal(await evaluate("[...document.querySelectorAll('.human-portrait')].every(image => { const style = getComputedStyle(image); const box = image.getBoundingClientRect(); return style.objectFit === 'contain' && style.filter === 'none' && style.transform === 'none' && style.opacity === '1' && box.width > 0 && box.height > 0; })"), true);
 }
 
 /** Records one verified assertion group for the owner report. */
@@ -100,6 +119,7 @@ try {
             if (item) { clearTimeout(item.timeout); pending.delete(message.id); message.error ? item.reject(new Error('Unsupported browser operation: ' + message.error.code)) : item.resolve(message.result); }
         }
         if (message.method === 'Runtime.exceptionThrown') exceptions.push('Unhandled application exception');
+        if (message.method === 'Page.loadEventFired') completedNavigations++;
         if (message.method === 'Log.entryAdded' && message.params.entry.level === 'error') consoleErrors.push('Browser console error');
         if (message.method === 'Network.requestWillBeSent') destinations.add(message.params.request.url);
     };
@@ -120,10 +140,11 @@ try {
     assert.equal(await evaluate("document.querySelector('.brand img').naturalWidth"), 1254);
     assert.equal(await evaluate("document.querySelector('.microphone-button').disabled"), true);
     assert.equal(await evaluate("document.querySelector('.avatar-portrait').dataset.avatar"), 'Female');
-    assert.equal(await evaluate("document.querySelector('.placeholder-caption').innerText.includes('not imported')"), true);
+    await verifyPortraits();
+    assert.equal(await evaluate("document.querySelectorAll('.placeholder-caption').length"), 0);
     assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
     await screenshot('home-desktop');
-    verified('desktop launch, original logo, missing-avatar fallback, disabled microphone and no overflow');
+    verified('desktop launch, original logo, approved female portrait with unchanged aspect/appearance, disabled microphone and no overflow');
 
     await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
     await call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
@@ -133,6 +154,12 @@ try {
     for (const route of ['/onboarding', '/avatars', '/chat', '/devices', '/tasks', '/approvals', '/settings', '/login', '/not-a-route']) {
         await navigate(route);
         assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
+        if (route === '/avatars' || route === '/settings') {
+            await verifyPortraits(2);
+            assert.deepEqual(await evaluate("[...document.querySelectorAll('.human-portrait')].map(image => image.getAttribute('src')).sort()"), ['images/avatars/lumos-avatar-female.png', 'images/avatars/lumos-avatar-male.png']);
+            assert.equal(await evaluate("document.body.innerText.includes('image pending')"), false);
+            if (route === '/avatars') await screenshot('avatars-desktop');
+        }
     }
     assert.equal(await evaluate("document.querySelector('h1').textContent.includes('Page not found')"), true);
     verified('all nine screens and unknown-route fallback render without horizontal overflow');
@@ -147,6 +174,12 @@ try {
     await until(() => evaluate("JSON.parse(localStorage.getItem('lumos.ui-preferences.v1')).reducedMotion === true"), 'motion preference');
     await navigate('/');
     assert.equal(await evaluate("document.querySelector('.avatar-portrait').dataset.avatar"), 'Male');
+    await verifyPortraits();
+    assert.equal(await evaluate("document.querySelector('.human-portrait').getAttribute('src')"), 'images/avatars/lumos-avatar-male.png');
+    await screenshot('home-male-desktop');
+    await viewport(390, 844, true);
+    assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
+    await screenshot('home-male-mobile');
     assert.equal(await evaluate("document.querySelector('.app-shell').classList.contains('reduce-motion')"), true);
     assert.deepEqual(await evaluate("Object.keys(JSON.parse(localStorage.getItem('lumos.ui-preferences.v1'))).sort()"), ['avatar', 'language', 'reducedMotion', 'version']);
     assert.deepEqual(await evaluate("Object.keys(localStorage)"), ['lumos.ui-preferences.v1']);
@@ -156,16 +189,27 @@ try {
     await evaluate("document.querySelectorAll('.avatar-option')[1].click()");
     await until(() => evaluate("JSON.parse(localStorage.getItem('lumos.ui-preferences.v1')).avatar === 'Female'"), 'female switch');
     await viewport(390, 844, true);
+    await verifyPortraits(2);
     await screenshot('settings-mobile');
     await navigate('/');
     assert.equal(await evaluate("document.querySelector('.avatar-portrait').dataset.avatar"), 'Female');
+    await verifyPortraits();
     assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
     assert.equal(await evaluate("document.querySelector('.microphone-button').getBoundingClientRect().bottom < document.querySelector('.primary-navigation').getBoundingClientRect().top"), true);
     await screenshot('home-mobile');
     await viewport(844, 390, true);
+    await verifyPortraits();
     assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
+    await evaluate("document.querySelector('.assistant-panel').scrollIntoView({block:'start'})");
     await screenshot('home-landscape');
     verified('female switch and 390x844 portrait / 844x390 landscape layouts verified');
+
+    await evaluate("document.querySelector('.human-portrait').dispatchEvent(new Event('error'))");
+    await until(() => evaluate("!!document.querySelector('.placeholder-caption') && !document.querySelector('.human-portrait')"), 'failed-image fallback');
+    assert.equal(await evaluate("document.querySelector('.placeholder-caption').innerText.includes('could not load')"), true);
+    await navigate('/');
+    await verifyPortraits();
+    verified('image-load error safely falls back and valid portrait recovers on navigation without changing selection');
 
     await evaluate("localStorage.setItem('lumos.ui-preferences.v1','{corrupt')");
     await navigate('/');
@@ -190,18 +234,29 @@ try {
         await navigate('/');
         await evaluate("navigator.serviceWorker.ready.then(() => true)");
         await call('Network.setCacheDisabled', { cacheDisabled: true });
-        await call('Page.reload');
+        await reloadShell();
         await until(() => evaluate("!!navigator.serviceWorker.controller && !!document.querySelector('.app-shell')"), 'published worker control');
         const entries = await evaluate("caches.keys().then(async keys => (await Promise.all(keys.map(async key => (await (await caches.open(key)).keys()).map(r=>new URL(r.url).pathname)))).flat())");
         assert.ok(entries.length > 10);
+        assert.ok(entries.includes('/images/avatars/lumos-avatar-male.png'));
+        assert.ok(entries.includes('/images/avatars/lumos-avatar-female.png'));
         assert.ok(entries.every(entry => !['/api/', '/auth/', 'appsettings', 'conversation', '/tasks/', 'credentials'].some(term => entry.toLowerCase().includes(term))));
         await call('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
-        await call('Page.reload');
+        await reloadShell();
         await until(() => evaluate("!!document.querySelector('.app-shell') && !!document.querySelector('.microphone-button')"), 'offline published shell');
+        await verifyPortraits();
+        await navigate('/avatars');
+        await verifyPortraits(2);
+        await evaluate("document.querySelectorAll('.avatar-option')[0].click()");
+        await until(() => evaluate("JSON.parse(localStorage.getItem('lumos.ui-preferences.v1')).avatar === 'Male'"), 'offline male selection');
+        await navigate('/');
+        await verifyPortraits();
+        assert.equal(await evaluate("document.querySelector('.human-portrait').getAttribute('src')"), 'images/avatars/lumos-avatar-male.png');
         await navigate('/settings');
         assert.equal(await evaluate("!!document.querySelector('#language')"), true);
+        await verifyPortraits(2);
         await call('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
-        verified('published worker controls page; public-only cache inventory and real browser offline reload/deep-route render verified');
+        verified('published worker caches both approved PNGs; actual offline reload, avatar selection/persistence and Settings portraits verified');
     }
 
     assert.equal(exceptions.length, 0);
@@ -212,6 +267,7 @@ try {
     await writeFile(path.join(artifacts, published ? 'browser-published.json' : 'browser-development.json'),
         JSON.stringify({ browser: version.product, mode: published ? 'published' : 'development', base, evidence, unhandledExceptions: exceptions.length, consoleErrors: consoleErrors.length, observedPageRequests: destinations.size }, null, 2));
 } catch (error) {
+    console.log('MOBILE BROWSER FAILED ROUTE: ' + activeRoute);
     if (sessionId && socket?.readyState === WebSocket.OPEN) {
         try {
             console.log('MOBILE BROWSER DIAGNOSTIC: ' + JSON.stringify(await evaluate("({controlled:!!navigator.serviceWorker.controller, title:document.title, body:document.body.innerText.slice(0,600), exceptions:" + exceptions.length + "})")));

@@ -1,0 +1,126 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Critical reading
+
+Before changing code, read `AGENTS.md`, `docs/ARCHITECTURE.md`, the active phase doc (`docs/PHASE_03.md`), and `docs/RUNBOOK.md`. Record actual results in `docs/PROGRESS.md` and `docs/DEV_LOG.md`. Update `docs/CODE_REFERENCE*.md` for every new or changed public member.
+
+## SDK and toolchain
+
+- .NET SDK **10.0.404**, pinned in `global.json` with `rollForward: disable`. Roll-forward is disabled; install the exact SDK if selection fails.
+- Target framework `net10.0`, language C# 14.
+- Node.js 24+ required only for Mobile shell/browser verification scripts.
+
+## Build, test, run
+
+```powershell
+# Standard build/test cycle (stop running Cloud/Agent first to avoid locked DLLs)
+dotnet restore Lumos.slnx
+dotnet build Lumos.slnx --no-restore
+dotnet test Lumos.slnx --no-build --no-restore --logger 'console;verbosity=minimal'
+
+# Isolated build that doesn't interfere with running owner processes
+dotnet restore Lumos.slnx --artifacts-path artifacts/taskXXXX/build
+dotnet build Lumos.slnx --no-restore --artifacts-path artifacts/taskXXXX/build
+dotnet test Lumos.slnx --no-build --no-restore --artifacts-path artifacts/taskXXXX/build
+
+# Run a single test class or method
+dotnet test Lumos.slnx --no-build --no-restore --filter "FullyQualifiedName~MobileFoundationTests"
+
+# Mobile PWA dev server (http://127.0.0.1:5180)
+dotnet run --project src/Lumos.Mobile/Lumos.Mobile.csproj --no-restore --no-build \
+  --artifacts-path artifacts/task0301/build --launch-profile http
+
+# Publish offline shell, then serve it (http://127.0.0.1:5181)
+dotnet publish src/Lumos.Mobile/Lumos.Mobile.csproj -c Release --no-restore \
+  --artifacts-path artifacts/task0301/build -o artifacts/task0301/publish
+node scripts/Serve-MobileShell.mjs
+
+# Mobile shell/browser automated checks (requires running dev or published host)
+node --test scripts/Verify-MobileShell.mjs
+node scripts/Verify-MobileBrowser.mjs            # dev host
+node scripts/Verify-MobileBrowser.mjs --published # published shell
+
+# Local connectivity smoke (no credentials, spawns its own processes)
+./scripts/Verify-LocalConnectivity.ps1 -ArtifactsPath artifacts/taskXXXX/build
+```
+
+## Running Cloud and Agent (requires owner-configured User env vars)
+
+**Terminal 1 — Cloud** (127.0.0.1:5140):
+```powershell
+$env:LUMOS_OWNER_TOKEN   = [Environment]::GetEnvironmentVariable('LUMOS_OWNER_TOKEN',   'User')
+$env:LUMOS_DEVICE_TOKENS = [Environment]::GetEnvironmentVariable('LUMOS_DEVICE_TOKENS', 'User')
+$env:LUMOS_DEVICE_TOKEN  = $null; $env:LUMOS_DEVICE_ID = $null
+$env:LUMOS_PORT = '5140'
+$env:LUMOS_GEMINI_CONFIG       = (Resolve-Path './config/gemini.providers.json').Path
+$env:LUMOS_CONVERSATION_CONFIG = (Resolve-Path './config/conversation.json').Path
+dotnet run --project src/Lumos.Cloud/Lumos.Cloud.csproj --no-build --no-restore
+```
+
+**Terminal 2 — Agent** (outbound WebSocket to Cloud):
+```powershell
+$env:LUMOS_DEVICE_TOKEN  = [Environment]::GetEnvironmentVariable('LUMOS_DEVICE_TOKEN', 'User')
+$env:LUMOS_DEVICE_ID     = [Environment]::GetEnvironmentVariable('LUMOS_DEVICE_ID',    'User')
+$env:LUMOS_OWNER_TOKEN   = $null; $env:LUMOS_DEVICE_TOKENS = $null
+$env:LUMOS_CLOUD_URL = 'http://127.0.0.1:5140'
+dotnet run --project src/Lumos.Agent/Lumos.Agent.csproj --no-build --no-restore
+```
+
+## Project structure and strict dependency graph
+
+Seven projects in `Lumos.slnx`. Architecture tests enforce these edges — adding a reference not listed here will break the build:
+
+| Project | Type | References |
+|---|---|---|
+| `src/Lumos.Contracts` | Class library | _(none)_ |
+| `src/Lumos.Brain` | Class library | Contracts |
+| `src/Lumos.Cloud` | ASP.NET Core Web API | Brain, Contracts |
+| `src/Lumos.Agent` | Console | Contracts |
+| `src/Lumos.Mobile` | Blazor WASM PWA | _(zero project references)_ |
+| `tests/Lumos.Tests` | xUnit | Cloud, Agent, Brain, Contracts _(compile-links Mobile files)_ |
+| `tools/Lumos.GeminiVerify` | Console (owner-only) | Brain |
+
+**Mobile is an isolated island.** It has zero project references; Tests compile-link its preference/asset files directly. A dedicated architecture guard verifies `Mobile → ∅`.
+
+## Architecture summary
+
+- **Contracts**: immutable DTOs, task lifecycle enums, protocol version; no business logic.
+- **Brain**: Gemini REST adapter, `ProviderManager` singleton (quota/circuit/cooldown/usage), conversation orchestration, function-calling registry/executor. Never directly executes OS actions.
+- **Cloud**: owner-authenticated HTTP + device-authenticated SignalR hub; `TaskCoordinator` for dispatch/dedup; `ConversationService` backed by Brain; Codex proposal/approval routes. All listeners are **IPv4 loopback only** (`127.0.0.1`). Credentials load once at startup; restart required to apply changes.
+- **Agent**: outbound SignalR only; validates and deduplicates tasks; executes only the `system.ping` tool; runs as a standard user.
+- **Mobile**: standalone Blazor WASM PWA. `PreferenceStore` → `localStorage` via fixed nonsecret key. `AvatarPortrait` is the future renderer seam (no Three.js/voice/animation). No Cloud traffic exists; future integration requires a separate approved task.
+
+## Task lifecycle
+
+`Queued → Dispatched → Running → Succeeded / Failed / Cancelled / Expired`
+
+Acknowledgment and result reporting are separate messages. Disconnect does not prove failure. Terminal results are immutable; identical terminal reports are accepted; altered ones are rejected. All in-memory only — no durable store; Cloud restart loses all task state.
+
+## Security constraints (enforced, not advisory)
+
+- Codex generation and repository review are **unconditionally disabled in production**. There is no enable override; owner approval cannot bypass the production gate.
+- No command-line application configuration; `ASPNETCORE_URLS`, Kestrel and launch-profile `applicationUrl` cannot override the coded loopback listener.
+- No query-string auth, no free-form instruction fields, no unrestricted shell.
+- Raw source/review/thought output never reaches Gemini; numeric Codex results are owner-only.
+- Never print credential values, pass tokens as process arguments, or put secrets in tracked files.
+
+## Nonsecret config files
+
+- `config/gemini.providers.json` — Gemini provider list, model, priority, resilience settings.
+- `config/conversation.json` — session limits, system instructions, context trim settings.
+- `config/codex.runtime.json` — Codex runtime (default: null executable, zero approved workspaces).
+
+Unknown/unsafe properties in these files fail closed. Edit and restart Cloud to pick up changes.
+
+## Owner-only scripts (possible API charges — never run automatically)
+
+```powershell
+./scripts/Verify-GeminiProviders.ps1 -AllowApiCharges          # provider smoke
+./scripts/Verify-Conversation.ps1    -AllowApiCharges          # multi-turn conversation
+./scripts/Verify-AITools.ps1         -AllowApiCharges -TargetDeviceId pc-one  # function calling
+./scripts/Verify-CodexRuntime.ps1    -Preflight -TargetDeviceId pc-one -WorkspaceId lumos-synthetic
+```
+
+The `-AllowApiCharges` flag is required; scripts refuse before credential lookup without it. Never replay an uncertain POST automatically.

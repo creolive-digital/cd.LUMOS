@@ -12,13 +12,13 @@ public enum PortraitSize
 /// <summary>Explicit approved asset import switch. No remote portraits, identity generation or probing.</summary>
 public static class AvatarAssets
 {
-    /// <summary>Enable only after importing the exact approved male file; see AVATAR_ASSET_SPEC.</summary>
-    public const bool MaleImported = false;
-    /// <summary>Enable only after importing the exact approved female file.</summary>
-    public const bool FemaleImported = false;
+    /// <summary>The exact owner-approved male PNG is imported; see AVATAR_ASSET_SPEC for its original hash.</summary>
+    public const bool MaleImported = true;
+    /// <summary>The exact owner-approved female PNG is imported without image modifications.</summary>
+    public const bool FemaleImported = true;
     /// <summary>Whether the chosen approved image was deliberately imported.</summary>
     /// <param name="choice">Allowlisted identity.</param>
-    /// <returns>False for missing assets or invalid enum values.</returns>
+    /// <returns>False when not marked imported or for invalid enum values; does not probe file/network availability.</returns>
     public static bool IsAvailable(Lumos.Mobile.Preferences.AvatarChoice choice) => choice switch
     {
         Lumos.Mobile.Preferences.AvatarChoice.Male => MaleImported,

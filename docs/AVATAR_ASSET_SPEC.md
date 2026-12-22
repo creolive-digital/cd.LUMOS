@@ -7,11 +7,22 @@ Approved identities: professional male and female human concepts, midnight navy 
 - src/Lumos.Mobile/wwwroot/images/avatars/lumos-avatar-male.png
 - src/Lumos.Mobile/wwwroot/images/avatars/lumos-avatar-female.png
 
-Both are currently absent. No replacement identity was downloaded or generated. Obtain the actual approved PNGs from the owner, review rights and remove sensitive metadata through an owner-approved asset workflow. Copy exact approved files into this directory, set AvatarAssets.MaleImported/FemaleImported in src/Lumos.Mobile/Avatars/AvatarAssets.cs to true only for files actually imported, then rebuild/publish. Import flags are public nonsecret asset configuration, not execution gates. Tests require each flag to match file presence.
+Both exact owner-approved PNGs are now imported and enabled by AvatarAssets.MaleImported/FemaleImported=true. No pixel, color, crop, compression, metadata or aspect-ratio edits were performed. Existing CSS object-fit:contain/object-position:center renders the complete image in the available portrait region; it does not turn static PNGs into animated models.
+
+| File | Dimensions | Original bytes | SHA256 |
+|---|---|---|---|
+|lumos-avatar-male.png|1086x1448 (3:4)|2238159|153190E4D2185D397673B53BDD8B17448769842E1C79142699A43879927867B3|
+|lumos-avatar-female.png|1086x1448 (3:4)|2146206|161299F1FF62FD88091EC8475B4A4689A3DE7202E85EF00CBF0524639311EF66|
+
+These original files total4,384,365 bytes (about4.18MiB) and exceed the suggested ≤1MB per-image target below. They were deliberately preserved rather than silently optimized. Any future derivative/recompression needs owner review; cold download/offline cache cost increases by the original asset sizes, and physical-device performance is not measured.
+
+The shared AvatarPortrait automatically uses them on Home, /avatars and Settings. Selector labels now say Approved static portrait; an actual image-load failure renders Approved image could not load, while an unimported flag still renders Approved image not imported. Replacements must be the exact owner-approved files at these names, with reviewed dimensions/hashes updated in regression tests/catalog; do not download substitute identities or remove/change owner metadata automatically. Rebuild/publish, close old PWA windows and reopen online for the updated shell. Tests require each import flag to match file presence and preserve these original PNG hashes.
+
+Final verification 2026-12-22: `ApprovedPortraitBytesArePreserved` regression tests confirmed both SHA256 hashes, 1086×1448 dimensions and PNG signature bytes against the actual owner-supplied files. `ApprovedAssetPathsAndImportFlagsAgree` confirmed import flags match file presence. Browser published verification confirmed naturalWidth=1086/naturalHeight=1448, objectFit=contain, filter=none, transform=none, opacity=1 in the live rendered DOM; both PNGs cached by service worker; offline selection/persistence verified. Seven actual-portrait screenshots captured to docs/images/task0301. Historical Task03.01 foundation screenshots used placeholders before the owner supplied these files; current screenshots supersede that asset status without deleting the historical journal.
 
 Inspect portrait framing in both selection and home at phone/landscape/desktop sizes; object-fit:contain preserves faces. Verify corrupt/missing asset falls back with no retry loop, and update asset status wording if both images have been imported. Never alter the approved root logo; Mobile's copy must retain its SHA256. No resizing or derivative logo was created in this task. Avatar PNGs remain static2D and cannot implement facial animation.
 
-Recommended static portrait export budget: ≤1MB per approved image, sRGB PNG with sensible dimensions (roughly768–1200px portrait), correct alpha if approved; optimize only with owner approval and retain originals outside delivered public assets as appropriate. These are import targets, not a claim about absent images.
+Recommended static portrait export budget: ≤1MB per approved image, sRGB PNG with sensible dimensions (roughly768–1200px portrait), correct alpha if approved; optimize only with owner approval and retain originals outside delivered public assets as appropriate. These remain future optimization targets; the delivered originals above are larger and are intentionally preserved unchanged.
 
 ## Future rigged model deliverable (separate task)
 

@@ -1,5 +1,9 @@
 # Architecture decision log
 
+## Task03.01 portrait asset follow-up —2026-12-21
+
+Retain ADR-033's approved-identity/static-rendering boundary and activate the exact owner-supplied male/female PNGs using existing flags, paths and contain rendering. Preserve every source byte/metadata and the1086x1448 ratio instead of recompressing to meet the aspirational1MB budget; document their4,384,365-byte combined cost. No new package, component API, project reference, service worker allowlist or preference format. Update honest asset labels/fallback and verify both original hashes plus real browser online/offline switching/rendering. Task03.02, lip sync, rigged models and Codex gate relaxation are excluded; no automatic commit/push.
+
 ## Task03.01 decisions —2026-12-21
 
 ### ADR-032 — independent standalone browser foundation

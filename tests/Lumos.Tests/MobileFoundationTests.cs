@@ -130,7 +130,7 @@ public sealed class MobileFoundationTests
         Assert.Equal(store.Current, PreferenceCodec.Decode(browser.Stored));
     }
 
-    /// <summary>Exact image paths never derive from remote input; absent approved portraits stay placeholders.</summary>
+    /// <summary>Exact image paths never derive from remote input; import flags match the supplied approved portraits.</summary>
     [Theory]
     [InlineData(AvatarChoice.Male, "images/avatars/lumos-avatar-male.png")]
     [InlineData(AvatarChoice.Female, "images/avatars/lumos-avatar-female.png")]
@@ -139,6 +139,21 @@ public sealed class MobileFoundationTests
         Assert.Equal(path, AvatarAssets.Path(avatar));
         Assert.Equal(File.Exists(Path.Combine(Root(), "src/Lumos.Mobile/wwwroot", path)), AvatarAssets.IsAvailable(avatar));
         Assert.False(AvatarAssets.IsAvailable((AvatarChoice)999));
+    }
+
+    /// <summary>Guards the supplied PNG bytes, dimensions and aspect ratio against accidental image modification.</summary>
+    /// <param name="filename">Fixed approved portrait filename from theory data.</param>
+    /// <param name="expectedSha256">Original owner-supplied asset SHA256.</param>
+    [Theory]
+    [InlineData("lumos-avatar-male.png", "153190E4D2185D397673B53BDD8B17448769842E1C79142699A43879927867B3")]
+    [InlineData("lumos-avatar-female.png", "161299F1FF62FD88091EC8475B4A4689A3DE7202E85EF00CBF0524639311EF66")]
+    public void ApprovedPortraitBytesArePreserved(string filename, string expectedSha256)
+    {
+        var image = File.ReadAllBytes(Path.Combine(Root(), "src/Lumos.Mobile/wwwroot/images/avatars", filename));
+        Assert.Equal(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }, image[..8]);
+        Assert.Equal(1086, BinaryPrimitives.ReadInt32BigEndian(image.AsSpan(16, 4)));
+        Assert.Equal(1448, BinaryPrimitives.ReadInt32BigEndian(image.AsSpan(20, 4)));
+        Assert.Equal(expectedSha256, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(image)));
     }
 
     /// <summary>Manifest references the exact original square approved image and uses root-scoped standalone dark mode.</summary>

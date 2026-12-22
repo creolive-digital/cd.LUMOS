@@ -1,5 +1,9 @@
 # Engineering concepts — living learning notes
 
+## Task03.01 portrait import follow-up concepts
+
+An import flag is public availability metadata, not authorization: enabling the two approved PNGs activates an already implemented branch without adding a new tool or backend capability. Asset identity is checked with original file SHA256 and PNG dimensions, while CSS object-fit:contain preserves all3:4 content even when the layout box has a different ratio; the image is scaled for display, not stretched/cropped or re-encoded. Browser naturalWidth/naturalHeight prove successful decoding, and static filters/transforms/opacity are checked separately. A file can be imported yet fail to load, so fallback text distinguishes unavailable image loading from a missing import. Persisted avatar enum remains independent of transient image errors. Public approved PNGs may be in the offline shell; conversation/auth/task responses remain excluded. Static portraits contain neither rigs nor visemes, so no lip synchronization follows from importing them.
+
 ## Task03.01 concepts grounded in the PWA
 
 - **WebAssembly/standalone Blazor:** the browser downloads inspectable public .NET assemblies/runtime. Program.cs mounts Razor components; this is not an authenticated server circuit and cannot safely contain server secrets.
