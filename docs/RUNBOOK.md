@@ -1,5 +1,68 @@
 # Setup and operations runbook
 
+## Task03.02 — browser authentication and real text conversation
+
+### Prerequisites
+
+- .NET 10.0.404 SDK installed
+- Trusted localhost HTTPS dev certificate: `dotnet dev-certs https --trust`
+- `config/` directory in `.gitignore` (add `config/` if absent)
+- Owner bearer token set: `$env:LUMOS_OWNER_TOKEN = "<token>"`
+- Gemini API keys configured (see Task02 runbook sections)
+
+### One-time password setup
+
+```powershell
+.\scripts\Setup-BrowserAuth.ps1
+```
+
+Prompts for a password (min 12 chars, uppercase+lowercase+digit+special), hashes with PBKDF2-SHA256 (310,000 iterations), writes `config/browser-auth.json`. Re-running replaces the existing credential. The plaintext password is never stored.
+
+### Starting Cloud with browser support
+
+```powershell
+$env:LUMOS_BROWSER_PORT  = "5141"
+$env:LUMOS_MOBILE_WWW_ROOT = "src\Lumos.Mobile\wwwroot"
+dotnet run --project src\Lumos.Cloud\Lumos.Cloud.csproj
+```
+
+Cloud listens on:
+- `http://127.0.0.1:5140` — owner/agent bearer token endpoints (unchanged)
+- `https://127.0.0.1:5141` — browser session-cookie endpoints + static WASM
+
+Open `https://127.0.0.1:5141` in a browser. Accept the dev certificate if prompted.
+
+**Note:** `LUMOS_MOBILE_WWW_ROOT` points to the development `wwwroot` folder (source). For a published build use the publish output path instead. For best results with service-worker caching, use `dotnet publish` and serve from `artifacts/task0302/publish`.
+
+### Owner verification
+
+After visual inspection of the UI:
+
+```powershell
+.\scripts\Verify-MobileConversation.ps1 -Password (Read-Host -AsSecureString)
+```
+
+Runs loopback HTTP checks: session endpoint, login/logout, antiforgery enforcement, conversation CRUD, provider health, bearer isolation. Does not modify state, start/stop Cloud, or commit anything.
+
+### Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `NET::ERR_CERT_AUTHORITY_INVALID` | Dev cert not trusted | `dotnet dev-certs https --trust` then restart browser |
+| Login returns 429 | Rate limit hit (5/15 min per IP) | Restart Cloud to reset in-memory limiter |
+| Login returns 503 | `config/browser-auth.json` missing or malformed | Run `Setup-BrowserAuth.ps1` again |
+| Session returns `isAuthenticated: false` after login | Cookie blocked by browser policy | Ensure `SameSite=Strict` and HTTPS; check browser cookie settings |
+| `LUMOS_MOBILE_WWW_ROOT` has no `index.html` | wwwroot not built | `dotnet build src/Lumos.Mobile` first |
+| Cloud port 5141 already in use | Another process holds the port | Use a different value for `LUMOS_BROWSER_PORT` |
+
+### Security notes
+
+- `config/browser-auth.json` contains a password hash — treat it as a credential, do not commit it.
+- The session cookie is `HttpOnly` and `SameSite=Strict`; it cannot be read by JavaScript.
+- Antiforgery tokens are stored in-memory in `BrowserApiClient` only; they are lost on hard refresh and recovered by the next `GET /api/browser/session` call.
+- Task02.04 Codex runtime isolation gate remains OPEN. Real Codex generation is disabled.
+- Do not commit, push, or start Task03.03 until owner visual sign-off.
+
 ## Task03.01 — local PWA only, no credentials or live API
 
 Use a separate terminal. Cloud/Agent can remain running; the PWA does not connect to them. Do not regenerate credentials or copy tokens into browser settings. Development URL is **http://127.0.0.1:5180**; it was actually observed listening on IPv4 loopback.

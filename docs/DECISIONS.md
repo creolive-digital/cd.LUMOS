@@ -1,5 +1,27 @@
 # Architecture decision log
 
+## Task03.02 decisions — 2026-12-22
+
+### ADR-036 — BFF in Lumos.Cloud (not a new project)
+
+Add browser auth and BFF endpoints to the existing Lumos.Cloud project rather than creating a new BrowserGateway project. Cloud already has Brain/Contracts references and owns `IConversationService`; a separate proxy project would duplicate that dependency graph and require its own test host. Consequence: Cloud csproj grows slightly; the mobile WASM build must not reference Cloud (would pull in wasm-tools). Status: implemented; `LUMOS_MOBILE_WWW_ROOT` env var + `PhysicalFileProvider` serves WASM without a project reference.
+
+### ADR-037 — LUMOS_MOBILE_WWW_ROOT + PhysicalFileProvider (no project reference)
+
+Serve the published Blazor WASM output from Cloud via `PhysicalFileProvider` configured by an env var, rather than adding Mobile as a Cloud project reference. A project reference from Cloud to Mobile causes the test build to invoke `wasm-tools`, which requires the full Blazor WASM SDK and fails in the headless test environment. `PhysicalFileProvider` decouples the two; the development workflow publishes Mobile first, then sets the env var before starting Cloud. Consequence: `dotnet run` needs two steps; CI also needs them. Status: implemented; no test suite regression.
+
+### ADR-038 — Session-bound antiforgery in response body (not JS-readable cookie)
+
+Return the antiforgery token in the JSON response body of login/session endpoints rather than setting a secondary `SameSite=None` cookie readable by JavaScript. Blazor WASM has no access to `document.cookie`; a readable cookie would require relaxing `SameSite` to `None` or `Lax` which opens CSRF. Returning the token in the body lets `BrowserApiClient` store it in C# memory and attach it as an `X-XSRF-Token` header. Consequence: the token is lost on hard reload; the client calls `GET /api/browser/session` on initialization to recover it. Status: implemented; antiforgery tests pass.
+
+### ADR-039 — Explicit AuthenticateAsync("Browser") in /api/browser/session
+
+The session endpoint needs to return the authenticated state without requiring the user to be authorized. `AllowAnonymous` bypasses the authorization middleware, so the "Browser" authentication scheme is never invoked by the framework pipeline. Solution: call `context.AuthenticateAsync(BrowserAuthenticationHandler.SchemeName)` explicitly inside the endpoint handler. The default scheme remains "Local" so bearer-only endpoints are unaffected. Status: implemented; `LoginWithCorrectPasswordCreatesSession` test verified.
+
+### ADR-040 — PBKDF2-SHA256 310,000 iterations
+
+Selected to match the OWASP 2024 recommendation for PBKDF2-HMAC-SHA256 (310,000 minimum). Setup is offline and interactive (password entry once per machine), so the 1–2 second hashing cost on the server side during login is acceptable. `Rfc2898DeriveBytes.Pbkdf2` with `HashAlgorithmName.SHA256` avoids the older `Rfc2898DeriveBytes` class that defaults to SHA1. No automatic migration path: changing iterations requires running `Setup-BrowserAuth.ps1` again. Status: implemented and verified against `BrowserCredentials.Load()` in tests.
+
 ## Task03.01 portrait asset follow-up —2026-12-21
 
 Retain ADR-033's approved-identity/static-rendering boundary and activate the exact owner-supplied male/female PNGs using existing flags, paths and contain rendering. Preserve every source byte/metadata and the1086x1448 ratio instead of recompressing to meet the aspirational1MB budget; document their4,384,365-byte combined cost. No new package, component API, project reference, service worker allowlist or preference format. Update honest asset labels/fallback and verify both original hashes plus real browser online/offline switching/rendering. Task03.02, lip sync, rigged models and Codex gate relaxation are excluded; no automatic commit/push.

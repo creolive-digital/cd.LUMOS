@@ -1,8 +1,88 @@
 @page "/login"
-<PageTitle>Sign-in information · LUMOS</PageTitle>
-<section class="page-heading"><span class="eyebrow">PRIVATE BY DESIGN</span><h1>Your space stays yours.</h1><p>Secure browser authentication is a separate reviewed step.</p></section>
-<EmptyState IconName="shield" Label="LOGIN SHELL · NO AUTHENTICATION" Title="Sign-in is not available yet" Description="This page does not create a session or grant access. Do not enter owner tokens, device tokens or API keys in this interface.">
-    <button class="button primary" disabled>Secure sign-in · coming soon</button>
-    <p class="muted small">Future design: same-origin HTTPS and server-managed authentication. The current local bearer-token setup is not a browser login.</p>
-    <a class="text-link" href="/">Return to local preview<Icon Name="arrow" /></a>
-</EmptyState>
+@inject BrowserApiClient Api
+@inject BrowserAuthenticationStateProvider AuthState
+@inject NavigationManager Navigation
+<PageTitle>Sign in · LUMOS</PageTitle>
+<section class="page-heading">
+    <span class="eyebrow">PRIVATE BY DESIGN</span>
+    <h1>Your space stays yours.</h1>
+    <p>Sign in with your owner password to access AI conversation and device controls.</p>
+</section>
+<AuthorizeView>
+    <Authorized>
+        <section class="login-panel panel">
+            <div class="login-status">
+                <span class="state-orbit"></span>
+                <strong>Signed in</strong>
+                <p>Your session is active. <a class="text-link" href="/chat">Go to conversation <Icon Name="arrow" /></a></p>
+            </div>
+            <div class="login-actions">
+                <button class="button secondary" @onclick="LogoutAsync" disabled="@_busy">Sign out</button>
+            </div>
+        </section>
+    </Authorized>
+    <NotAuthorized>
+        <section class="login-panel panel" aria-label="Owner sign-in form">
+            @if (_errorMessage is not null)
+            {
+                <div class="login-error" role="alert" aria-live="polite">
+                    <Icon Name="shield" /><span>@_errorMessage</span>
+                </div>
+            }
+            <form class="login-form" @onsubmit="LoginAsync" @onsubmit:preventDefault="true" aria-label="Enter owner password">
+                <div class="form-field">
+                    <label class="field-label" for="owner-password">Owner password</label>
+                    <input id="owner-password" type="password" class="form-input"
+                           @bind="_password" @bind:event="oninput"
+                           placeholder="Enter your password"
+                           autocomplete="current-password"
+                           maxlength="128"
+                           disabled="@_busy"
+                           required
+                           aria-describedby="@(_errorMessage is not null ? "login-error-desc" : null)" />
+                    <span class="sr-only" id="login-error-desc">@_errorMessage</span>
+                </div>
+                <div class="login-actions">
+                    <button type="submit" class="button primary" disabled="@(_busy || string.IsNullOrWhiteSpace(_password))">
+                        @if (_busy) { <span class="spinner" aria-hidden="true"></span> <span>Signing in…</span> }
+                        else { <Icon Name="shield" /><span>Sign in</span> }
+                    </button>
+                </div>
+            </form>
+            <p class="login-hint muted small">
+                Password was set with <code>scripts/Setup-BrowserAuth.ps1</code>.
+                Authentication errors do not disclose configuration details.
+            </p>
+        </section>
+    </NotAuthorized>
+</AuthorizeView>
+@code {
+    private string _password = "";
+    private bool _busy;
+    private string? _errorMessage;
+
+    private async Task LoginAsync()
+    {
+        if (_busy || string.IsNullOrWhiteSpace(_password)) return;
+        _busy = true;
+        _errorMessage = null;
+        StateHasChanged();
+        try
+        {
+            var success = await Api.LoginAsync(_password);
+            _password = "";
+            if (success) { AuthState.NotifyLoginSuccess(); Navigation.NavigateTo("/chat"); }
+            else _errorMessage = "Invalid credentials. Check your owner password.";
+        }
+        catch { _errorMessage = "Connection error. Is Cloud running?"; }
+        finally { _busy = false; StateHasChanged(); }
+    }
+
+    private async Task LogoutAsync()
+    {
+        _busy = true;
+        StateHasChanged();
+        try { await Api.LogoutAsync(); }
+        finally { _busy = false; AuthState.NotifyLogout(); StateHasChanged(); }
+    }
+}

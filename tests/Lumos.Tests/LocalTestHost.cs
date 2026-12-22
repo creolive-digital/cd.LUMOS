@@ -28,19 +28,26 @@ internal sealed class LocalTestHost : IAsyncDisposable
     internal Uri Address { get; private set; } = null!;
     internal HttpClient Owner { get; private set; } = null!;
 
-    internal static async Task<LocalTestHost> StartAsync(int port = 0, TimeProvider? clock = null, BrainRuntime? brain = null, CodexTaskOptions? codexOptions = null)
+    internal static async Task<LocalTestHost> StartAsync(int port = 0, TimeProvider? clock = null, BrainRuntime? brain = null,
+        CodexTaskOptions? codexOptions = null, BrowserCredentials? browserCredentials = null)
     {
         var host = new LocalTestHost();
         var credentials = LocalCredentials.Create(OwnerToken, new Dictionary<string, string>
         {
             ["pc-one"] = DeviceToken, ["pc-two"] = OtherToken
         });
-        host.App = CloudApplication.Build(credentials, port, clock, host.Logs, brain, codexOptions);
+        host.App = CloudApplication.Build(credentials, port, clock, host.Logs, brain, codexOptions,
+            browserCredentials: browserCredentials);
         await host.App.StartAsync(host.Deadline.Token);
-        host.Address = new Uri(host.App.Services.GetRequiredService<IServer>().Features
-            .Get<IServerAddressesFeature>()!.Addresses.Single());
-        host.Owner = host.Client(OwnerToken);
+        host.InitAddress();
         return host;
+    }
+
+    internal void InitAddress()
+    {
+        Address = new Uri(App.Services.GetRequiredService<IServer>().Features
+            .Get<IServerAddressesFeature>()!.Addresses.Single());
+        Owner = Client(OwnerToken);
     }
 
     internal HttpClient Client(string? token = null)
@@ -48,6 +55,25 @@ internal sealed class LocalTestHost : IAsyncDisposable
         var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
         { BaseAddress = Address, Timeout = TimeSpan.FromSeconds(5) };
         if (token is not null) client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return client;
+    }
+
+    internal HttpClient AnonymousClient() => Client();
+
+    internal HttpClient ClientWithCookie(string sessionCookieValue)
+    {
+        var handler = new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false };
+        var client = new HttpClient(handler) { BaseAddress = Address, Timeout = TimeSpan.FromSeconds(5) };
+        client.DefaultRequestHeaders.Add("Cookie", $"lumos-session={sessionCookieValue}");
+        return client;
+    }
+
+    internal HttpClient BrowserClient(string sessionCookieValue, string antiforgeryToken)
+    {
+        var handler = new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false };
+        var client = new HttpClient(handler) { BaseAddress = Address, Timeout = TimeSpan.FromSeconds(5) };
+        client.DefaultRequestHeaders.Add("Cookie", $"lumos-session={sessionCookieValue}");
+        client.DefaultRequestHeaders.Add("X-XSRF-Token", antiforgeryToken);
         return client;
     }
 

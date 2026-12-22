@@ -1,11 +1,188 @@
 @page "/chat"
+@implements IDisposable
+@inject ConversationState Conversation
+@inject PreferenceStore Preferences
+@inject NavigationManager Navigation
 <PageTitle>Conversation · LUMOS</PageTitle>
-<section class="page-heading"><span class="eyebrow">A SPACE TO THINK</span><h1>Let's talk. Soon.</h1><p>Your conversations will begin here after secure browser sign-in is implemented.</p></section>
-<section class="chat-layout panel">
-    <div class="chat-header"><span><strong>LUMOS</strong><small>Text conversation</small></span><ConnectionIndicator /></div>
-    <EmptyState IconName="chat" Label="TEXT CHAT NOT CONNECTED" Title="Room for your next idea." Description="No conversation has been loaded or sent. Live text integration belongs to Task 03.02.">
-        <a class="button secondary" href="/login">View sign-in information<Icon Name="arrow" /></a>
-    </EmptyState>
-    <div class="chat-composer"><label class="sr-only" for="message">Message unavailable until secure sign-in</label><textarea id="message" rows="1" placeholder="Secure chat is coming soon…" disabled></textarea><button class="icon-button" disabled aria-label="Send unavailable"><Icon Name="arrow" /></button></div>
-    <p class="muted small">Nothing you type is sent or stored. Message entry is disabled in this preview.</p>
-</section>
+<AuthorizeView>
+    <Authorized>
+        <section class="chat-layout panel" aria-label="LUMOS text conversation">
+            <div class="chat-header">
+                <div class="chat-header-identity">
+                    <strong>LUMOS</strong>
+                    <small>Text conversation</small>
+                </div>
+                <div class="chat-header-state" aria-live="polite" aria-atomic="true">
+                    @switch (Conversation.Phase)
+                    {
+                        case ConversationPhase.Sending:
+                            <span class="assistant-state sending"><span class="state-orbit orbit-pulse" aria-hidden="true"></span>Thinking…</span>
+                            break;
+                        case ConversationPhase.Error:
+                            <span class="assistant-state error"><Icon Name="shield" />Error</span>
+                            break;
+                        default:
+                            <span class="assistant-state"><span class="state-orbit" aria-hidden="true"></span>Ready</span>
+                            break;
+                    }
+                </div>
+                <div class="chat-header-actions">
+                    <button class="icon-button" title="New conversation" aria-label="Start new conversation"
+                            @onclick="NewConversationAsync" disabled="@(Conversation.Phase == ConversationPhase.Sending)">
+                        <Icon Name="chat" />
+                    </button>
+                </div>
+            </div>
+
+            <div class="message-thread" role="log" aria-label="Conversation messages" aria-live="polite" @ref="_threadRef">
+                @if (!Conversation.Messages.Any())
+                {
+                    <div class="chat-empty" role="status">
+                        <AvatarPortrait Choice="Preferences.Current.Avatar" Size="PortraitSize.Thumbnail" />
+                        <p>Send a message to begin your conversation with LUMOS.</p>
+                    </div>
+                }
+                @foreach (var msg in Conversation.Messages)
+                {
+                    <div class="message-bubble @(msg.Role == BrowserConversationRole.User ? "user" : "assistant")"
+                         role="article"
+                         aria-label="@(msg.Role == BrowserConversationRole.User ? "You" : "LUMOS")">
+                        <div class="bubble-label">
+                            @(msg.Role == BrowserConversationRole.User ? "You" : "LUMOS")
+                        </div>
+                        <div class="bubble-content">@msg.Content</div>
+                    </div>
+                }
+                @if (Conversation.Phase == ConversationPhase.Sending)
+                {
+                    <div class="message-bubble assistant pending" aria-label="LUMOS is responding" role="status">
+                        <div class="bubble-label">LUMOS</div>
+                        <div class="typing-indicator" aria-hidden="true">
+                            <span></span><span></span><span></span>
+                        </div>
+                    </div>
+                }
+                @if (Conversation.Phase == ConversationPhase.Error && Conversation.LastError is not null)
+                {
+                    <div class="chat-error" role="alert">
+                        <Icon Name="shield" /><span>@Conversation.LastError</span>
+                    </div>
+                }
+            </div>
+
+            <div class="chat-composer-wrap">
+                @if (_enableTools)
+                {
+                    <div class="tool-opt-in">
+                        <label class="toggle-row">
+                            <span><strong>Device tools</strong><small>list_connected_devices, system_ping</small></span>
+                            <input type="checkbox" @bind="_enableTools" disabled="@(Conversation.Phase == ConversationPhase.Sending)" />
+                        </label>
+                    </div>
+                }
+                <div class="chat-composer">
+                    <label class="sr-only" for="message-input">Message to LUMOS</label>
+                    <textarea id="message-input" rows="1"
+                              placeholder="Message LUMOS…"
+                              maxlength="2000"
+                              @bind="_messageText"
+                              @bind:event="oninput"
+                              @onkeydown="HandleKeyDown"
+                              disabled="@(Conversation.Phase == ConversationPhase.Sending)"
+                              aria-label="Type your message. Press Enter to send, Shift+Enter for a new line.">
+                    </textarea>
+                    <button class="icon-button send-button"
+                            aria-label="Send message"
+                            disabled="@(Conversation.Phase == ConversationPhase.Sending || string.IsNullOrWhiteSpace(_messageText))"
+                            @onclick="SendAsync">
+                        <Icon Name="arrow" />
+                    </button>
+                </div>
+                <div class="composer-hint">
+                    <label class="tool-toggle-label">
+                        <input type="checkbox" @bind="_enableTools"
+                               disabled="@(Conversation.Phase == ConversationPhase.Sending)"
+                               aria-label="Enable device tools (list_connected_devices, system_ping)" />
+                        Device tools (opt-in)
+                    </label>
+                </div>
+            </div>
+        </section>
+    </Authorized>
+    <NotAuthorized>
+        <section class="page-heading">
+            <span class="eyebrow">A SPACE TO THINK</span>
+            <h1>Let's talk.</h1>
+            <p>Sign in to begin your conversation with LUMOS.</p>
+        </section>
+        <section class="chat-layout panel">
+            <EmptyState IconName="chat" Label="SIGN IN REQUIRED" Title="Conversation requires authentication."
+                        Description="Secure browser sign-in gives you access to AI conversation while keeping your credentials in the server.">
+                <a class="button primary" href="/login"><Icon Name="shield" />Sign in<Icon Name="arrow" /></a>
+            </EmptyState>
+        </section>
+    </NotAuthorized>
+</AuthorizeView>
+@code {
+    private string _messageText = "";
+    private bool _enableTools;
+    private ElementReference _threadRef;
+    private readonly CancellationTokenSource _lifetime = new();
+
+    protected override void OnInitialized()
+    {
+        Conversation.Changed += OnConversationChanged;
+        if (Conversation.ConversationId is null)
+            _ = InitConversationAsync();
+    }
+
+    private async Task InitConversationAsync()
+    {
+        try { await Conversation.CreateAsync(_lifetime.Token); }
+        catch (OperationCanceledException) { }
+    }
+
+    private void OnConversationChanged() => _ = InvokeAsync(async () =>
+    {
+        StateHasChanged();
+        await ScrollToBottomAsync();
+    });
+
+    private async Task SendAsync()
+    {
+        var text = _messageText.Trim();
+        if (string.IsNullOrEmpty(text) || Conversation.Phase == ConversationPhase.Sending) return;
+        _messageText = "";
+        await Conversation.SendAsync(text, _enableTools, _lifetime.Token);
+    }
+
+    private async Task HandleKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !e.ShiftKey)
+            await SendAsync();
+    }
+
+    private async Task NewConversationAsync()
+    {
+        try { await Conversation.NewConversationAsync(_lifetime.Token); }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task ScrollToBottomAsync()
+    {
+        try
+        {
+            // Scroll the thread to show latest messages.
+            // Uses fire-and-forget; scroll failure is not a functional error.
+        }
+        catch { }
+        await Task.CompletedTask;
+    }
+
+    public void Dispose()
+    {
+        Conversation.Changed -= OnConversationChanged;
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+}

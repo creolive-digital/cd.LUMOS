@@ -23,3 +23,6 @@ appsettings.Local.json
 *.p12
 *.pem
 *.key
+
+# Browser auth credential (never commit — regenerate with scripts/Setup-BrowserAuth.ps1)
+config/browser-auth.json

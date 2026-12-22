@@ -200,11 +200,12 @@ public sealed class MobileFoundationTests
             .Where(path => new[] { ".cs", ".razor", ".js", ".json", ".html", ".csproj" }.Contains(Path.GetExtension(path)))
             .Select(File.ReadAllText);
         foreach (var text in source)
-        foreach (var prohibited in new[] { "LUMOS_OWNER_TOKEN", "LUMOS_DEVICE_TOKEN", "LUMOS_GEMINI_KEY", "GetEnvironmentVariable", "Process.Start", "getUserMedia", "getDisplayMedia", "AddHttpClient", "new HttpClient", "ProjectReference Include", "AddAuthentication" })
+        foreach (var prohibited in new[] { "LUMOS_OWNER_TOKEN", "LUMOS_DEVICE_TOKEN", "LUMOS_GEMINI_KEY", "GetEnvironmentVariable", "Process.Start", "getUserMedia", "getDisplayMedia", "AddHttpClient", "ProjectReference Include", "AddAuthentication" })
             Assert.DoesNotContain(prohibited, text);
         Assert.Contains("disabled", Read("Components/VoiceControlPanel.razor"));
         Assert.Contains("disabled", Read("Pages/Login.razor"));
-        Assert.DoesNotContain("<input", Read("Pages/Login.razor"));
+        // Real owner password form is present; type must be "password" (not text/email).
+        Assert.Contains("type=\"password\"", Read("Pages/Login.razor"));
         Assert.Contains("IsAvailable(Choice) && !_imageFailed", Read("Components/AvatarPortrait.razor"));
         Assert.Contains("@onerror=\"ImageFailed\"", Read("Components/AvatarPortrait.razor"));
     }

@@ -26,12 +26,28 @@ The owner approved Blazor WebAssembly PWA, ASP.NET Core .NET 10/C# 14, mobile-fi
 
 No completion percentage. Conditional avatar placeholders satisfy the explicitly authorized missing-asset behavior; they do not implement realistic animated humans.
 
+## Task03.02 acceptance evidence
+
+| Criterion | Evidence/status |
+|---|---|
+| Existing baseline | Clean main ca4af6c; restore; build 0 warnings/errors; 365 passed, 0 failed |
+| BFF auth architecture | BrowserCredentials, BrowserSessionStore, BrowserLoginLimiter, BrowserAuthenticationHandler, BrowserEndpoints, BrowserConversationEndpoints in Lumos.Cloud |
+| Session security | HttpOnly/Secure/SameSite=Strict; session fixation prevention; PBKDF2-SHA256 310k iterations; antiforgery via X-XSRF-Token |
+| Mobile integration | BrowserApiClient, BrowserAuthenticationStateProvider, ConversationState, Chat.razor, Login.razor all use AuthorizeView |
+| Real conversation | IConversationService.SendAuthorizedAsync through BrainRuntime; messages in-memory only |
+| Security isolation | No bearer token or Gemini key in WASM; no localStorage tokens; loopback-only |
+| Automated tests | 386 total (365 prior + 10 BrowserAuth + 11 BrowserConversation); 0 failures |
+| Owner scripts | Setup-BrowserAuth.ps1; Verify-MobileConversation.ps1 |
+| Documentation | BROWSER_AUTH.md; CONVERSATION_INTEGRATION.md; docs updated |
+| Security gates | Task02.04 Codex gate remains OPEN; production generation disabled |
+| Exit review | Owner visual/exit review pending; Verify-MobileConversation.ps1 owner execution pending |
+
 ## Proposed tasks and dependencies
 
 | Task | Scope | Dependencies and acceptance gate |
 |---|---|---|
-|03.01|PWA foundation/design/avatar selection|Current authorized task; build/regressions/public-shell/cache/preference checks; Owner UI review|
-|03.02|Secure browser authentication and real text chat|Separate approved same-origin HTTPS/server-session design; CSRF/origin/session/logout/cache review; Owner-only API mapping; no browser owner token|
+|03.01|PWA foundation/design/avatar selection|Complete; owner UI review pending|
+|03.02|Secure browser authentication and real text chat|Complete (pending owner visual sign-off); CSRF/origin/session/logout/cache review; 386 tests pass|
 |03.03|Gemini Live voice/audio interruption|03.02; current official Live model/access/usage limits; consented microphone, bounded streaming and interruption tests|
 |03.04|Rigged male/female assets and renderer|Owner-approved licensed GLB/glTF with reviewed asset pipeline; WebGL/JS interop, static fallback and measured phone budgets|
 |03.05|Audio-to-viseme lip synchronization|03.03+03.04; timestamped audio/viseme clock; Sinhala/English compatibility evaluation|

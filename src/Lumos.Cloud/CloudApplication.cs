@@ -1,8 +1,10 @@
 using System.Net;
+using System.Security.Cryptography.X509Certificates;
 using Lumos.Contracts;
 using Lumos.Brain;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Extensions.FileProviders;
 
 namespace Lumos.Cloud;
 
@@ -10,10 +12,14 @@ namespace Lumos.Cloud;
 internal static class CloudApplication
 {
     internal static WebApplication Build(LocalCredentials credentials, int port = 5140,
-        TimeProvider? clock = null, ILoggerProvider? logProvider = null, BrainRuntime? brain = null, CodexTaskOptions? codexOptions = null)
+        TimeProvider? clock = null, ILoggerProvider? logProvider = null, BrainRuntime? brain = null,
+        CodexTaskOptions? codexOptions = null, BrowserCredentials? browserCredentials = null,
+        int browserPort = 0, string? mobileWwwRoot = null)
     {
         ArgumentNullException.ThrowIfNull(credentials);
         if (port is < 0 or > 65535) throw new InvalidOperationException("Invalid local port.");
+        if (browserPort is < 0 or > 65535) throw new InvalidOperationException("Invalid browser port.");
+        var devCert = browserPort > 0 ? FindDevCertificate() : null;
         // Empty bootstrap avoids enumerating ambient environment credentials, including in normal tests.
         var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions
         {
@@ -30,6 +36,8 @@ internal static class CloudApplication
         builder.WebHost.UseKestrel(options =>
         {
             options.Listen(IPAddress.Loopback, port);
+            if (browserPort > 0 && devCert is not null)
+                options.Listen(IPAddress.Loopback, browserPort, lo => lo.UseHttps(devCert));
             options.Limits.MaxRequestBodySize = 8192;
         });
         builder.Logging.ClearProviders();
@@ -58,11 +66,26 @@ internal static class CloudApplication
             sp.GetRequiredService<IToolRegistry>(), sp.GetRequiredService<IToolAuthorizationPolicy>(),
             sp.GetRequiredService<ToolExecutionCoordinator>(), runtime.Configuration.Tools, clock));
         if (runtime.Providers is { } providers) builder.Services.AddSingleton(providers);
-        builder.Services.AddAuthentication("Local").AddScheme<AuthenticationSchemeOptions, LocalAuthenticationHandler>("Local", _ => { });
+        // Browser authentication services (optional; null browserCredentials disables browser auth).
+        if (browserCredentials is not null)
+        {
+            builder.Services.AddSingleton(browserCredentials);
+            builder.Services.AddSingleton<BrowserSessionStore>();
+            builder.Services.AddSingleton<BrowserLoginLimiter>();
+        }
+        var authBuilder = builder.Services.AddAuthentication("Local")
+            .AddScheme<AuthenticationSchemeOptions, LocalAuthenticationHandler>("Local", _ => { });
+        if (browserCredentials is not null)
+            authBuilder.AddScheme<AuthenticationSchemeOptions, BrowserAuthenticationHandler>(
+                BrowserAuthenticationHandler.SchemeName, _ => { });
         builder.Services.AddAuthorization(options =>
         {
             options.AddPolicy("Owner", policy => policy.RequireAuthenticatedUser().RequireRole("Owner"));
             options.AddPolicy("Device", policy => policy.RequireAuthenticatedUser().RequireRole("Device"));
+            if (browserCredentials is not null)
+                options.AddPolicy("BrowserOwner", policy =>
+                    policy.AddAuthenticationSchemes(BrowserAuthenticationHandler.SchemeName)
+                          .RequireAuthenticatedUser().RequireRole("BrowserOwner"));
         });
         builder.Services.AddSignalR(options =>
         {
@@ -75,7 +98,8 @@ internal static class CloudApplication
         app.Use(async (context, next) =>
         {
             // Text JSON may expand Sinhala characters; task/hub limits remain unchanged.
-            if (context.Request.Path.StartsWithSegments("/api/conversations")
+            if ((context.Request.Path.StartsWithSegments("/api/conversations") ||
+                 context.Request.Path.StartsWithSegments("/api/browser/conversations"))
                 && context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } bodyLimit)
                 bodyLimit.MaxRequestBodySize = 65536;
             if (context.Connection.RemoteIpAddress is not { } remote || !IPAddress.IsLoopback(remote))
@@ -91,6 +115,12 @@ internal static class CloudApplication
             }
             await next(context);
         });
+        // Static WASM files must be served before auth/routing (pure static, no auth required).
+        if (mobileWwwRoot is not null && Directory.Exists(mobileWwwRoot))
+        {
+            var provider = new PhysicalFileProvider(mobileWwwRoot);
+            app.UseStaticFiles(new StaticFileOptions { FileProvider = provider });
+        }
         app.UseAuthentication();
         app.UseAuthorization();
         CodexEndpoints.Map(app);
@@ -100,7 +130,37 @@ internal static class CloudApplication
             tasks.Get(taskId) is { } task ? Results.Ok(task) : Error(ProtocolErrorCode.UnknownTask)).RequireAuthorization("Owner");
         app.MapHub<AgentHub>("/agentHub");
         ConversationEndpoints.Map(app);
+        if (browserCredentials is not null)
+        {
+            BrowserEndpoints.Map(app);
+            BrowserConversationEndpoints.Map(app);
+        }
+        // SPA fallback: unknown routes return index.html for client-side routing (only when WASM is served).
+        if (mobileWwwRoot is not null && Directory.Exists(mobileWwwRoot))
+        {
+            var indexPath = Path.Combine(mobileWwwRoot, "index.html");
+            if (File.Exists(indexPath))
+                app.MapFallback(() => Results.File(indexPath, "text/html"));
+        }
         return app;
+    }
+
+    /// <summary>Finds the trusted localhost dev certificate from the CurrentUser cert store.</summary>
+    private static X509Certificate2? FindDevCertificate()
+    {
+        try
+        {
+            using var store = new X509Store(StoreName.My, StoreLocation.CurrentUser);
+            store.Open(OpenFlags.ReadOnly);
+            var now = DateTime.UtcNow;
+            return store.Certificates
+                .Find(X509FindType.FindByIssuerName, "localhost", true)
+                .Cast<X509Certificate2>()
+                .Where(c => c.NotAfter > now && c.Subject.Contains("localhost", StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(c => c.NotAfter)
+                .FirstOrDefault();
+        }
+        catch { return null; }
     }
 
     private static async Task<IResult> SubmitAsync(TaskRequest request, TaskCoordinator tasks, CancellationToken cancellationToken)

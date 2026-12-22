@@ -65,10 +65,10 @@ internal static class ConversationEndpoints
     private static async Task<IResult> DeleteAsync(Guid conversationId, ClaimsPrincipal user, IConversationService service, CancellationToken cancellationToken) =>
         Reply(await service.DeleteAsync(Owner(user), conversationId, cancellationToken));
 
-    private static Task<IResult> HealthAsync(BrainRuntime brain, CancellationToken cancellationToken) => MonitorAsync(brain, false, cancellationToken);
-    private static Task<IResult> UsageAsync(BrainRuntime brain, CancellationToken cancellationToken) => MonitorAsync(brain, true, cancellationToken);
+    private static Task<IResult> HealthAsync(BrainRuntime brain, CancellationToken cancellationToken) => MonitorPublicAsync(brain, false, cancellationToken);
+    private static Task<IResult> UsageAsync(BrainRuntime brain, CancellationToken cancellationToken) => MonitorPublicAsync(brain, true, cancellationToken);
 
-    private static async Task<IResult> MonitorAsync(BrainRuntime brain, bool usage, CancellationToken caller)
+    internal static async Task<IResult> MonitorPublicAsync(BrainRuntime brain, bool usage, CancellationToken caller)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(caller);
         deadline.CancelAfter(TimeSpan.FromSeconds(5));
@@ -85,6 +85,8 @@ internal static class ConversationEndpoints
     }
 
     private static string Owner(ClaimsPrincipal user) => user.FindFirstValue(ClaimTypes.NameIdentifier)!;
+
+    internal static IResult ReplyPublic(ConversationOutcome outcome) => Reply(outcome);
 
     private static IResult Reply(ConversationOutcome outcome) => Results.Json(outcome, statusCode: outcome.Status switch
     {

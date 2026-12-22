@@ -1,5 +1,30 @@
 # Development tracker
 
+## Task03.02 — browser authentication and real text conversation, 2026-12-22
+
+| Acceptance criterion | Verified evidence/status |
+|---|---|
+| Existing baseline | Clean main ca4af6c; restore; build 0 warnings/errors; 365/365 passed, 0 failed |
+| Browser auth architecture | BFF in Lumos.Cloud; same-origin HTTPS; IPv4 loopback only; no bearer token or Gemini key in WASM |
+| Single-owner login | PBKDF2-SHA256 (310k iterations); no hardcoded creds; Setup-BrowserAuth.ps1 required; rate limiting 5/15min; session fixation prevention |
+| Session security | HttpOnly/Secure/SameSite=Strict cookie; antiforgery in response body; X-XSRF-Token on mutations; no localStorage/sessionStorage tokens |
+| Backend BFF endpoints | /api/browser/login, /api/browser/logout, /api/browser/session, /api/browser/conversations/*, /api/browser/providers/health, /api/browser/tools |
+| Blazor auth integration | BrowserApiClient, BrowserAuthenticationStateProvider, CascadingAuthenticationState, AddAuthorizationCore(); no AddAuthentication in WASM |
+| Real conversation | ConversationState → BrowserApiClient → Cloud → IConversationService → BrainRuntime → Gemini; messages in-memory only |
+| Avatar UI integration | Idle/Sending/Error phases only; static portraits; no fabricated states |
+| Chat UI | AuthorizeView gated; message bubbles; typing indicator; Enter/Shift+Enter; tool opt-in checkbox |
+| AI tools | enableTools per-message opt-in; BrowserOwner role passes to FunctionCallOrchestrator |
+| PWA cache | Service worker unchanged; existing exclusion covers all /api/ paths |
+| Local HTTPS | FindDevCertificate() reads CurrentUser cert store; LUMOS_BROWSER_PORT env var |
+| Automated tests | 365 → 386 total; 10 BrowserAuthTests + 11 BrowserConversationTests; 0 failures |
+| Owner scripts | Setup-BrowserAuth.ps1 (interactive PBKDF2 setup); Verify-MobileConversation.ps1 (loopback checks) |
+| Documentation | BROWSER_AUTH.md; CONVERSATION_INTEGRATION.md; PHASE_03/PROGRESS/DECISIONS/RUNBOOK updated |
+| Security gates | No bearer token in WASM; no Gemini key in browser; no wildcard CORS; IPv4 loopback only; Task02.04 Codex gate remains OPEN |
+| Still pending | Owner visual/exit review; physical Android/iOS; Verify-MobileConversation.ps1 owner execution |
+| Publication/next task | Do NOT commit, push or begin Task03.03 until owner visual sign-off |
+
+No completion percentage. Task02.04 Codex runtime isolation gate remains OPEN.
+
 ## Task03.01 — current independent Mobile foundation,2026-12-21
 
 | Acceptance criterion | Verified evidence/status |

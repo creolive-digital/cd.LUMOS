@@ -1,4 +1,4 @@
 namespace Lumos.Mobile.Pages;
 
-/// <summary>Unavailable text conversation shell; no messages or backend I/O.</summary>
+/// <summary>Live text conversation with LUMOS. Requires browser authentication; messages are in-memory only.</summary>
 public partial class Chat;

@@ -12,7 +12,13 @@
             <ErrorBoundary><ChildContent>@Body</ChildContent><ErrorContent><ErrorState /></ErrorContent></ErrorBoundary>
         }
     </main>
-    <footer class="app-footer"><span>Your Voice. Your World. Your AI.</span><span>Foundation preview · no backend connection</span></footer>
+    <footer class="app-footer">
+        <span>Your Voice. Your World. Your AI.</span>
+        <AuthorizeView>
+            <Authorized><span>Secure session active · loopback</span></Authorized>
+            <NotAuthorized><span>Local preview · <a class="footer-link" href="/login">sign in</a> to connect</span></NotAuthorized>
+        </AuthorizeView>
+    </footer>
 </div>
 @code {
     private readonly CancellationTokenSource _lifetime = new();
