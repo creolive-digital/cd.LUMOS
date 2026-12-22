@@ -24,12 +24,12 @@ Real text conversation for the Blazor WASM client, implemented in Task03.02. The
 
 `src/Lumos.Mobile/Auth/BrowserApiClient.cs` — single-HttpClient service with in-memory antiforgery token.
 
-- `LoginAsync(password)` → stores antiforgery token from response body on success
+- `LoginAsync(password)` → fetches pre-auth token via `GET /api/browser/antiforgery` first; sends `X-Pre-Auth-Token` header; stores antiforgery token from response body on success
 - `GetSessionAsync()` → GET /api/browser/session
 - `CreateConversationAsync()` → POST /api/browser/conversations with X-XSRF-Token
 - `SendMessageAsync(conversationId, text, enableTools, ...)` → POST /api/browser/conversations/{id}/messages
 - `DeleteConversationAsync(conversationId)` → DELETE with X-XSRF-Token
-- `LogoutAsync()` → POST /api/browser/logout; clears local token
+- `LogoutAsync()` → adds `X-XSRF-Token` antiforgery header before POST /api/browser/logout; clears local token
 - `ClearLocalSession()` → clears in-memory antiforgery token (no server call)
 
 ### Chat.razor
@@ -76,7 +76,7 @@ var caller = new ConversationCaller(BrowserOwner(user), user.IsInRole("BrowserOw
 
 - Conversation IDs, message content, and timestamps: in-memory only in `ConversationState`
 - Provider usage, tool execution evidence: never sent to or stored by the browser
-- Session history: cleared on logout via `ConversationState.ClearLocalState()`
+- Session history: cleared on logout — `Login.razor.LogoutAsync()` calls `Conversation.ClearLocalState()` before `AuthState.NotifyLogout()`
 - Service worker: never caches `/api/` responses (existing exclusion from Task03.01)
 
 ## Provider health view

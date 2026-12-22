@@ -1,5 +1,29 @@
 # Development tracker
 
+## Task03.02 — security corrections, 2026-12-22
+
+| Acceptance criterion | Verified evidence/status |
+|---|---|
+| Existing baseline | Build 0 warnings/errors; 386/386 passed after BFF implementation |
+| HTTPS enforcement | `/api/browser/*` + WASM gated to HTTPS port when `browserPort > 0`; 6 BrowserHttpsEnforcementTests pass |
+| Secure=true unconditional | Session and clear-cookie no longer conditional on `IsHttps` |
+| Pre-auth antiforgery | `GET /api/browser/antiforgery`; single-use 10-min token; required on login when `browserPort > 0` |
+| Logout antiforgery | `AuthenticateAsync + IsAntiforgeryValid` before session revocation; `LogoutWithoutAntiforgeryReturns403` test passes |
+| Origin validation | `ConversationGroupFilter` validates `Origin` on POST/DELETE mutations when `browserPort > 0` |
+| Cache-Control: no-store | Added to all auth and conversation responses; `AuthEndpointsHaveNoCacheControlHeader` test passes |
+| Idle session timeout | 2h idle tracked in `BrowserSessionStore._lastAccess` |
+| Dev cert private key | `FindDevCertificate` requires `HasPrivateKey` |
+| ACL fail-closed | `Setup-BrowserAuth.ps1` deletes file + exits 1 on ACL failure |
+| Conversation state on logout | `Login.razor` calls `Conversation.ClearLocalState()` before `AuthState.NotifyLogout()` |
+| Pre-auth in `BrowserApiClient` | `LoginAsync` fetches pre-auth token; `LogoutAsync` sends antiforgery |
+| Test results | **396 passed, 0 failed** (386 prior + 4 BrowserAuth security + 6 BrowserHttpsEnforcement) |
+| BUG tracker | BUG-006 through BUG-013 documented and FIXED |
+| Documentation | BROWSER_AUTH, CONVERSATION_INTEGRATION, MOBILE_SECURITY, PHASE_03, RUNBOOK, DECISIONS, CODE_REFERENCE updated |
+| Security gates | Task02.04 Codex gate remains OPEN; production generation disabled |
+| Still pending | Owner visual/exit review; Verify-MobileConversation.ps1 owner execution |
+
+No completion percentage. Task02.04 Codex runtime isolation gate remains OPEN.
+
 ## Task03.02 — browser authentication and real text conversation, 2026-12-22
 
 | Acceptance criterion | Verified evidence/status |

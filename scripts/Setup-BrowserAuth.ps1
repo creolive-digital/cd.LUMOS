@@ -138,6 +138,7 @@ $json = [PSCustomObject]@{
 Set-Content -Path $outputFile -Value $json -Encoding UTF8 -NoNewline
 
 # Restrict file permissions to current user only (Windows).
+# FAIL SAFE: if permissions cannot be applied, remove the file to prevent insecure storage.
 try {
     $acl = Get-Acl $outputFile
     $acl.SetAccessRuleProtection($true, $false)
@@ -147,17 +148,25 @@ try {
     $acl.AddAccessRule($rule)
     Set-Acl -Path $outputFile -AclObject $acl
 } catch {
-    Write-Host "  Note: Could not restrict file permissions: $_" -ForegroundColor Yellow
+    Remove-Item -Path $outputFile -Force -ErrorAction SilentlyContinue
+    Write-Host ''
+    Write-Host "  ERROR: Could not restrict file permissions: $_" -ForegroundColor Red
+    Write-Host '  The credential file was removed to prevent insecure storage.' -ForegroundColor Red
+    Write-Host '  Ensure you have full control over the config/ directory and try again.' -ForegroundColor Yellow
+    exit 1
 }
 
 Write-Host ''
 Write-Host 'Browser credential written to config/browser-auth.json' -ForegroundColor Green
 Write-Host ''
 Write-Host 'Next steps:' -ForegroundColor Cyan
-Write-Host '  1. Add config/ to .gitignore if not already present.'
-Write-Host '  2. Set environment variables and start Cloud:'
+Write-Host '  1. Confirm config/browser-auth.json is in .gitignore (do NOT add all of config/).'
+Write-Host '  2. Publish the Mobile PWA and note the wwwroot output path:'
+Write-Host '       dotnet publish src\Lumos.Mobile\Lumos.Mobile.csproj -c Release -o artifacts\task0302\mobile-publish'
+Write-Host '  3. Set environment variables and start Cloud (use the PUBLISHED wwwroot, not the source tree):'
 Write-Host '       $env:LUMOS_BROWSER_PORT = "5141"'
-Write-Host '       $env:LUMOS_MOBILE_WWW_ROOT = "src\Lumos.Mobile\wwwroot"'
+Write-Host '       $env:LUMOS_MOBILE_WWW_ROOT = "artifacts\task0302\mobile-publish\wwwroot"'
 Write-Host '       dotnet run --project src\Lumos.Cloud'
-Write-Host '  3. Run the verification script: scripts\Verify-MobileConversation.ps1'
+Write-Host '  4. Open https://localhost:5141 in a browser to verify the WASM app loads.'
+Write-Host '  5. Run the verification script: scripts\Verify-MobileConversation.ps1'
 Write-Host ''

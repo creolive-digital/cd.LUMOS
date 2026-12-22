@@ -1,5 +1,36 @@
 # Code reference
 
+## Task03.02 security corrections — 2026-12-22
+
+New types added to `Lumos.Cloud/Browser/`:
+
+| Type | File | Purpose |
+|---|---|---|
+| `BrowserGatewayOptions` | `BrowserGatewayOptions.cs` | Holds `BrowserPort`; `HasBrowserPort`; `IsValidOrigin(HttpContext)` — validates `Origin` header against `https://localhost:{port}` and `https://127.0.0.1:{port}`; returns `true` when `!HasBrowserPort` |
+| `BrowserPreAuthStore` | `BrowserPreAuthStore.cs` | Single-use 10-minute pre-login antiforgery tokens; `Generate()` → `string?` (null at capacity); `Consume(string?)` → `bool`; max 100 tokens; evicts expired on generate |
+
+Modified types:
+
+| Type | Change |
+|---|---|
+| `BrowserSessionStore` | Added `IdleTimeout = TimeSpan.FromHours(2)`; `_lastAccess` `ConcurrentDictionary`; `Create()` evicts idle; `Get()` checks/updates idle; `Remove()` clears `_lastAccess` |
+| `BrowserEndpoints` | `AppendSessionCookie`/`ClearSessionCookie`: `Secure = true` unconditional; `LogoutAsync`: requires antiforgery; `NoCacheHeaders()` helper; `GET /api/browser/antiforgery` pre-auth endpoint |
+| `BrowserConversationEndpoints` | `ConversationGroupFilter`: `Cache-Control: no-store` + origin validation on POST/DELETE; `NoCacheFilter` on health/usage/tools |
+| `CloudApplication.Build` | Added `bool bindHttpsListener = true` parameter; HTTPS enforcement middleware; `BrowserGatewayOptions` registered always; `BrowserPreAuthStore` registered alongside browser services; `FindDevCertificate` requires `HasPrivateKey` |
+| `LocalTestHost.StartAsync` | Always passes `bindHttpsListener: false`; added `int browserPort = 0` parameter |
+
+New test classes:
+
+| Class | File | Tests |
+|---|---|---|
+| `BrowserHttpsEnforcementTests` | `tests/Lumos.Tests/BrowserHttpsEnforcementTests.cs` | 6 — session/login/conversations/antiforgery blocked on HTTP when `browserPort=9999`; owner API unaffected; `browserPort=0` bypasses enforcement |
+
+New tests in `BrowserAuthTests`:
+- `LogoutWithoutAntiforgeryReturns403WhenAuthenticated`
+- `SessionCookieHasSecureAttribute`
+- `AuthEndpointsHaveNoCacheControlHeader`
+- `PreAuthEndpointReturnsToken`
+
 ## Task03.01 final avatar integration — 2026-12-22
 
 AvatarAssets.MaleImported/FemaleImported are true for the exact two1086x1448 PNGs; SHA256 and dimensions confirmed by regression tests. Shared AvatarPortrait shows real portraits with contain fitting and has distinct imported-but-failed versus unimported fallback text. Premium CSS added to app.css: `.assistant-panel` box-shadow ambient glow; `.avatar-portrait` richer letterbox background and `::after` vignette (z-index:1, pointer-events:none, transparent center → dark edge blend); `.asset-caption` and `.placeholder-caption` z-index:2 above vignette. No Razor/component/JS/worker/security changes. No new dependency, auth/API/voice/lip-sync or renderer capability. CODE_REFERENCE_TASK_0301 records component signatures; app.css documents the token/layout system.

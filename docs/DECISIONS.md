@@ -1,5 +1,19 @@
 # Architecture decision log
 
+## Task03.02 security corrections — 2026-12-22
+
+### ADR-043 — Idle timeout tracked in BrowserSessionStore, not in the session record
+
+The idle timeout state (`_lastAccess` dictionary) lives in `BrowserSessionStore` rather than being embedded in the session record or a separate service. This keeps the timeout logic co-located with session creation/retrieval/removal and avoids adding a time-varying field to the immutable session record. Consequence: timeout state is in-memory like the sessions themselves; Cloud restart resets it. Status: implemented; 2-hour idle timeout, 24-hour absolute TTL unchanged.
+
+### ADR-042 — `bindHttpsListener=false` in all test hosts
+
+`LocalTestHost.StartAsync` always passes `bindHttpsListener: false` to `CloudApplication.Build`, even when `browserPort > 0`. This prevents parallel tests from racing to bind the same HTTPS port when a dev certificate exists on the CI machine. The enforcement middleware activates when `browserPort > 0` regardless of the listener flag — it checks `context.Request.IsHttps` and `context.Connection.LocalPort`, which both fail on the HTTP test connection, producing the expected 403. Consequence: no HTTPS listener is ever created in tests; dev cert is not required on CI. Status: implemented; `BrowserHttpsEnforcementTests` (6 cases) verify the middleware via HTTP; all pass.
+
+### ADR-041 — Pre-auth antiforgery tied to `browserPort > 0`, not globally enforced
+
+Pre-auth token enforcement on login is conditional: `if (preAuthStore is not null && gatewayOptions.HasBrowserPort)`. When `browserPort = 0` (all existing BrowserAuthTests), `BrowserPreAuthStore` is not registered and `BrowserGatewayOptions.HasBrowserPort` is false — pre-auth is skipped. This preserves the existing 21 browser integration tests without modification. The pre-auth requirement only activates in the production HTTPS path (`browserPort > 0`). Consequence: test hosts do not need a pre-auth token; the security control is active in production but transparent in test. Status: implemented.
+
 ## Task03.02 decisions — 2026-12-22
 
 ### ADR-036 — BFF in Lumos.Cloud (not a new project)

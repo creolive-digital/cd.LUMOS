@@ -14,12 +14,13 @@ internal static class CloudApplication
     internal static WebApplication Build(LocalCredentials credentials, int port = 5140,
         TimeProvider? clock = null, ILoggerProvider? logProvider = null, BrainRuntime? brain = null,
         CodexTaskOptions? codexOptions = null, BrowserCredentials? browserCredentials = null,
-        int browserPort = 0, string? mobileWwwRoot = null)
+        int browserPort = 0, string? mobileWwwRoot = null, bool bindHttpsListener = true)
     {
         ArgumentNullException.ThrowIfNull(credentials);
         if (port is < 0 or > 65535) throw new InvalidOperationException("Invalid local port.");
         if (browserPort is < 0 or > 65535) throw new InvalidOperationException("Invalid browser port.");
-        var devCert = browserPort > 0 ? FindDevCertificate() : null;
+        // bindHttpsListener=false is used in test hosts: enforcement middleware remains active but no TLS listener is added.
+        var devCert = (browserPort > 0 && bindHttpsListener) ? FindDevCertificate() : null;
         // Empty bootstrap avoids enumerating ambient environment credentials, including in normal tests.
         var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions
         {
@@ -66,12 +67,15 @@ internal static class CloudApplication
             sp.GetRequiredService<IToolRegistry>(), sp.GetRequiredService<IToolAuthorizationPolicy>(),
             sp.GetRequiredService<ToolExecutionCoordinator>(), runtime.Configuration.Tools, clock));
         if (runtime.Providers is { } providers) builder.Services.AddSingleton(providers);
+        // BrowserGatewayOptions is always registered; HasBrowserPort = false when browserPort = 0.
+        builder.Services.AddSingleton(new BrowserGatewayOptions(browserPort));
         // Browser authentication services (optional; null browserCredentials disables browser auth).
         if (browserCredentials is not null)
         {
             builder.Services.AddSingleton(browserCredentials);
             builder.Services.AddSingleton<BrowserSessionStore>();
             builder.Services.AddSingleton<BrowserLoginLimiter>();
+            builder.Services.AddSingleton<BrowserPreAuthStore>();
         }
         var authBuilder = builder.Services.AddAuthentication("Local")
             .AddScheme<AuthenticationSchemeOptions, LocalAuthenticationHandler>("Local", _ => { });
@@ -115,7 +119,26 @@ internal static class CloudApplication
             }
             await next(context);
         });
+        // HTTPS-only browser surface: block /api/browser/* and WASM static paths on the HTTP port.
+        // Only enforced when browserPort > 0 (HTTPS gateway configured). Fails closed when HTTPS cert is unavailable.
+        if (browserPort > 0)
+        {
+            var localBrowserPort = browserPort;
+            app.Use(async (context, next) =>
+            {
+                var isBrowserSurface = context.Request.Path.StartsWithSegments("/api/browser") ||
+                    (!context.Request.Path.StartsWithSegments("/api") &&
+                     !context.Request.Path.StartsWithSegments("/agentHub"));
+                if (isBrowserSurface && (!context.Request.IsHttps || context.Connection.LocalPort != localBrowserPort))
+                {
+                    context.Response.StatusCode = 403;
+                    return;
+                }
+                await next(context);
+            });
+        }
         // Static WASM files must be served before auth/routing (pure static, no auth required).
+        // When browserPort > 0, the HTTPS enforcement middleware above gates access to HTTPS port only.
         if (mobileWwwRoot is not null && Directory.Exists(mobileWwwRoot))
         {
             var provider = new PhysicalFileProvider(mobileWwwRoot);
@@ -156,7 +179,9 @@ internal static class CloudApplication
             return store.Certificates
                 .Find(X509FindType.FindByIssuerName, "localhost", true)
                 .Cast<X509Certificate2>()
-                .Where(c => c.NotAfter > now && c.Subject.Contains("localhost", StringComparison.OrdinalIgnoreCase))
+                .Where(c => c.NotAfter > now
+                    && c.Subject.Contains("localhost", StringComparison.OrdinalIgnoreCase)
+                    && c.HasPrivateKey)
                 .OrderByDescending(c => c.NotAfter)
                 .FirstOrDefault();
         }

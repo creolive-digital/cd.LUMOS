@@ -1,5 +1,41 @@
 # Bug tracker
 
+## Task03.02 security correction findings — 2026-12-22
+
+All BUG-006 through BUG-013 were identified during the Task03.02 security correction pass and are FIXED.
+
+### BUG-013 — `Secure=true` conditional on `IsHttps` (FIXED)
+
+`AppendSessionCookie` and `ClearSessionCookie` set `Secure = response.HttpContext.Request.IsHttps`. When Cloud runs behind a proxy or in a test with a plain HTTP connection, the flag would be `false`, allowing cookie transport over cleartext. Fixed: `Secure = true` unconditionally.
+
+### BUG-012 — `FindDevCertificate` accepted certs without accessible private key (FIXED)
+
+The `Where` clause did not check `c.HasPrivateKey`. On machines where a localhost cert exists but the private key is in a different store or is inaccessible (e.g. enrolled via policy), `Kestrel` would fail at runtime when attempting to bind TLS. Fixed: added `&& c.HasPrivateKey` to the filter.
+
+### BUG-011 — Logout did not validate antiforgery (FIXED)
+
+`POST /api/browser/logout` removed the session before validating antiforgery. A CSRF attack could force logout without the browser's knowledge. Fixed: `LogoutAsync` now calls `AuthenticateAsync("Browser")` and validates `IsAntiforgeryValid` before revoking the session.
+
+### BUG-010 — No pre-auth antiforgery on login (FIXED)
+
+An unauthenticated attacker could enumerate the login endpoint without the PBKDF2 cost mattering at the server (because rate limiting alone is bypassable by IP rotation). Fixed: `GET /api/browser/antiforgery` issues a single-use 10-minute token; login requires the token when `browserPort > 0`.
+
+### BUG-009 — Origin validation missing on mutation endpoints (FIXED)
+
+`POST /api/browser/conversations/*` and `DELETE` mutations did not check the `Origin` header. Cross-origin requests from a different local tab or port could reach these endpoints. Fixed: `ConversationGroupFilter` validates the `Origin` header against `https://localhost:{browserPort}` and `https://127.0.0.1:{browserPort}` on POST/DELETE when `browserPort > 0`.
+
+### BUG-008 — No `Cache-Control: no-store` on auth responses (FIXED)
+
+Login, logout, session, and conversation endpoints did not set cache-control headers. Browsers and intermediaries could cache auth responses. Fixed: `NoCacheHeaders()` helper sets `Cache-Control: no-store` and `Pragma: no-cache` on all auth and conversation endpoints.
+
+### BUG-007 — Browser surface accessible on HTTP port when HTTPS configured (FIXED)
+
+When `browserPort > 0`, `/api/browser/*` and WASM static paths were accessible on the plain HTTP port. A local process could reach them without TLS. Fixed: HTTPS enforcement middleware inserted after loopback check returns 403 on HTTP for all browser surface paths when `browserPort > 0`.
+
+### BUG-006 — `Setup-BrowserAuth.ps1` ACL failure left insecure credential file (FIXED)
+
+When the ACL restriction failed (e.g. insufficient permission on the `config/` directory), the script printed a warning but left `browser-auth.json` on disk with default permissions. Fixed: the ACL failure block now calls `Remove-Item -Force` on the output file and exits 1 to fail closed.
+
 ## Task03.01 implementation verification and maintenance findings
 
 ### BUG-003 — SDK template dependency advisory (Mobile resolved; shared-runtime follow-up OPEN)

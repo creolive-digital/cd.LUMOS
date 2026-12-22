@@ -5,11 +5,17 @@ Backend-for-Frontend (BFF) session-cookie authentication added to Lumos.Cloud fo
 ## Session lifecycle
 
 ```
-Browser                     Cloud (127.0.0.1:5141 HTTPS)
+Browser                     Cloud (localhost:5141 HTTPS)
+  GET /api/browser/antiforgery ──────────────────────────▶
+                            ← BrowserPreAuthStore.Generate()
+  ◀── { "preAuthToken": "<token>" }
+
   POST /api/browser/login ──────────────────────────────▶
-  { "password": "..." }
-                            ← PBKDF2-SHA256 verify (310k iterations)
+  { "password": "...", "preAuthToken": "<token>" }
+  X-Pre-Auth-Token: <token>
                             ← Rate limit check (5/15min per IP)
+                            ← BrowserPreAuthStore.Consume(token) [when browserPort > 0]
+                            ← PBKDF2-SHA256 verify (310k iterations)
                             ← BrowserSessionStore.Create("owner")
   ◀── Set-Cookie: lumos-session=<id>; HttpOnly; Secure; SameSite=Strict
   ◀── { "isAuthenticated": true, "antiforgeryToken": "<token>" }
@@ -18,6 +24,7 @@ Browser                     Cloud (127.0.0.1:5141 HTTPS)
   Cookie: lumos-session=<id>
                             ← BrowserAuthenticationHandler reads cookie
                             ← Session validated against BrowserSessionStore
+                            ← Idle timeout checked; _lastAccess updated
   ◀── { "isAuthenticated": true, "antiforgeryToken": "<token>" }
 
   POST /api/browser/conversations ────────────────────────▶
@@ -28,6 +35,9 @@ Browser                     Cloud (127.0.0.1:5141 HTTPS)
 
   POST /api/browser/logout ───────────────────────────────▶
   Cookie: lumos-session=<id>
+  X-XSRF-Token: <antiforgeryToken>
+                            ← AuthenticateAsync("Browser") verifies session
+                            ← Antiforgery validated (IsAntiforgeryValid)
                             ← Session removed from store
   ◀── Set-Cookie: lumos-session=; Expires=1970-01-01
   ◀── 200 OK
@@ -50,9 +60,9 @@ The plaintext password is never written to disk. `config/` must be in `.gitignor
 | Variable | Purpose | Example |
 |---|---|---|
 | `LUMOS_BROWSER_PORT` | HTTPS Kestrel listener port for browser | `5141` |
-| `LUMOS_MOBILE_WWW_ROOT` | Path to Blazor WASM output to serve | `src\Lumos.Mobile\wwwroot` |
+| `LUMOS_MOBILE_WWW_ROOT` | Path to published Blazor WASM output | `artifacts\task0302\mobile-publish\wwwroot` |
 
-Both are optional. When `LUMOS_BROWSER_PORT` is 0 (default), no browser endpoints are registered.
+Both are optional. When `LUMOS_BROWSER_PORT` is 0 (default), no browser endpoints are registered. `LUMOS_MOBILE_WWW_ROOT` must point to the **published** output (`dotnet publish` output), not the source `wwwroot`.
 
 ## Security properties
 
@@ -60,12 +70,18 @@ Both are optional. When `LUMOS_BROWSER_PORT` is 0 (default), no browser endpoint
 |---|---|
 | Password hashing | PBKDF2-SHA256, 310,000 iterations, 32-byte output, 16-byte random salt |
 | Timing-safe compare | `CryptographicOperations.FixedTimeEquals` |
-| Session cookie | `HttpOnly=true, Secure=IsHttps, SameSite=Strict, Path=/` |
+| Session cookie | `HttpOnly=true, Secure=true (unconditional), SameSite=Strict, Path=/` |
 | Session fixation | New random session ID on every login |
-| Session capacity | Max 16 concurrent sessions; 24h TTL |
+| Session capacity | Max 16 concurrent sessions; 2h idle timeout; 24h absolute TTL |
 | Rate limiting | 5 failed attempts per IP per 15-minute sliding window → 429 |
+| Rate-then-pre-auth order | Rate limit checked BEFORE pre-auth token consumed (prevents token farming) |
+| Pre-auth antiforgery | Single-use 10-minute `X-Pre-Auth-Token` required on login when `browserPort > 0`; max 100 tokens |
 | Antiforgery | Session-bound 32-byte random token returned in login response body |
-| Token transport | `X-XSRF-Token` header; never in URL parameters or cookies |
+| Token transport | `X-XSRF-Token` header on mutations; `X-Pre-Auth-Token` on login; never in URL |
+| Logout antiforgery | `AuthenticateAsync("Browser")` + `IsAntiforgeryValid` required before session revocation |
+| Origin validation | `Origin` header validated on POST/DELETE mutations when `browserPort > 0` |
+| HTTPS enforcement | `/api/browser/*` and WASM static paths return 403 on HTTP port when `browserPort > 0` |
+| Cache-Control | `no-store` / `Pragma: no-cache` on all auth and conversation responses |
 | Error messages | Generic ("Invalid credentials."); no hash/salt/algorithm disclosure |
 | Storage | No localStorage, no sessionStorage, no bearer token in WASM |
 | Listener scope | IPv4 loopback only; no LAN/public listener |
@@ -76,8 +92,9 @@ All state-mutating browser endpoints require the `X-XSRF-Token` header:
 
 | Endpoint | Method | Antiforgery required |
 |---|---|---|
-| `/api/browser/login` | POST | No (AllowAnonymous) |
-| `/api/browser/logout` | POST | No |
+| `/api/browser/antiforgery` | GET | No (pre-auth token issuance) |
+| `/api/browser/login` | POST | No (uses pre-auth token when `browserPort > 0`) |
+| `/api/browser/logout` | POST | **Yes** (when authenticated) |
 | `/api/browser/session` | GET | No |
 | `/api/browser/conversations` | POST (create) | **Yes** |
 | `/api/browser/conversations/{id}/messages` | POST (send) | **Yes** |
@@ -112,5 +129,6 @@ The `BrowserOwner` policy specifies `AddAuthenticationSchemes("Browser")` — be
 
 ## Test coverage
 
-- `BrowserAuthTests` (10 tests): session endpoint, login/logout, rate limiting, antiforgery, isolation
+- `BrowserAuthTests` (14 tests): session endpoint, login/logout, rate limiting, antiforgery, logout antiforgery 403, Secure cookie attribute, Cache-Control header, pre-auth endpoint
 - `BrowserConversationTests` (11 tests): auth enforcement, CRUD, provider health, tool discovery, bearer isolation
+- `BrowserHttpsEnforcementTests` (6 tests): session/login/conversations/antiforgery blocked on HTTP when `browserPort > 0`; owner API unaffected; `browserPort=0` bypasses enforcement

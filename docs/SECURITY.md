@@ -1,5 +1,22 @@
 # Security requirements
 
+## Current Task03.02 — security corrections applied 2026-12-22
+
+[MOBILE_SECURITY](MOBILE_SECURITY.md) documents the full implemented control set. Summary of Task03.02 security corrections (396 tests pass, 0 fail):
+
+- **HTTPS enforcement**: `/api/browser/*` and WASM static paths return 403 on the HTTP port when `browserPort > 0`. Enforced before static-file middleware.
+- **`Secure=true` unconditional**: session cookie is always `Secure`; not conditional on `IsHttps`.
+- **Pre-auth antiforgery**: single-use 10-minute `X-Pre-Auth-Token` required on login when `browserPort > 0`; rate limit checked before token is consumed.
+- **Logout antiforgery**: `AuthenticateAsync("Browser")` + `IsAntiforgeryValid` required before session revocation.
+- **Origin validation**: `Origin` header validated on POST/DELETE mutations when `browserPort > 0`.
+- **Cache-Control: no-store**: set on all auth and conversation HTTP responses.
+- **Idle session timeout**: 2-hour idle tracked in `BrowserSessionStore._lastAccess`; absolute 24h unchanged.
+- **Dev cert private key**: `FindDevCertificate` requires `HasPrivateKey`.
+- **ACL fail-closed**: `Setup-BrowserAuth.ps1` deletes the credential file and exits 1 if ACL cannot be restricted.
+- **Conversation state cleared on logout**: `Login.razor` calls `ConversationState.ClearLocalState()` before `AuthState.NotifyLogout()`.
+
+BUG-006 through BUG-013 (all FIXED) are documented in BUG_TRACKER. Task02.04 Codex isolation acceptance remains OPEN; production generation is unconditionally disabled.
+
 ## Current Task03.01 — public browser shell, no backend credentials
 
 [MOBILE_SECURITY](MOBILE_SECURITY.md) is the current browser threat boundary. Lumos.Mobile has zero project references, no API/auth/provider client or backend settings. Login is informational/disabled, chat/mic disabled; no media permissions, raw model HTML, task/approval execution or fabricated status. Only closed nonsecret avatar/language/motion values persist. Published worker caches explicit public build files only and excludes auth/API/private/query/Authorization/non-GET requests; no offline queue/replay.

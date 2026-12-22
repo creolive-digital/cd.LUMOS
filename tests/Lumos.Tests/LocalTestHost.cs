@@ -29,15 +29,17 @@ internal sealed class LocalTestHost : IAsyncDisposable
     internal HttpClient Owner { get; private set; } = null!;
 
     internal static async Task<LocalTestHost> StartAsync(int port = 0, TimeProvider? clock = null, BrainRuntime? brain = null,
-        CodexTaskOptions? codexOptions = null, BrowserCredentials? browserCredentials = null)
+        CodexTaskOptions? codexOptions = null, BrowserCredentials? browserCredentials = null, int browserPort = 0)
     {
         var host = new LocalTestHost();
         var credentials = LocalCredentials.Create(OwnerToken, new Dictionary<string, string>
         {
             ["pc-one"] = DeviceToken, ["pc-two"] = OtherToken
         });
+        // bindHttpsListener=false: test hosts never add an HTTPS listener (no dev-cert is required,
+        // no port conflicts between parallel tests). Enforcement middleware still activates when browserPort > 0.
         host.App = CloudApplication.Build(credentials, port, clock, host.Logs, brain, codexOptions,
-            browserCredentials: browserCredentials);
+            browserCredentials: browserCredentials, browserPort: browserPort, bindHttpsListener: false);
         await host.App.StartAsync(host.Deadline.Token);
         host.InitAddress();
         return host;

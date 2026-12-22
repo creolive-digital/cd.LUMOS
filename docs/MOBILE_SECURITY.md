@@ -17,21 +17,35 @@ Cloud remains127.0.0.1-only and header-authenticated. No CORS, wildcard origin, 
 
 PreferenceCodec treats storage as untrusted: bounded closed schema/enum validation; corrupt content defaults silently, storage exceptions are not displayed/logged. Razor escapes strings; no model Markdown/raw HTML rendering or dynamic script execution is introduced. Icon path data is fixed. Asset URLs are application-owned and exact; no third-party identity or arbitrary URL lookup. Headless verification uses a new repo-local profile and a child environment allowlist, not the owner's profile/extensions. It closes only its own browser; existing Cloud/Agent processes are not stopped.
 
-## Future Task03.02 requirements (not implemented)
+## Task03.02 security controls — implemented 2026-12-22
 
 ~~~mermaid
 flowchart LR
-    Browser[Reviewed browser] -->|Same-origin HTTPS| Front[Backend-for-frontend / static host]
-    Front --> Session[Server-managed secure HttpOnly session]
-    Session --> Auth[Owner authorization plus CSRF/origin controls]
-    Auth --> Cloud[Existing application services]
+    Browser[Reviewed browser] -->|Same-origin HTTPS localhost:5141| Front[BFF in Lumos.Cloud]
+    Front --> Session[BrowserSessionStore: HttpOnly/Secure/SameSite cookie]
+    Session --> Auth[BrowserAuthenticationHandler + antiforgery + origin checks]
+    Auth --> Cloud[IConversationService / BrainRuntime]
     Cloud --> Secrets[Server-only credential resolver]
     Browser -. no direct secret .-> Secrets
 ~~~
 
-Choose a reviewed production identity mechanism and session/revocation/idle/absolute expiry rules. Use Secure/HttpOnly/SameSite cookies with CSRF/origin checks for writes, session fixation protection and server ownership. Configure trusted HTTPS certificates/domain, secure headers/CSP compatible with WASM/import maps, no wildcard CORS, safe error handling and logout cache/state clearing. No browser-accessible bearer owner token. Reassess XSS/rendering, response/resource limits, sensitive history, third-party scripts, caching and rate limits before live integration. These recommendations are requirements for the next reviewed task, not implemented auth claims.
+**Implemented controls (Task03.02 security corrections, 396 tests pass):**
 
-Real mobile network access requires a separately approved HTTPS setup; a phone cannot use the PC's127.0.0.1. Do not publish local HTTP/bearer authentication to a LAN/internet/VPS. Current frontend does not establish a hardened public deployment or complete security-header policy. Future microphone requires informed foreground consent; camera is excluded.
+| Control | Implementation |
+|---|---|
+| HTTPS-only browser surface | `/api/browser/*` and WASM static paths return 403 on HTTP port when `browserPort > 0`; enforced before static-file middleware |
+| `Secure=true` unconditional | Session cookie `Secure=true` always; not conditional on `IsHttps` |
+| Pre-auth antiforgery on login | `GET /api/browser/antiforgery` issues single-use 10-minute token; required by login when `browserPort > 0` |
+| Rate-then-pre-auth order | Rate limit checked before pre-auth token consumed; prevents token farming via rate-limited exhaustion |
+| Logout antiforgery | `AuthenticateAsync("Browser")` + `IsAntiforgeryValid` required before session revocation |
+| Origin validation | `Origin` header validated against `https://localhost:{port}` on POST/DELETE mutations when `browserPort > 0` |
+| Cache-Control: no-store | Added to all auth and conversation HTTP responses |
+| Idle session timeout | 2-hour idle timeout tracked in `BrowserSessionStore._lastAccess`; absolute 24h unchanged |
+| Dev cert private key | `FindDevCertificate` requires `HasPrivateKey`; cert without accessible key is not used |
+| ACL failure on credential file | `Setup-BrowserAuth.ps1` deletes the credential file and exits 1 if ACL cannot be restricted |
+| Conversation state cleared on logout | `Login.razor.LogoutAsync()` calls `ConversationState.ClearLocalState()` before `AuthState.NotifyLogout()` |
+
+**Still pending:** Real mobile network access requires a separately approved HTTPS setup; a phone cannot use the PC's `127.0.0.1`. Do not publish local HTTP/bearer authentication to a LAN/internet/VPS. Future microphone requires informed foreground consent; camera is excluded.
 
 ## Open limitations and incident follow-up
 

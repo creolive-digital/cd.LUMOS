@@ -90,16 +90,31 @@ public sealed class BrowserAuthTests
     {
         await using var host = await LocalTestHost.StartAsync(browserCredentials: BuildCredentials());
         using var anonClient = host.AnonymousClient();
-        var (session, _) = await LoginAsync(anonClient, TestPassword, host.Deadline.Token);
+        var (session, token) = await LoginAsync(anonClient, TestPassword, host.Deadline.Token);
         Assert.NotNull(session);
-        using var sessionClient = host.ClientWithCookie(session);
-        using var logout = await sessionClient.PostAsync("/api/browser/logout", null, host.Deadline.Token);
+        Assert.NotNull(token);
+        // Logout requires the session-bound antiforgery token (CSRF protection).
+        using var browserClient = host.BrowserClient(session, token);
+        using var logout = await browserClient.PostAsync("/api/browser/logout", null, host.Deadline.Token);
         Assert.Equal(HttpStatusCode.OK, logout.StatusCode);
         // After logout, old cookie returns unauthenticated.
         using var checkClient = host.ClientWithCookie(session);
         using var check = await checkClient.GetAsync("/api/browser/session", host.Deadline.Token);
         var body = await check.Content.ReadFromJsonAsync<SessionBody>(host.Deadline.Token);
         Assert.False(body!.IsAuthenticated);
+    }
+
+    /// <summary>Logout with no antiforgery token is rejected when the session is active.</summary>
+    [Fact]
+    public async Task LogoutWithoutAntiforgeryReturns403WhenAuthenticated()
+    {
+        await using var host = await LocalTestHost.StartAsync(browserCredentials: BuildCredentials());
+        using var anonClient = host.AnonymousClient();
+        var (session, _) = await LoginAsync(anonClient, TestPassword, host.Deadline.Token);
+        Assert.NotNull(session);
+        using var cookieOnly = host.ClientWithCookie(session);
+        using var logout = await cookieOnly.PostAsync("/api/browser/logout", null, host.Deadline.Token);
+        Assert.Equal(HttpStatusCode.Forbidden, logout.StatusCode);
     }
 
     /// <summary>Bearer token Owner cannot access browser conversation endpoints (BrowserOwner policy challenges non-cookie callers).</summary>
@@ -166,6 +181,50 @@ public sealed class BrowserAuthTests
         Assert.Equal(HttpStatusCode.Created, r.StatusCode);
     }
 
+    /// <summary>Session cookie always has Secure attribute regardless of transport.</summary>
+    [Fact]
+    public async Task SessionCookieHasSecureAttribute()
+    {
+        await using var host = await LocalTestHost.StartAsync(browserCredentials: BuildCredentials());
+        using var client = host.AnonymousClient();
+        using var response = await client.PostAsJsonAsync("/api/browser/login",
+            new { password = TestPassword }, host.Deadline.Token);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var setCookie = response.Headers.TryGetValues("Set-Cookie", out var cookies)
+            ? cookies.FirstOrDefault(c => c.StartsWith("lumos-session=", StringComparison.OrdinalIgnoreCase))
+            : null;
+        Assert.NotNull(setCookie);
+        Assert.Contains("secure", setCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("httponly", setCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=strict", setCookie, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Login and session endpoints include Cache-Control: no-store.</summary>
+    [Fact]
+    public async Task AuthEndpointsHaveNoCacheControlHeader()
+    {
+        await using var host = await LocalTestHost.StartAsync(browserCredentials: BuildCredentials());
+        using var client = host.AnonymousClient();
+        using var sessionResp = await client.GetAsync("/api/browser/session", host.Deadline.Token);
+        var cacheControl = sessionResp.Headers.TryGetValues("Cache-Control", out var values)
+            ? values.FirstOrDefault() : null;
+        Assert.NotNull(cacheControl);
+        Assert.Contains("no-store", cacheControl, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>GET /api/browser/antiforgery returns a pre-auth token for use in login requests.</summary>
+    [Fact]
+    public async Task PreAuthEndpointReturnsToken()
+    {
+        await using var host = await LocalTestHost.StartAsync(browserCredentials: BuildCredentials());
+        using var client = host.AnonymousClient();
+        using var r = await client.GetAsync("/api/browser/antiforgery", host.Deadline.Token);
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        var body = await r.Content.ReadFromJsonAsync<PreAuthBody>(host.Deadline.Token);
+        Assert.NotNull(body?.PreAuthToken);
+        Assert.True(body!.PreAuthToken.Length > 20);
+    }
+
     // ---- helpers ----
 
     private static async Task<(string? SessionCookie, string? AntiforgeryToken)> LoginAsync(
@@ -184,4 +243,5 @@ public sealed class BrowserAuthTests
     }
 
     private sealed record SessionBody(bool IsAuthenticated, string? AntiforgeryToken);
+    private sealed record PreAuthBody(string? PreAuthToken);
 }

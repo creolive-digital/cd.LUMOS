@@ -27,10 +27,14 @@ public sealed class BrowserApiClient(HttpClient http)
     {
         try
         {
+            // Fetch a pre-auth token before submitting the password (CSRF protection on the login form).
+            var preAuthToken = await GetPreAuthTokenAsync(cancellationToken);
             using var request = new HttpRequestMessage(HttpMethod.Post, "/api/browser/login")
             {
                 Content = JsonContent.Create(new { password })
             };
+            if (preAuthToken is not null)
+                request.Headers.TryAddWithoutValidation("X-Pre-Auth-Token", preAuthToken);
             var response = await http.SendAsync(request, cancellationToken);
             if (!response.IsSuccessStatusCode) return false;
             var info = await response.Content.ReadFromJsonAsync<SessionInfo>(cancellationToken);
@@ -46,11 +50,24 @@ public sealed class BrowserApiClient(HttpClient http)
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, "/api/browser/logout");
+            AddAntiforgery(request);
             await http.SendAsync(request, cancellationToken);
         }
         catch { }
         finally { _antiforgeryToken = null; }
     }
+
+    private async Task<string?> GetPreAuthTokenAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var r = await http.GetFromJsonAsync<PreAuthResponse>("/api/browser/antiforgery", cancellationToken);
+            return r?.PreAuthToken;
+        }
+        catch { return null; }
+    }
+
+    private sealed record PreAuthResponse(string? PreAuthToken);
 
     // --- Conversation API ---
 

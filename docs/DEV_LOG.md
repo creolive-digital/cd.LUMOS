@@ -1,5 +1,37 @@
 # Development journal
 
+## Task03.02 Security Corrections — 2026-12-22
+
+12-section security correction pass on top of the BFF browser authentication implementation (386 tests). All corrections preserve existing test behavior while adding production security controls gated on `browserPort > 0`.
+
+**New files:**
+- `src/Lumos.Cloud/Browser/BrowserGatewayOptions.cs` — `BrowserPort`; `HasBrowserPort`; `IsValidOrigin(HttpContext)`
+- `src/Lumos.Cloud/Browser/BrowserPreAuthStore.cs` — single-use 10-minute pre-login tokens; max 100; evicts expired on generate
+- `tests/Lumos.Tests/BrowserHttpsEnforcementTests.cs` — 6 tests; `browserPort=9999`; `bindHttpsListener=false` prevents port conflict
+
+**Modified files:**
+- `src/Lumos.Cloud/Browser/BrowserSessionStore.cs` — `IdleTimeout=2h`; `_lastAccess` tracking; eviction in `Create`/`Get`/`Remove`
+- `src/Lumos.Cloud/Browser/BrowserEndpoints.cs` — `Secure=true` unconditional; `GET /api/browser/antiforgery`; logout antiforgery; `NoCacheHeaders()`
+- `src/Lumos.Cloud/Browser/BrowserConversationEndpoints.cs` — `ConversationGroupFilter` (cache-control + origin); `NoCacheFilter`
+- `src/Lumos.Cloud/CloudApplication.cs` — `bindHttpsListener` param; HTTPS enforcement middleware; `BrowserGatewayOptions` always registered; `BrowserPreAuthStore` registered; `HasPrivateKey` in `FindDevCertificate`
+- `tests/Lumos.Tests/LocalTestHost.cs` — always `bindHttpsListener: false`; `browserPort` param
+- `tests/Lumos.Tests/BrowserAuthTests.cs` — `LogoutClearsSession` updated; 4 new security tests
+- `src/Lumos.Mobile/Auth/BrowserApiClient.cs` — `LoginAsync` fetches pre-auth token; `LogoutAsync` sends antiforgery
+- `src/Lumos.Mobile/Pages/Login.razor` — `Conversation.ClearLocalState()` on logout
+- `scripts/Verify-MobileConversation.ps1` — `SkipCertificateCheck` removed; `BrowserUrl` default `https://localhost:5141`; pre-auth; Secure cookie check; logout antiforgery; `-TestRateLimiting` switch
+- `scripts/Setup-BrowserAuth.ps1` — ACL failure: `Remove-Item` + `exit 1`; `LUMOS_MOBILE_WWW_ROOT` guidance corrected to published output
+
+**Key design decisions:**
+- Pre-auth tied to `browserPort > 0` to preserve all 21 existing BrowserAuth/BrowserConversation tests (ADR-041)
+- `bindHttpsListener=false` in all test hosts prevents port conflict when dev cert exists on machine (ADR-042)
+- `LogoutClearsSession` test updated to use `BrowserClient(session, token)` after logout antiforgery was added
+
+**Actual executed commands and results:**
+- `dotnet build Lumos.slnx --no-restore --artifacts-path artifacts/task0302/build` — 0 warnings/errors
+- `dotnet test Lumos.slnx --no-build --no-restore --artifacts-path artifacts/task0302/build` — **396 passed, 0 failed/skipped**
+
+BUG-006 through BUG-013 documented in BUG_TRACKER (all FIXED). Task02.04 Codex gate unchanged/OPEN. No commit/push; owner visual sign-off and Verify-MobileConversation.ps1 owner execution remain pending before Task03.03.
+
 ## Task03.01 Final Avatar Integration — 2026-12-22
 
 Owner supplied both exact approved PNG files. All build, test and browser verification steps completed2026-12-22.

@@ -2,6 +2,7 @@
 @inject BrowserApiClient Api
 @inject BrowserAuthenticationStateProvider AuthState
 @inject NavigationManager Navigation
+@inject ConversationState Conversation
 <PageTitle>Sign in · LUMOS</PageTitle>
 <section class="page-heading">
     <span class="eyebrow">PRIVATE BY DESIGN</span>
@@ -82,7 +83,11 @@
     {
         _busy = true;
         StateHasChanged();
-        try { await Api.LogoutAsync(); }
+        try
+        {
+            await Api.LogoutAsync();
+            Conversation.ClearLocalState();
+        }
         finally { _busy = false; AuthState.NotifyLogout(); StateHasChanged(); }
     }
 }

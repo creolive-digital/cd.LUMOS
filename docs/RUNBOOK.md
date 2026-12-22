@@ -21,28 +21,34 @@ Prompts for a password (min 12 chars, uppercase+lowercase+digit+special), hashes
 ### Starting Cloud with browser support
 
 ```powershell
-$env:LUMOS_BROWSER_PORT  = "5141"
-$env:LUMOS_MOBILE_WWW_ROOT = "src\Lumos.Mobile\wwwroot"
+# 1. Publish the Mobile PWA first (required — source wwwroot is not served)
+dotnet publish src\Lumos.Mobile\Lumos.Mobile.csproj -c Release -o artifacts\task0302\mobile-publish
+
+# 2. Set env vars and start Cloud
+$env:LUMOS_BROWSER_PORT    = "5141"
+$env:LUMOS_MOBILE_WWW_ROOT = "artifacts\task0302\mobile-publish\wwwroot"
 dotnet run --project src\Lumos.Cloud\Lumos.Cloud.csproj
 ```
 
 Cloud listens on:
 - `http://127.0.0.1:5140` — owner/agent bearer token endpoints (unchanged)
-- `https://127.0.0.1:5141` — browser session-cookie endpoints + static WASM
+- `https://localhost:5141` — browser session-cookie endpoints + static WASM
 
-Open `https://127.0.0.1:5141` in a browser. Accept the dev certificate if prompted.
+Open `https://localhost:5141` in a browser. Use `localhost` not `127.0.0.1` — the dev certificate SAN matches `localhost`.
 
-**Note:** `LUMOS_MOBILE_WWW_ROOT` points to the development `wwwroot` folder (source). For a published build use the publish output path instead. For best results with service-worker caching, use `dotnet publish` and serve from `artifacts/task0302/publish`.
+**Important:** `LUMOS_MOBILE_WWW_ROOT` must point to the **published** output path, not the source `src\Lumos.Mobile\wwwroot`. Service-worker integrity hashes are computed at publish time and will fail if served from the source directory.
 
 ### Owner verification
 
 After visual inspection of the UI:
 
 ```powershell
-.\scripts\Verify-MobileConversation.ps1 -Password (Read-Host -AsSecureString)
+.\scripts\Verify-MobileConversation.ps1 -Password (Read-Host -AsSecureString) -BrowserUrl https://localhost:5141
 ```
 
-Runs loopback HTTP checks: session endpoint, login/logout, antiforgery enforcement, conversation CRUD, provider health, bearer isolation. Does not modify state, start/stop Cloud, or commit anything.
+Runs HTTPS loopback checks: pre-auth endpoint, session endpoint, login with pre-auth token, logout with antiforgery, Secure cookie attribute, conversation CRUD, provider health, bearer isolation. Use `localhost` not `127.0.0.1`. Does not modify state, start/stop Cloud, or commit anything.
+
+Optional: add `-TestRateLimiting` to run the rate-limit exhaustion test (makes 6 consecutive failed login attempts).
 
 ### Troubleshooting
 
