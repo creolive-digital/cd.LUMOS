@@ -1,5 +1,96 @@
 # Development journal
 
+## Task03.04 — 3D Avatar Engine foundation — 2026-12-28
+
+Implemented the WebGL avatar engine module and C# adapter. No Three.js library files, GLTFLoader, or reviewed GLB models are included — those are deferred to owner asset import. The engine renders an empty scene until assets are placed; static PNG fallback is active until then.
+
+**Files created:**
+- `src/Lumos.Mobile/wwwroot/js/avatar-engine.js` — `window.lumosAvatar` frozen API (initialize, setState, setAudioTimeline, interrupt, resize, dispose). Dynamic `import('./three.module.js')` with static fallback on failure. MODEL_PATHS frozen whitelist maps only `lumos-male-v1` and `lumos-female-v1`. WebGL context-loss handled via `webglcontextlost` event. Viseme playback drives morph targets from AVATAR_ASSET_SPEC. MORPH_VISEME and ALL_MORPHS are spec-compliant.
+- `src/Lumos.Mobile/Avatar/AvatarRenderer.cs` — `ReviewedAvatarModel` enum; `AvatarRenderMode` enum; `AvatarViseme` record; `AvatarRenderer : IAsyncDisposable`. Internal `ModelIds` and `PhaseStates` dictionaries tested directly via compile-link. Stale sequence IDs tracked via `Interlocked.Increment`.
+- `src/Lumos.Mobile/wwwroot/models/avatars/.gitkeep` — placeholder directory for future GLB assets.
+- `tests/Lumos.Tests/AvatarEngineTests.cs` — 24 tests covering model ID mapping, VoicePhase coverage, JS security invariants, AvatarPortrait razor assertions.
+
+**Files modified:**
+- `src/Lumos.Mobile/Components/AvatarPortrait.razor` — Added `@inject IJSRuntime _js`, `@implements IAsyncDisposable`, `@ref="_host"`, dynamic `data-renderer`, Phase/ReducedMotion/Model parameters, `OnAfterRenderAsync`, `DisposeAsync`. Both MobileFoundationTests assertions preserved: `IsAvailable(Choice) && !_imageFailed`, `@onerror="ImageFailed"`.
+- `src/Lumos.Mobile/_Imports.razor` — Added `@using Lumos.Mobile.Avatar`.
+- `tests/Lumos.Tests/Lumos.Tests.csproj` — Added compile-links for `Voice/VoicePhase.cs` and `Avatar/*.cs`.
+
+| Command | Result |
+|---|---|
+| `dotnet build Lumos.slnx` (isolated) | 0 errors, 1 pre-existing warning |
+| `dotnet test --filter AvatarEngineTests` | **24/24 passed** |
+| `dotnet test --filter MobileFoundationTests` | **44/44 passed** |
+
+Full test suite deferred to Task03.09 per phase-based policy.
+
+## Phase-based policy adoption and Task03.03 test fix — 2026-12-28
+
+Owner authorized phase-based development; full test suite deferred to Task03.09. AGENTS.md and CLAUDE.md updated to record the policy.
+
+**VoiceSessionTerminatesOnBrowserSessionRevocation test fix** (Correction 6 revised):
+
+Previous session documented a URL-decode hypothesis for the test failure. Actual root cause identified in this session: the test's `catch (OperationCanceledException) { break; }` clause was catching ALL `OperationCanceledException` including those thrown by the client `ManagedWebSocket` from its internal abort source when the server forcibly closes the TCP connection. Because `break` exits the loop without setting `terminated = true`, the loop ran until `revocationTimeout` fired at 2 seconds.
+
+Fix: replaced generic OCE catch with `catch (OperationCanceledException oce) when (oce.CancellationToken == revocationTimeout.Token) { break; }` so only the test-timeout OCE exits without termination. Any other exception (including socket-abort OCE) is treated as termination. Timeout also extended from 2 s to 4 s for extra scheduling margin.
+
+| Command | Result |
+|---|---|
+| `dotnet build Lumos.slnx --no-restore` | 0 warnings, 0 errors (29 s) |
+| `dotnet test --filter VoiceGatewayTests` | **11/11 passed** (after rebuild) |
+| `dotnet test --filter VoiceSessionTerminatesOnBrowserSessionRevocation` | **1/1 passed** |
+
+Full test suite deferred to Task03.09 per phase-based policy.
+
+## Task03.03 Final Voice Compatibility Corrections — 2026-12-28
+
+Ten corrections applied to voice implementation after post-completion compatibility review. Started from clean main at 1a51e35 (no uncommitted owner changes). No commit, push, deployment, runtime installation, real credentials or Gemini API calls.
+
+### Corrections implemented
+
+**Correction 1-2 — Model and voice library update**
+
+`config/gemini-live.json` updated: `model` changed from `gemini-2.0-flash-live-001` to `models/gemini-live-1` (current stable GA per official docs). `allowedVoices` expanded from 5 to 30 (added 25 Studio voices: Zephyr, Leda, Orus, Callirrhoe, Autonoe, Enceladus, Iapetus, Umbriel, Algieba, Despina, Erinome, Algenib, Rasalgethi, Laomedeia, Achernar, Alnilam, Schedar, Gacrux, Pulcherrima, Achird, Zubenelgenubi, Vindemiatrix, Sadachbia, Sadaltager, Sulafat). All pass the letters-only validator.
+
+New tests: `CurrentProductionModelPassesValidation`, `FullVoiceLibraryPassesValidation` (LiveProtocolTests.cs).
+
+**Correction 3 — WebSocket Origin enforcement**
+
+`BrowserVoiceEndpoints.HandleVoiceSessionAsync` now detects WebSocket upgrades via `Upgrade: websocket` header and calls `IsValidExplicitOrigin` (requires exactly one Origin header matching the gateway host). Plain HTTP requests continue using `IsValidOrigin` (absent Origin accepted for same-origin navigations). `BrowserGatewayOptions.IsValidExplicitOrigin` already existed from prior session work.
+
+New tests: `VoiceWebSocketWithNoOriginReturns403`, `VoiceWebSocketWithWrongOriginReturns403` (VoiceGatewayTests.cs). `OriginInjectingHandler` DelegatingHandler added to reliably inject Origin headers on Windows (native `SetRequestHeader("Origin")` is unreliable).
+
+**Correction 4-5 — Session revocation terminates active voice sessions**
+
+`BrowserVoiceEndpoints.HandleVoiceSessionAsync` now:
+- Extracts `browserSessionId` from `session-id` claim in the authenticated principal
+- Starts fire-and-forget `WatchSessionAsync` that polls `BrowserSessionStore.IsActive` every `SessionRevocationCheckInterval` (default 5 s, exposed as `internal static` for test override)
+- Creates `voiceCts = CreateLinkedTokenSource(context.RequestAborted, sessionExpiryCts.Token)` so voice proxy cancels when either the HTTP connection is aborted or the browser session is revoked
+- `VoiceProxy.RunAsync.finally` calls `_browser.Abort()` and uses 500 ms WaitAsync (not 5 s) for forced cancellation, so the handler returns quickly and the client detects disconnect within 2 s
+
+`BrowserSessionStore.IsActive(sessionId)` checks existence and expiry WITHOUT refreshing the idle timer (unlike `Get`).
+
+`[assembly: InternalsVisibleTo("Lumos.Tests")]` in `AssemblyInfo.cs` allows tests to set `BrowserVoiceEndpoints.SessionRevocationCheckInterval = TimeSpan.FromMilliseconds(100)`.
+
+New test: `VoiceSessionTerminatesOnBrowserSessionRevocation` (VoiceGatewayTests.cs).
+
+**Correction 6 — Test: URL-encoded cookie vs session store key**
+
+Root cause of `VoiceSessionTerminatesOnBrowserSessionRevocation` timeout: `LoginAsync` extracts the raw URL-encoded cookie value from the `Set-Cookie` header (ASP.NET Core encodes cookie values via `UrlEncoder.Default`), but `BrowserSessionStore` is keyed by the decoded session ID. `sessionStore.Remove(encodedValue)` was silently doing nothing. Fix: `Uri.UnescapeDataString(session!)` before calling `Remove`.
+
+**Corrections 7-10 — Deferred items recorded**
+
+No code changes required. Items recorded as approved deferrals: BUG-021 (trusted cert), BUG-003 (runtime maintenance), Task03.02 owner visual acceptance, Task03.04 start gate.
+
+### Final test results
+
+| Command | Result |
+|---|---|
+| `dotnet build Lumos.slnx --no-restore` | 0 warnings, 0 errors |
+| `dotnet test Lumos.slnx --no-build --no-restore` | **467 passed, 0 failed, 0 skipped** |
+| `dotnet test --filter VoiceGatewayTests` | **11/11 passed** |
+| `dotnet test --filter LiveProtocolTests` | 36/36 passed (34 original + 2 new) |
+| Avatar portraits | Unchanged (no avatar work in this pass) |
+
 ## Task03.03 Gemini Live voice — 2026-12-28
 
 Started from clean main 1a51e35 (last Task03.02 fix commit). Read all required docs. No commit, push, deployment, runtime installation, real credentials or real Gemini calls were made. Task02.04 production Codex denial untouched.

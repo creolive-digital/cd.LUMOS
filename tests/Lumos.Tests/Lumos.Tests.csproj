@@ -23,6 +23,8 @@
   <ItemGroup>
     <Compile Include="..\..\src\Lumos.Mobile\Preferences\*.cs" Link="Mobile\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Lumos.Mobile\Avatars\AvatarAssets.cs" Link="Mobile\AvatarAssets.cs" />
+    <Compile Include="..\..\src\Lumos.Mobile\Voice\VoicePhase.cs" Link="Mobile\VoicePhase.cs" />
+    <Compile Include="..\..\src\Lumos.Mobile\Avatar\*.cs" Link="Mobile\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

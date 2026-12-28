@@ -59,21 +59,40 @@ No completion percentage. Conditional avatar placeholders satisfy the explicitly
 | Security gates | Task02.04 Codex gate remains OPEN; production generation disabled |
 | Exit review | Owner visual/exit review pending; Verify-MobileConversation.ps1 owner execution pending |
 
-## Task03.03 acceptance evidence
+## Phase-based development policy — 2026-12-28
+
+Owner authorized phase-based development (see AGENTS.md). Full .NET/JS/regression test suite to run at Task03.09. Task03.04–09 continues without per-subtask acceptance halts. Security controls and existing tests preserved throughout. Deferred testing does not authorize unsafe production execution or deployment.
+
+## Task03.04 implementation notes (2026-12-28)
+
+WebGL avatar engine foundation. Build 0 errors; 24/24 AvatarEngineTests + 44/44 MobileFoundationTests pass. Actual WebGL rendering deferred to owner asset placement (Three.js, GLTFLoader, GLB files).
+
+| Deliverable | Status |
+|---|---|
+| `avatar-engine.js` | Implemented — MODEL_PATHS whitelist; dynamic Three.js import; WebGL scene; viseme playback; context-loss fallback |
+| `AvatarRenderer.cs` | Implemented — ReviewedAvatarModel/VoicePhase/AvatarViseme mappings; IAsyncDisposable; tested via compile-link |
+| `AvatarPortrait.razor` | Updated — WebGL host ref; Phase/ReducedMotion/Model params; static fallback preserved |
+| Owner asset placement | Deferred — `three.module.js`, `three-gltf-loader.module.js`, `lumos-human-*.glb` not included |
+| Browser WebGL execution | Implemented but unverified — static PNG fallback active |
+
+## Task03.03 acceptance evidence (corrected 2026-12-28)
+
+Ten post-completion corrections applied: model updated to `models/gemini-live-1`, voice library expanded to 30, WebSocket Origin enforcement added, session revocation detection added, cleanup timeout tuned, test URL-decode bug fixed. No new features; original avatar portraits unchanged.
 
 | Criterion | Evidence/status |
 |---|---|
 | Existing baseline | Clean main 1a51e35; isolated restore/build; 406 prior tests pass |
 | Brain Live layer | IGeminiLiveClientFactory/IGeminiLiveSession; GeminiLiveClientFactory/GeminiLiveSession; LiveProviderConfiguration/LiveSessionOptions in Lumos.Brain |
-| Cloud voice gateway | VoiceSessionCoordinator (1-10 max, thread-safe); BrowserVoiceEndpoints (/api/browser/voice/session); VoiceProxy class |
+| Cloud voice gateway | VoiceSessionCoordinator (1-10 max, thread-safe); BrowserVoiceEndpoints (/api/browser/voice/session); VoiceProxy class; Origin enforcement; session revocation watch |
 | Mobile voice layer | VoicePhase enum; VoiceState scoped service; JSInvokable callbacks; pcm-capture-processor.js; voice-engine.js |
-| Config | config/gemini-live.json; LUMOS_LIVE_CONFIG env var; Verify-LiveVoice.ps1 |
-| Security | API key server-only; mic requires explicit user action; no audio persistence; HTTPS enforcement |
-| .NET tests | 462 passed, 0 failed (34 LiveProtocol + 14 VoiceSession + 8 VoiceGateway + 406 prior) |
+| Config | config/gemini-live.json (models/gemini-live-1; 30 voices); LUMOS_LIVE_CONFIG env var; Verify-LiveVoice.ps1 |
+| Security | API key server-only; mic requires explicit user action; no audio persistence; HTTPS enforcement; WebSocket Origin enforcement; session revocation terminates active voice sessions |
+| .NET tests | **467 passed, 0 failed** (406 prior + 34 LiveProtocol + 14 VoiceSession + 11 VoiceGateway + 2 model/voice validation) |
 | JS tests | 15 passed, 0 failed (9 prior + 6 voice-engine) |
 | BUG-021 | Trusted cert OPEN; fix requires admin elevation; no bypass made |
-| Documentation | 5 new voice docs + 15 existing docs updated |
-| Exit review | Owner trusted-cert setup, actual Chrome voice session, Verify-LiveVoice.ps1 -AllowApiCharges owner execution pending |
+| BUG-003 | ASP.NET Core runtime 10.0.15 patch deferred; no SDK/runtime change |
+| Documentation | 5 new voice docs + existing docs updated including RUNBOOK/PROGRESS/PHASE_03/DEV_LOG/BUG_TRACKER/VOICE_SECURITY |
+| Exit review | Owner trusted-cert setup, actual Chrome voice session, Verify-LiveVoice.ps1 -AllowApiCharges owner execution pending; no commit/push performed |
 
 ## Proposed tasks and dependencies
 

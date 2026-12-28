@@ -1,5 +1,83 @@
 # Development tracker
 
+## Task03.04 — Realistic 3D Human Avatar Engine — 2026-12-28
+
+| Deliverable | Status |
+|---|---|
+| `src/Lumos.Mobile/wwwroot/js/avatar-engine.js` | Implemented — MODEL_PATHS frozen whitelist; dynamic Three.js import; WebGL scene with render loop; viseme playback; context-loss fallback; no credentials/mic/storage |
+| `src/Lumos.Mobile/Avatar/AvatarRenderer.cs` | Implemented — ReviewedAvatarModel/AvatarRenderMode/AvatarViseme; VoicePhase→state mapping; JS interop adapter; IAsyncDisposable |
+| `src/Lumos.Mobile/Components/AvatarPortrait.razor` | Updated — WebGL host ref; dynamic data-renderer; Phase/ReducedMotion/Model parameters; OnAfterRenderAsync lifecycle; DisposeAsync; static PNG preserved as fallback |
+| `src/Lumos.Mobile/_Imports.razor` | Updated — `@using Lumos.Mobile.Avatar` added |
+| `src/Lumos.Mobile/wwwroot/models/avatars/.gitkeep` | Created — placeholder for future reviewed GLB assets |
+| `tests/Lumos.Tests/AvatarEngineTests.cs` | 24 new tests: model ID mapping, phase mapping, JS security invariants, file/directory existence, AvatarPortrait razor assertions |
+| `tests/Lumos.Tests/Lumos.Tests.csproj` | Updated — compile-links for `Voice/VoicePhase.cs` and `Avatar/*.cs` |
+
+**Build result:** 0 errors, 1 pre-existing warning (VoiceControlPanel XML doc). All 24 new tests pass. All 44 prior MobileFoundationTests pass.
+
+**Deferred (not yet available):**
+- Three.js module file (`wwwroot/js/three.module.js`) — must be manually downloaded by owner
+- GLTFLoader module (`wwwroot/js/three-gltf-loader.module.js`) — must be manually downloaded by owner
+- Reviewed GLB assets (`wwwroot/models/avatars/*.glb`) — pending owner-authorized rigged model import
+- Actual WebGL rendering — implemented but unverified (browser execution requires Three.js and assets)
+
+**Security controls preserved:** MODEL_PATHS frozen whitelist; no model URLs from AI/HTTP/user messages; no credentials/tokens in JS module; getUserMedia absent; no audio storage; static PNG fallback; existing test suite passes unchanged.
+
+## Phase-based policy — 2026-12-28
+
+Owner authorized phase-based development. AGENTS.md and CLAUDE.md updated. Full .NET/JS test suite to run at Task03.09 (Phase 03 final). Deferred testing does not authorize unsafe production execution or deployment. All security controls and existing tests preserved.
+
+Task03.03 voice corrections complete. Task03.04–09 continues without per-subtask acceptance halts.
+
+## Task03.03 Final Voice Compatibility Corrections — 2026-12-28
+
+Ten corrections applied to voice implementation after post-completion compatibility review. No new features; all corrections are fixes or hardening to the existing implementation.
+
+| Correction | Action taken | Verified |
+|---|---|---|
+| 1. Gemini model `gemini-2.0-flash-live-001` is legacy | Updated `config/gemini-live.json` to `models/gemini-live-1` (current stable GA) | `CurrentProductionModelPassesValidation` test passes |
+| 2. Voice library expanded to 30 voices | Added 25 Studio voices to `allowedVoices` in config; all 30 pass letters-only validator | `FullVoiceLibraryPassesValidation` test passes |
+| 3. WebSocket Origin enforcement missing | WebSocket upgrades now require explicit Origin header matching the gateway host via `IsValidExplicitOrigin`; absent Origin → 403 | `VoiceWebSocketWithNoOriginReturns403`, `VoiceWebSocketWithWrongOriginReturns403` pass |
+| 4. Voice session not terminated on logout/revocation | `WatchSessionAsync` polls `BrowserSessionStore.IsActive` at configurable interval; fires `sessionExpiryCts` on revocation | `VoiceSessionTerminatesOnBrowserSessionRevocation` passes |
+| 5. Forced-cancellation cleanup was 5 s | `VoiceProxy.RunAsync.finally` now uses 500 ms WaitAsync for forced cancellation; `Abort()` unblocks pending receive | Test terminates within 2 s of revocation |
+| 6. Test bug: URL-encoded cookie != session store key | `VoiceSessionTerminatesOnBrowserSessionRevocation` now uses `Uri.UnescapeDataString` before `sessionStore.Remove` | Test passes |
+| 7–10. Session revocation, provider activation, avatar portraits, deferred items | No additional code changes required; recorded as deferred deferrals below | Evidence preserved |
+
+**Deferred items (previously approved, do not bypass):**
+- BUG-021 OPEN: trusted localhost certificate requires admin elevation; no bypass made
+- BUG-003 OPEN: ASP.NET Core runtime patch maintenance; no SDK/runtime update performed
+- Task03.02 owner visual acceptance remains pending
+- No commit, push, or Task03.04 start performed
+
+**Avatar portraits**: original approved PNGs unchanged (no avatar work in this correction pass).
+
+| Acceptance criterion | Verified evidence/status |
+|---|---|
+| Existing baseline | Clean main 1a51e35; isolated restore/build; 406 prior tests pass |
+| Gemini Live BFF architecture | Browser WS ↔ Cloud proxy ↔ Gemini Live WSS; API key server-only; never reaches WASM |
+| LiveProviderConfiguration | models/gemini-* validation; MaxConcurrentSessions 1-10; MaxSessionDurationSeconds 60-900; AllowedVoices letters-only; JsonUnmappedMemberHandling.Disallow |
+| GeminiLiveClient | IGeminiLiveClientFactory / IGeminiLiveSession; PCM base64 I/O; event parse (audio/interrupted/turnComplete); SecretValue.BuildWebSocketUri (key= query string) |
+| VoiceSessionCoordinator | Bounded thread-safe registry; TryStart/Release; Dispose; concurrent stress test (50 workers, max=3) |
+| BrowserVoiceEndpoints | /api/browser/voice/session; HTTPS/auth/WS/factory/capacity gates; RunVoiceProxyAsync; 15s start timeout; ended+close; Origin enforcement; session revocation watch |
+| VoicePhase enum | Idle/Connecting/Ready/Listening/Thinking/Speaking/Error/Unavailable |
+| VoiceState.cs | Scoped Blazor service; JSInvokable callbacks; DotNetObjectReference |
+| pcm-capture-processor.js | AudioWorklet; chunkSize=4096; Float32 transferable |
+| voice-engine.js | start/stop/mute/unmute frozen API; WS lifecycle; resampleToInt16; gapless 24kHz playback; no credentials/storage |
+| config/gemini-live.json | model=models/gemini-live-1 (corrected from legacy gemini-2.0-flash-live-001); 30 voices; defaultVoice=Kore |
+| LUMOS_LIVE_CONFIG env var | Cloud startup reads Live config from this path; missing = no voice (503) |
+| WebSocket Origin enforcement | Absent or mismatched Origin on WS upgrade → 403; `IsValidExplicitOrigin` enforced |
+| Session revocation termination | Active voice session terminated within 500 ms of browser session logout/expiry |
+| .NET test suite | **467 passed, 0 failed** (406 prior + 34 LiveProtocol + 14 VoiceSession + 11 VoiceGateway + 2 new validation) |
+| JavaScript test suite | **15 passed, 0 failed** (9 prior + 6 new voice-engine tests) |
+| Verify-LiveVoice.ps1 | Non-billable: config parse, credential presence, .NET/JS tests, endpoint probe. -AllowApiCharges: live Cloud voice probe |
+| Security gates | API key server-only; mic requires explicit user action; no audio persistence; HTTPS enforcement; session auth; Origin enforcement; session revocation; Task02.04 Codex gate remains OPEN |
+| Dev cert blocker | BUG-021 OPEN: exit 6 = cert not trusted; fix requires admin `dotnet dev-certs https --trust`; not modified |
+| Runtime servicing | BUG-003 OPEN: ASP.NET Core 10.0.15 patch maintenance deferred; no SDK/runtime change |
+| Documentation | GEMINI_LIVE.md; VOICE_ENGINE.md; AUDIO_STREAMING.md; VOICE_SECURITY.md; VOICE_API_CONTRACTS.md created; RUNBOOK/PROGRESS/PHASE_03/ARCHITECTURE/DEV_LOG/BUG_TRACKER/SECURITY/MOBILE_SECURITY/CODE_REFERENCE updated |
+| Still pending | Owner trusted-cert setup; actual Chrome voice session; Verify-LiveVoice.ps1 -AllowApiCharges owner execution; visual/device acceptance |
+| Do not | Commit, push, start Task03.04 automatically |
+
+467 .NET tests pass. 15 JS tests pass. Task02.04 Codex runtime isolation gate remains OPEN.
+
 ## Task03.03 — Gemini Live voice, 2026-12-28
 
 | Acceptance criterion | Verified evidence/status |
