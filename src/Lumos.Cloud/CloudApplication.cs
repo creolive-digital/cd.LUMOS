@@ -56,6 +56,7 @@ internal static class CloudApplication
         builder.Services.AddSingleton(credentials);
         builder.Services.AddSingleton(clock ?? TimeProvider.System);
         builder.Services.AddSingleton<TaskCoordinator>();
+        builder.Services.AddSingleton<CapabilityCoordinator>();
         codexOptions ??= new();
         codexOptions.Validate();
         builder.Services.AddSingleton(codexOptions);
@@ -103,6 +104,8 @@ internal static class CloudApplication
             builder.Services.AddScoped<MemoryRetrievalService>();
             if (persistenceConfig.Provider == "sqlserver")
                 builder.Services.AddScoped<IVectorSearchProvider, SqlServerVectorSearchProvider>();
+            builder.Services.AddSingleton<ActionApprovalCoordinator>();
+            builder.Services.AddHostedService<SchedulerService>();
         }
         var authBuilder = builder.Services.AddAuthentication("Local")
             .AddScheme<AuthenticationSchemeOptions, LocalAuthenticationHandler>("Local", _ => { });
@@ -207,6 +210,10 @@ internal static class CloudApplication
                 BrowserProfileEndpoints.Map(app);
                 BrowserMemoryEndpoints.Map(app);
                 BrowserPersistentConversationEndpoints.Map(app);
+                BrowserCapabilityEndpoints.Map(app);
+                BrowserSchedulerEndpoints.Map(app);
+                BrowserWorkflowEndpoints.Map(app);
+                BrowserApprovalEndpoints.Map(app);
             }
         }
         // SPA fallback: unknown routes return index.html for client-side routing (only when WASM is served).

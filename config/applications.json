@@ -1,0 +1,26 @@
+{
+  "applications": [
+    {
+      "id": "notepad",
+      "displayName": "Notepad",
+      "executablePaths": [
+        "%SystemRoot%\\System32\\notepad.exe"
+      ],
+      "workingDirectory": null,
+      "supportedOperations": ["launch", "close", "status"],
+      "launchPermissionLevel": "L2Controlled",
+      "approvedArgTemplates": []
+    },
+    {
+      "id": "calc",
+      "displayName": "Calculator",
+      "executablePaths": [
+        "%SystemRoot%\\System32\\calc.exe"
+      ],
+      "workingDirectory": null,
+      "supportedOperations": ["launch", "close", "status"],
+      "launchPermissionLevel": "L2Controlled",
+      "approvedArgTemplates": []
+    }
+  ]
+}

@@ -16,11 +16,16 @@ internal interface IAgentClient
     Task ReceiveCodexTask(CodexDispatch dispatch);
     /// <summary>Requests cancellation of a correlated owned review.</summary>
     Task CancelCodexTask(CodexCancellation cancellation);
+    /// <summary>Dispatches a validated, policy-checked capability request to the device.</summary>
+    Task ReceiveCapabilityRequest(CapabilityRequest request);
 }
 
 /// <summary>Device-only hub; identity always derives from validated claims.</summary>
 [Authorize(Policy = "Device")]
-internal sealed class AgentHub(TaskCoordinator coordinator, CodexTaskCoordinator codex) : Hub<IAgentClient>
+internal sealed class AgentHub(
+    TaskCoordinator coordinator,
+    CodexTaskCoordinator codex,
+    CapabilityCoordinator? capabilities = null) : Hub<IAgentClient>
 {
     private string Device => Context.User!.FindFirstValue(ClaimTypes.NameIdentifier)!;
 
@@ -39,6 +44,7 @@ internal sealed class AgentHub(TaskCoordinator coordinator, CodexTaskCoordinator
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
         coordinator.Disconnect(Device, Context.ConnectionId);
+        capabilities?.UnregisterDeviceCapabilities(Device);
         await base.OnDisconnectedAsync(exception);
     }
 
@@ -53,4 +59,18 @@ internal sealed class AgentHub(TaskCoordinator coordinator, CodexTaskCoordinator
 
     /// <summary>Records bounded Codex evidence only for the assigned authenticated current connection.</summary>
     public CodexErrorCode ReportCodexUpdate(CodexTaskUpdate? update) => codex.Report(Device, Context.ConnectionId, update);
+
+    /// <summary>Stores capability descriptors reported by this device at registration.</summary>
+    public void RegisterCapabilities(CapabilityDescriptor[]? descriptors)
+    {
+        if (capabilities is null || descriptors is null) return;
+        capabilities.RegisterDeviceCapabilities(Device, descriptors);
+    }
+
+    /// <summary>Records a capability result from the authenticated device connection.</summary>
+    public CapabilityErrorCode ReportCapabilityResult(CapabilityResult? result)
+    {
+        if (capabilities is null) return CapabilityErrorCode.PolicyDisabled;
+        return capabilities.Report(Device, Context.ConnectionId, result);
+    }
 }

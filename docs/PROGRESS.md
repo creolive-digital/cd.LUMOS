@@ -1,5 +1,37 @@
 # Development tracker
 
+## Task05.09 — Phase 05 Final Acceptance — 2026-12-29
+
+| Check | Result |
+|---|---|
+| `dotnet restore` | Success — 0 NU1903 vulnerability warnings (Task05.01 fix applied) |
+| `dotnet build` | **0 errors, 55 warnings** (all pre-existing CA1416 platform + CS1591 doc warnings) |
+| `dotnet test` (680 tests) | **680 passed, 0 failed, 0 skipped** (63 s) |
+| `node --test Verify-MobileShell.mjs` (15 tests) | **15 passed, 0 failed** |
+| Release publish (Blazor WASM) | Succeeded |
+| Lumos.Windows project | Created — Windows capability engine; Agent→Windows dependency |
+| ActionApproval, ScheduledTask, Reminder, Workflow, CapabilityExecution entities | Created in Lumos.Persistence |
+| BrowserCapabilityEndpoints, BrowserApprovalEndpoints, BrowserWorkflowEndpoints, BrowserSchedulerEndpoints | Created in Lumos.Cloud |
+| LumosBottomNavigation.razor | Updated — authenticated Phase 05 secondary nav |
+| AGENTS.md, CLAUDE.md | Phase 05 completion recorded |
+| 15 new doc files | PHASE_05, DEPENDENCY_SECURITY_REVIEW, WINDOWS_CAPABILITY_ENGINE, CAPABILITY_REGISTRY, APPLICATION_CONTROL, FILE_ASSISTANT, FILE_PATH_VALIDATION, SCREEN_AWARENESS, SCHEDULER_ENGINE, REMINDERS, AUTOMATION_ENGINE, ACTION_APPROVAL, ACTION_SECURITY, ACTION_API_CONTRACTS, CODE_REFERENCE_TASK_05 |
+
+**Phase 05 is functionally complete.** No automatic commit or push. Owner must configure `config/applications.json` and `config/workspaces.json`, install and configure Agent with Windows capability support, and perform browser/live verification.
+
+## Phase 05 task summary
+
+| Task | Deliverables | Tests | Status |
+|---|---|---|---|
+| 05.01 NuGet security | `PackageReference Include` overrides in `Lumos.Persistence.csproj`; SQLitePCLRaw 2.1.14; Pkcs/Xml 10.0.16; `Directory.Build.props` Update entries as defense-in-depth | `Phase05PersistenceTests.cs` | Implemented — 0 vulnerability warnings after fix |
+| 05.02 PC status | `system.info`, `system.battery`, `agent.health` capabilities (L1); `BrowserCapabilityEndpoints` listing + polling | `WindowsCapabilityTests.cs` | Implemented |
+| 05.03 Application control | `apps.list/launch/close/status` capabilities (L2); `ApplicationRegistry`; `ApplicationDescriptor` | `WindowsCapabilityTests.cs` | Implemented |
+| 05.04 File assistant | `files.workspaces/list/read/metadata/search` capabilities (L2); `WorkspaceRegistry`; `PathValidator` 8-step pipeline | `Phase05PersistenceTests.cs` + `WindowsCapabilityTests.cs` | Implemented |
+| 05.05 Screen capture | `screen.capture` capability (L3); JPEG in-memory capture; secure-desktop guard; display enumeration | `WindowsCapabilityTests.cs` | Implemented — no-disk guarantee; secure desktop check |
+| 05.06 Automation engine | `WorkflowDefinition` / `WorkflowExecution` / `WorkflowStepExecution` entities; `IWorkflowRepository`; `BrowserWorkflowEndpoints` | `Phase05PersistenceTests.cs` | Implemented |
+| 05.07 Scheduler | `ScheduledTask` entity; `ISchedulerRepository`; `BrowserSchedulerEndpoints`; recurrence rules; missed-run policy | `Phase05PersistenceTests.cs` | Implemented |
+| 05.08 Reminders | `Reminder` entity; `ISchedulerRepository` reminder CRUD; `BrowserSchedulerEndpoints` reminders | `Phase05PersistenceTests.cs` | Implemented |
+| 05.09 Final acceptance | Full suite build + test + publish; 15 new docs; nav menu; security sign-off | — | **Complete** — 680 .NET pass, 15 JS pass, Release publish OK |
+
 ## Task04.09 — Phase 04 Final Acceptance — 2026-12-28
 
 | Check | Result |

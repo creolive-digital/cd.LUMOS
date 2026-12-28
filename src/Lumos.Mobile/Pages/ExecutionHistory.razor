@@ -1,0 +1,100 @@
+@page "/executions"
+@implements IDisposable
+@inject BrowserApiClient Api
+@inject BrowserAuthenticationStateProvider AuthState
+<PageTitle>Execution History · LUMOS</PageTitle>
+<section class="page-heading"><span class="eyebrow">EVIDENCE BEFORE CONFIDENCE</span><h1>Execution history</h1><p>An AI response claiming success is not proof. This is.</p></section>
+<div class="tab-links"><a href="/pc-status">PC Status<Icon Name="arrow" /></a><a href="/capability-settings">Capabilities<Icon Name="arrow" /></a></div>
+<AuthorizeView>
+    <Authorized>
+        @if (_loading)
+        {
+            <div class="loading-state" role="status"><span class="state-orbit orbit-pulse" aria-hidden="true"></span> Loading history…</div>
+        }
+        else if (_executions is null)
+        {
+            <EmptyState IconName="tasks" Title="Could not load history" Description="Check that the Cloud is running and your session is active.">
+                <button class="button secondary" @onclick="LoadAsync">Retry</button>
+            </EmptyState>
+        }
+        else if (_executions.Length == 0)
+        {
+            <EmptyState IconName="tasks" Title="No executions recorded" Description="Capability executions appear here after they complete." />
+        }
+        else
+        {
+            <div class="data-list" role="list">
+                @foreach (var ex in _executions)
+                {
+                    <div class="data-row" role="listitem">
+                        <div class="data-row-main">
+                            <strong class="data-id">@ex.CapabilityId</strong>
+                            <span class="data-meta">@ex.TargetDeviceId · @ex.RequestId.ToString("D")[..8]…</span>
+                            @if (ex.Payload is { Length: > 0 } p)
+                            {
+                                <span class="data-output">@(p.Length > 120 ? p[..120] + "…" : p)</span>
+                            }
+                            @if (ex.ErrorCode is not null)
+                            {
+                                <span class="data-output error">@ex.ErrorCode</span>
+                            }
+                        </div>
+                        <div class="data-row-side">
+                            <span class="status-badge @StatusClass(ex.Status)">@ex.Status</span>
+                            <span class="data-time">@ex.CreatedAtUtc.ToLocalTime().ToString("HH:mm")</span>
+                        </div>
+                    </div>
+                }
+            </div>
+            <p class="data-footer muted small">@_executions.Length execution@(_executions.Length == 1 ? "" : "s") · <button class="text-button" @onclick="LoadAsync">Refresh</button></p>
+        }
+    </Authorized>
+    <NotAuthorized>
+        <EmptyState IconName="lock" Title="Sign in required" Description="Execution history requires an active owner session.">
+            <a class="button" href="/login">Sign in</a>
+        </EmptyState>
+    </NotAuthorized>
+</AuthorizeView>
+@code {
+    private CapabilityExecutionDto[]? _executions;
+    private bool _loading = true;
+
+    private static string StatusClass(string? status) => status switch
+    {
+        "Succeeded" => "status-success",
+        "Failed"    => "status-error",
+        "Cancelled" => "status-expired",
+        "Running"   => "status-running",
+        "Dispatched" => "status-dispatched",
+        _ => "status-neutral"
+    };
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        AuthState.AuthenticationStateChanged += OnAuthChanged;
+        var state = await AuthState.GetAuthenticationStateAsync();
+        if (state.User.Identity?.IsAuthenticated == true) await LoadAsync();
+        else _loading = false;
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        StateHasChanged();
+        var list = await Api.GetCapabilityExecutionsAsync();
+        _executions = list?.Executions ?? [];
+        _loading = false;
+        StateHasChanged();
+    }
+
+    private async void OnAuthChanged(Task<AuthenticationState> _)
+    {
+        var state = await _;
+        if (state.User.Identity?.IsAuthenticated == true) await InvokeAsync(LoadAsync);
+        else { _executions = null; _loading = false; await InvokeAsync(StateHasChanged); }
+    }
+
+    public void Dispose() => AuthState.AuthenticationStateChanged -= OnAuthChanged;
+}

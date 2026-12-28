@@ -1,5 +1,53 @@
 # Architecture — implemented foundation and proposed runtime
 
+## Phase 05 — Lumos.Windows and capability engine (2026-12-28)
+
+Phase 05 adds `Lumos.Windows` as a ninth project and wires it into `Lumos.Agent`. The Windows capability engine runs on the Agent host (a standard Windows user) and executes bounded, policy-checked OS operations in response to capability requests dispatched from Cloud via SignalR.
+
+**Updated project table:**
+
+| Project | Type | References |
+|---|---|---|
+| `src/Lumos.Contracts` | Class library | _(none)_ |
+| `src/Lumos.Brain` | Class library | Contracts, Persistence |
+| `src/Lumos.Cloud` | ASP.NET Core Web API | Brain, Contracts, Persistence |
+| `src/Lumos.Agent` | Console | Contracts, **Windows** |
+| `src/Lumos.Mobile` | Blazor WASM PWA | _(zero project references)_ |
+| `src/Lumos.Persistence` | Class library | Contracts only |
+| `src/Lumos.Windows` | **Class library** | **Contracts, Persistence** |
+| `tests/Lumos.Tests` | xUnit | Cloud, Agent, Brain, Contracts, Persistence, **Windows** |
+| `tools/Lumos.GeminiVerify` | Console (owner-only) | Brain |
+
+Architecture tests verify: Windows → Contracts, Persistence only; Mobile → ∅ unchanged.
+
+**Capability permission levels:**
+
+| Level | Name | Description | Approval |
+|---|---|---|---|
+| L1 | ReadOnly | System info, battery, agent health | None |
+| L2 | Controlled | App launch/close/list, file read/list | Owner auth only |
+| L3 | Sensitive | Screen capture, future file write | Single-use owner approval token |
+| L4 | Restricted | Permanently disabled | Never |
+
+**Capability request lifecycle:**
+1. Browser submits `CapabilityRequest` to Cloud `/api/browser/capabilities/execute`
+2. Cloud `CapabilityCoordinator` validates protocol + dispatches over SignalR to Agent
+3. Agent `WindowsCapabilityExecutor` runs: policy check → 30s timeout → result
+4. Agent reports `CapabilityResult` back over SignalR
+5. Browser polls `/api/browser/capabilities/execution/{requestId}` for the result
+
+**L3 approval flow** (before step 1 above):
+1. Browser requests an approval at `/api/browser/approvals` (creates pending row, `TokenHash = null`)
+2. Owner reviews and approves in Approvals center — Cloud generates 32-byte CSPRNG token, stores SHA-256 hash only, returns raw token once
+3. Browser includes raw token in `CapabilityRequest.ApprovalToken`
+4. `ActionApprovalCoordinator.ValidateAndConsumeAsync` hashes the token, matches the approval record, checks all bindings (capabilityId, deviceId, argumentsHash), atomically consumes it (single-use)
+
+**Automation:**
+- `ScheduledTask` and `Reminder` entities persisted in `Lumos.Persistence`
+- `SchedulerService` (hosted service in Cloud) polls for due tasks/reminders
+- `WorkflowDefinition` stores AI-proposed automation as proposals; must be validated by policy before execution
+- AI-generated workflows remain proposals — never executed as raw scripts or commands
+
 ## Phase 04 — Lumos.Persistence (2026-12-28)
 
 Phase 04 adds `Lumos.Persistence` as an eighth project. It is a class library that owns all EF Core DbContext, entities, repositories and search services.

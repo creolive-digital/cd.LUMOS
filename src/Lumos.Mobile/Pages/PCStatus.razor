@@ -1,0 +1,143 @@
+@page "/pc-status"
+@implements IDisposable
+@inject BrowserApiClient Api
+@inject BrowserAuthenticationStateProvider AuthState
+<PageTitle>PC Status · LUMOS</PageTitle>
+<section class="page-heading"><span class="eyebrow">LIVE SYSTEM SNAPSHOT</span><h1>PC Status</h1><p>Live readings pulled directly from your Windows device.</p></section>
+<div class="tab-links"><a href="/executions">Execution history<Icon Name="arrow" /></a><a href="/capability-settings">Capabilities<Icon Name="arrow" /></a></div>
+<AuthorizeView>
+    <Authorized>
+        @if (_loading)
+        {
+            <div class="loading-state" role="status"><span class="state-orbit orbit-pulse" aria-hidden="true"></span> Fetching system info…</div>
+        }
+        else if (_error is not null)
+        {
+            <div class="error-banner" role="alert">@_error <button class="text-link" @onclick="ClearError">Dismiss</button></div>
+        }
+        <section class="capability-controls">
+            <div class="control-row">
+                <label class="field-label" for="deviceSel">Device</label>
+                <select id="deviceSel" class="field-select" @bind="_deviceId">
+                    <option value="">— select a device —</option>
+                    @foreach (var d in _deviceIds)
+                    {
+                        <option value="@d">@d</option>
+                    }
+                </select>
+                <button class="button" @onclick="FetchStatusAsync" disabled="@(_loading || string.IsNullOrEmpty(_deviceId))">Refresh</button>
+            </div>
+        </section>
+        @if (_result is not null)
+        {
+            <section class="status-cards">
+                <div class="data-list" role="list">
+                    @foreach (var kv in _result)
+                    {
+                        <div class="data-row" role="listitem">
+                            <span class="data-label">@kv.Key</span>
+                            <span class="data-value mono">@kv.Value</span>
+                        </div>
+                    }
+                </div>
+                <p class="data-footer muted small">Snapshot at @_fetchedAt?.ToLocalTime().ToString("HH:mm:ss") · <button class="text-button" @onclick="FetchStatusAsync" disabled="@_loading">Refresh</button></p>
+            </section>
+        }
+        else if (!_loading && _deviceId is not null and not "")
+        {
+            <EmptyState IconName="devices" Title="No data returned" Description="The device may be offline or the capability is unavailable.">
+                <button class="button secondary" @onclick="FetchStatusAsync">Retry</button>
+            </EmptyState>
+        }
+    </Authorized>
+    <NotAuthorized>
+        <EmptyState IconName="lock" Title="Sign in required" Description="PC status requires an active owner session.">
+            <a class="button" href="/login">Sign in</a>
+        </EmptyState>
+    </NotAuthorized>
+</AuthorizeView>
+@code {
+    private string _deviceId = string.Empty;
+    private List<string> _deviceIds = [];
+    private Dictionary<string, string>? _result;
+    private DateTimeOffset? _fetchedAt;
+    private bool _loading = true;
+    private string? _error;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        AuthState.AuthenticationStateChanged += OnAuthChanged;
+        var state = await AuthState.GetAuthenticationStateAsync();
+        if (state.User.Identity?.IsAuthenticated == true) await LoadDevicesAsync();
+        else _loading = false;
+        StateHasChanged();
+    }
+
+    private async Task LoadDevicesAsync()
+    {
+        _loading = true;
+        var devices = await Api.ListDevicesAsync();
+        _deviceIds = devices?.Devices.Select(d => d.DeviceId).ToList() ?? [];
+        if (_deviceIds.Count == 1) _deviceId = _deviceIds[0];
+        _loading = false;
+    }
+
+    private async Task FetchStatusAsync()
+    {
+        if (string.IsNullOrEmpty(_deviceId)) return;
+        _loading = true;
+        _error = null;
+        StateHasChanged();
+        var exec = await Api.SubmitCapabilityAsync(new { capabilityId = "system.info", targetDeviceId = _deviceId, arguments = (object?)null });
+        if (exec is null) { _error = "Could not fetch system info. Check the device is connected."; _loading = false; StateHasChanged(); return; }
+        // Poll up to 10s for completion.
+        for (var i = 0; i < 20; i++)
+        {
+            await Task.Delay(500);
+            var latest = await Api.GetCapabilityExecutionAsync(exec.RequestId);
+            if (latest?.Status is "Succeeded")
+            {
+                _result = ParseResult(latest.Payload);
+                _fetchedAt = latest.CompletedAtUtc ?? DateTimeOffset.UtcNow;
+                _loading = false;
+                StateHasChanged();
+                return;
+            }
+            if (latest?.Status is "Failed" or "Cancelled")
+            {
+                _error = $"Capability execution {latest.Status?.ToLower()}: {latest.ErrorCode}";
+                _loading = false;
+                StateHasChanged();
+                return;
+            }
+        }
+        _error = "Timed out waiting for system info. Try again.";
+        _loading = false;
+        StateHasChanged();
+    }
+
+    private static Dictionary<string, string> ParseResult(string? json)
+    {
+        if (string.IsNullOrEmpty(json)) return [];
+        try
+        {
+            var doc = System.Text.Json.JsonDocument.Parse(json);
+            var result = new Dictionary<string, string>();
+            foreach (var prop in doc.RootElement.EnumerateObject())
+                result[prop.Name] = prop.Value.ToString();
+            return result;
+        }
+        catch { return new Dictionary<string, string> { ["raw"] = json ?? "" }; }
+    }
+
+    private async void OnAuthChanged(Task<AuthenticationState> _)
+    {
+        var state = await _;
+        if (state.User.Identity?.IsAuthenticated == true) await InvokeAsync(LoadDevicesAsync);
+        else { _deviceIds = []; _result = null; _loading = false; await InvokeAsync(StateHasChanged); }
+    }
+
+    private void ClearError() { _error = null; StateHasChanged(); }
+    public void Dispose() => AuthState.AuthenticationStateChanged -= OnAuthChanged;
+}

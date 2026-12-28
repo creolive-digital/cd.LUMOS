@@ -10,6 +10,7 @@ public partial class VoiceControlPanel : ComponentBase, IDisposable
     [Inject] private VoiceState Voice { get; set; } = default!;
     [Inject] private PreferenceStore Preferences { get; set; } = default!;
 
+    /// <inheritdoc/>
     protected override async Task OnInitializedAsync()
     {
         await Preferences.InitializeAsync();

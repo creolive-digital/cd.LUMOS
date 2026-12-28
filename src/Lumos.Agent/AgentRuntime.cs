@@ -1,5 +1,6 @@
 using System.Threading.Channels;
 using Lumos.Contracts;
+using Lumos.Windows.Capabilities;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,16 +19,22 @@ internal sealed class AgentRuntime
     private CancellationToken _stopping;
     private int _started;
     private readonly ICodexRuntime _codex;
+    private readonly CapabilityDispatcher? _capabilityDispatcher;
     internal PingExecutor Executor { get; }
     internal event Action<AgentConnectionInfo>? Registered;
 
-    internal AgentRuntime(AgentSettings settings, ILogger<AgentRuntime> logger, TimeProvider? clock = null, ICodexRuntime? codex = null)
+    internal AgentRuntime(AgentSettings settings, ILogger<AgentRuntime> logger, TimeProvider? clock = null, ICodexRuntime? codex = null, ICapabilityExecutor? capabilityExecutor = null)
     {
         _settings = settings;
         _logger = logger;
         _clock = clock ?? TimeProvider.System;
         _codex = codex ?? new CodexRuntimeManager(settings.DeviceId, new(), clock: _clock);
         Executor = new(settings.DeviceId);
+
+        if (capabilityExecutor is not null)
+            _capabilityDispatcher = new CapabilityDispatcher(settings.DeviceId, capabilityExecutor,
+                logger as ILogger<CapabilityDispatcher> ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<CapabilityDispatcher>.Instance);
+
         _connection = new HubConnectionBuilder()
             .WithUrl(new Uri(settings.CloudAddress, "/agentHub"), options =>
             {
@@ -46,6 +53,9 @@ internal sealed class AgentRuntime
         _connection.On<CodexDispatch>("ReceiveCodexTask", ReceiveCodexAsync);
         _connection.On<CodexCancellation>("CancelCodexTask", async request =>
             { await _codex.CancelAsync(request, _stopping); });
+        // Capability request handler (Phase 05)
+        if (_capabilityDispatcher is not null)
+            _connection.On<CapabilityRequest>("ReceiveCapabilityRequest", ReceiveCapabilityAsync);
         _connection.Reconnected += async _ =>
         {
             try { await RegisterAsync(_stopping); }
@@ -115,6 +125,12 @@ internal sealed class AgentRuntime
             throw new InvalidOperationException("Agent registration rejected.");
         _logger.LogInformation("Agent registered");
         Registered?.Invoke(info);
+        // Report capability descriptors so Cloud can expose them to the browser owner.
+        if (_capabilityDispatcher is not null)
+        {
+            var descriptors = _capabilityDispatcher.GetDescriptors();
+            await _connection.InvokeAsync("RegisterCapabilities", descriptors, deadline.Token);
+        }
         // Reconcile cached results only. Reconnect never calls the tool again.
         foreach (var result in Executor.Results(_clock.GetUtcNow()))
             await ReportAsync(result, deadline.Token);
@@ -171,5 +187,18 @@ internal sealed class AgentRuntime
     {
         var code = await _connection.InvokeAsync<CodexErrorCode>("ReportCodexUpdate", update, cancellationToken);
         _logger.LogInformation("Codex task {TaskId} report response {Code}", update.TaskId, code);
+    }
+
+    private async Task ReceiveCapabilityAsync(CapabilityRequest request)
+    {
+        if (_capabilityDispatcher is null) return;
+        try
+        {
+            var result = await _capabilityDispatcher.DispatchAsync(request, _stopping);
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(_stopping);
+            deadline.CancelAfter(TimeSpan.FromSeconds(10));
+            await _connection.InvokeAsync("ReportCapabilityResult", result, deadline.Token);
+        }
+        catch (Exception) { _logger.LogWarning("Capability result reporting unavailable"); }
     }
 }

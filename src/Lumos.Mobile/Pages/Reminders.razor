@@ -1,0 +1,138 @@
+@page "/reminders"
+@implements IDisposable
+@inject BrowserApiClient Api
+@inject BrowserAuthenticationStateProvider AuthState
+<PageTitle>Reminders · LUMOS</PageTitle>
+<section class="page-heading"><span class="eyebrow">TIME-BASED NOTIFICATIONS</span><h1>Reminders</h1><p>Scheduled reminders delivered by the Cloud at the right time.</p></section>
+<div class="tab-links"><a href="/workflows">Workflows<Icon Name="arrow" /></a></div>
+<AuthorizeView>
+    <Authorized>
+        @if (_error is not null)
+        {
+            <div class="error-banner" role="alert">@_error <button class="text-link" @onclick="ClearError">Dismiss</button></div>
+        }
+        <section class="add-form">
+            <h2 class="section-heading">New reminder</h2>
+            <div class="form-fields">
+                <input type="text" class="field-input" placeholder="Title" @bind="_newTitle" maxlength="200" />
+                <textarea class="field-textarea" placeholder="Body (optional)" @bind="_newBody" rows="2" maxlength="2000"></textarea>
+                <input type="datetime-local" class="field-input" @bind="_newFireAt" />
+                <select class="field-select" @bind="_newRecurrence">
+                    <option value="">Once</option>
+                    <option value="hourly">Hourly</option>
+                    <option value="daily">Daily</option>
+                    <option value="weekly">Weekly</option>
+                    <option value="monthly">Monthly</option>
+                </select>
+                <button class="button" @onclick="CreateAsync" disabled="@(_busy || string.IsNullOrWhiteSpace(_newTitle))">Save</button>
+            </div>
+        </section>
+        @if (_loading)
+        {
+            <div class="loading-state" role="status"><span class="state-orbit orbit-pulse" aria-hidden="true"></span> Loading reminders…</div>
+        }
+        else if (_reminders is null)
+        {
+            <EmptyState IconName="tasks" Title="Could not load reminders" Description="Check that the Cloud is running.">
+                <button class="button secondary" @onclick="LoadAsync">Retry</button>
+            </EmptyState>
+        }
+        else if (_reminders.Length == 0)
+        {
+            <EmptyState IconName="tasks" Title="No reminders" Description="Add a reminder above to be notified at the right time." />
+        }
+        else
+        {
+            <div class="data-list" role="list">
+                @foreach (var r in _reminders)
+                {
+                    <div class="data-row" role="listitem">
+                        <div class="data-row-main">
+                            <strong>@r.Title</strong>
+                            @if (r.Body is not null) { <span class="data-output">@r.Body</span> }
+                            <span class="data-meta">@r.FireAtUtc.ToLocalTime().ToString("d MMM yyyy HH:mm") @(r.RecurrenceRule is not null ? $"· {r.RecurrenceRule}" : "")</span>
+                        </div>
+                        <div class="data-row-side">
+                            <span class="status-badge @(r.IsActive ? "status-running" : "status-neutral")">@(r.IsActive ? "active" : "inactive")</span>
+                            <button class="button small secondary danger" @onclick="() => DeleteAsync(r.Id)" disabled="@_busy">Delete</button>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </Authorized>
+    <NotAuthorized>
+        <EmptyState IconName="lock" Title="Sign in required" Description="Reminder management requires an active owner session.">
+            <a class="button" href="/login">Sign in</a>
+        </EmptyState>
+    </NotAuthorized>
+</AuthorizeView>
+@code {
+    private ReminderDto[]? _reminders;
+    private bool _loading = true;
+    private bool _busy;
+    private string? _error;
+    private string _newTitle = string.Empty;
+    private string _newBody = string.Empty;
+    private DateTime _newFireAt = DateTime.Now.AddHours(1);
+    private string _newRecurrence = string.Empty;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        AuthState.AuthenticationStateChanged += OnAuthChanged;
+        var state = await AuthState.GetAuthenticationStateAsync();
+        if (state.User.Identity?.IsAuthenticated == true) await LoadAsync();
+        else _loading = false;
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        StateHasChanged();
+        var list = await Api.GetRemindersAsync();
+        _reminders = list?.Reminders ?? [];
+        _loading = false;
+        StateHasChanged();
+    }
+
+    private async Task CreateAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_newTitle)) return;
+        _busy = true; _error = null; StateHasChanged();
+        var body = new
+        {
+            title = _newTitle.Trim(),
+            body = string.IsNullOrWhiteSpace(_newBody) ? null : _newBody.Trim(),
+            fireAtUtc = new DateTimeOffset(_newFireAt, TimeZoneInfo.Local.GetUtcOffset(_newFireAt)),
+            recurrenceRule = string.IsNullOrEmpty(_newRecurrence) ? null : _newRecurrence
+        };
+        var result = await Api.CreateReminderAsync(body);
+        if (result is not null)
+        {
+            _newTitle = string.Empty; _newBody = string.Empty; _newFireAt = DateTime.Now.AddHours(1); _newRecurrence = string.Empty;
+            await LoadAsync();
+        }
+        else { _error = "Could not create reminder."; }
+        _busy = false; StateHasChanged();
+    }
+
+    private async Task DeleteAsync(Guid id)
+    {
+        _busy = true; StateHasChanged();
+        await Api.DeleteReminderAsync(id);
+        await LoadAsync();
+        _busy = false; StateHasChanged();
+    }
+
+    private async void OnAuthChanged(Task<AuthenticationState> _)
+    {
+        var state = await _;
+        if (state.User.Identity?.IsAuthenticated == true) await InvokeAsync(LoadAsync);
+        else { _reminders = null; _loading = false; await InvokeAsync(StateHasChanged); }
+    }
+
+    private void ClearError() { _error = null; StateHasChanged(); }
+    public void Dispose() => AuthState.AuthenticationStateChanged -= OnAuthChanged;
+}

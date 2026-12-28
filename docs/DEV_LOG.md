@@ -1,5 +1,55 @@
 # Development journal
 
+## Phase 05 — Task05.01–05.09 implementation — 2026-12-28
+
+### Task05.01 — NuGet security overrides
+
+**Problem**: `PackageReference Update` in `Directory.Build.props` did not resolve NuGet vulnerability advisories for `SQLitePCLRaw.lib.e_sqlite3` (≤2.1.11), `System.Security.Cryptography.Pkcs` (≤10.0.0), `System.Security.Cryptography.Xml` (≤10.0.0). Root cause: `Lumos.Brain.csproj` has zero direct NuGet references; `PackageReference Update` has no items to modify.
+
+**Fix**: Added `PackageReference Include` overrides in `Lumos.Persistence.csproj` for all vulnerable packages: SQLitePCLRaw suite → 2.1.14; Pkcs + Xml → 10.0.16 (latest 10.x patch determined by querying NuGet API). `Directory.Build.props` Update entries retained as defense-in-depth.
+
+**Result**: 0 NU1903 advisory warnings after `dotnet restore`.
+
+### Task05.02–05.05 — Windows capability engine
+
+**New project `src/Lumos.Windows/`** (references Contracts only):
+- `IWindowsCapability`, `CapabilityException`, `CapabilityExecutionContext`
+- `WindowsCapabilityRegistry`, `WindowsCapabilityPolicy`, `WindowsCapabilityExecutor`
+- `ICapabilityRegistry`, `ICapabilityPolicy`, `ICapabilityExecutor`
+- `System/`: `SystemInfoCapability` (WMI), `BatteryCapability`, `AgentHealthCapability`
+- `Applications/`: `ApplicationDescriptor`, `ApplicationRegistry`, `ListApplicationsCapability`, `LaunchApplicationCapability`, `CloseApplicationCapability`, `ApplicationStatusCapability`
+- `Files/`: `WorkspaceDescriptor`, `WorkspaceRegistry`, `PathValidator`, `PathValidationException`, `ListWorkspacesCapability`, `ListDirectoryCapability`, `ReadFileCapability`, `FileMetadataCapability`, `SearchFilesCapability`
+- `Screen/`: `ScreenCaptureCapability` (L3; `IsSecureDesktopActive` guard; in-memory JPEG only; `MaxDimension = 2560`)
+- `WindowsServiceExtensions.AddWindowsCapabilities()`
+
+**Agent adds reference to Lumos.Windows.** Architecture test guard updated for `Agent → Windows`.
+
+### Task05.06–05.08 — Automation and scheduler entities
+
+**New entities in `Lumos.Persistence`**: `ScheduledTask`, `Reminder`, `WorkflowDefinition`, `WorkflowExecution`, `WorkflowStepExecution`, `CapabilityExecution`, `ExecutionAuditLog`, `ActionApproval`.
+
+**New repositories**: `ISchedulerRepository`/`SchedulerRepository`, `IWorkflowRepository`/`WorkflowRepository`, `ICapabilityExecutionRepository`/`CapabilityExecutionRepository`, `IActionApprovalRepository`/`ActionApprovalRepository`.
+
+**SQLite UNIQUE index note**: `ActionApproval.TokenHash` UNIQUE index allows multiple NULLs (pending records before approval). Enforced by explicit index name in `OnModelCreating`.
+
+**EF Core notes**: `DateTimeOffset.UtcNow` captured to local variable before LINQ WHERE (EF Core cannot translate property access inside queries). `ChangeTracker.Clear()` required after `ExecuteUpdateAsync` before subsequent verification reads.
+
+### Task05.06 — Action approval coordinator
+
+`ActionApprovalCoordinator` in `Lumos.Cloud`: 32-byte CSPRNG token → SHA-256 hash stored only. Argument binding hash: sorted `key=value&...` → SHA-256 → hex. Single-use enforced by atomic `ConsumeAsync`. TTL = 15 minutes.
+
+### New Cloud endpoints
+
+`BrowserCapabilityEndpoints`, `BrowserApprovalEndpoints`, `BrowserWorkflowEndpoints`, `BrowserSchedulerEndpoints` — all under `/api/browser/` with `BrowserOwner` auth.
+
+### Mobile nav update
+
+`LumosBottomNavigation.razor` — added `<AuthorizeView><Authorized>` section with `pc-controls-navigation` secondary nav (9 Phase 05 page links).
+
+### Documentation
+
+15 new docs created: PHASE_05.md, DEPENDENCY_SECURITY_REVIEW.md, WINDOWS_CAPABILITY_ENGINE.md, CAPABILITY_REGISTRY.md, APPLICATION_CONTROL.md, FILE_ASSISTANT.md, FILE_PATH_VALIDATION.md, SCREEN_AWARENESS.md, SCHEDULER_ENGINE.md, REMINDERS.md, AUTOMATION_ENGINE.md, ACTION_APPROVAL.md, ACTION_SECURITY.md, ACTION_API_CONTRACTS.md, CODE_REFERENCE_TASK_05.md.
+
 ## Task04.09 — Phase 04 Final Acceptance — 2026-12-28
 
 Full suite run per Autonomous Full-Phase Development Policy.

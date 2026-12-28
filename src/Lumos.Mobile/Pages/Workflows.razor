@@ -1,0 +1,99 @@
+@page "/workflows"
+@implements IDisposable
+@inject BrowserApiClient Api
+@inject BrowserAuthenticationStateProvider AuthState
+<PageTitle>Workflows · LUMOS</PageTitle>
+<section class="page-heading"><span class="eyebrow">REGISTERED SEQUENCES ONLY</span><h1>Workflows</h1><p>AI-generated workflow proposals must be validated before execution. Only compiled, registered capabilities may be referenced.</p></section>
+<div class="tab-links"><a href="/reminders">Reminders<Icon Name="arrow" /></a></div>
+<AuthorizeView>
+    <Authorized>
+        @if (_error is not null)
+        {
+            <div class="error-banner" role="alert">@_error <button class="text-link" @onclick="ClearError">Dismiss</button></div>
+        }
+        @if (_loading)
+        {
+            <div class="loading-state" role="status"><span class="state-orbit orbit-pulse" aria-hidden="true"></span> Loading workflows…</div>
+        }
+        else if (_definitions is null)
+        {
+            <EmptyState IconName="tasks" Title="Could not load workflows" Description="Check that the Cloud is running.">
+                <button class="button secondary" @onclick="LoadAsync">Retry</button>
+            </EmptyState>
+        }
+        else if (_definitions.Length == 0)
+        {
+            <EmptyState IconName="tasks" Title="No workflows defined" Description="Workflow definitions are registered via the API. AI proposals require policy validation before appearing here." />
+        }
+        else
+        {
+            <div class="data-list" role="list">
+                @foreach (var d in _definitions)
+                {
+                    <div class="data-row" role="listitem">
+                        <div class="data-row-main">
+                            <strong>@d.Name</strong>
+                            @if (d.Description is not null) { <span class="data-output">@d.Description</span> }
+                            <span class="data-meta">@d.StepCount step@(d.StepCount == 1 ? "" : "s") · max @d.MaxDurationSeconds s</span>
+                        </div>
+                        <div class="data-row-side">
+                            <span class="status-badge @(d.IsActive ? "status-running" : "status-neutral")">@(d.IsActive ? "active" : "inactive")</span>
+                            <button class="button small secondary danger" @onclick="() => DeleteAsync(d.Id)" disabled="@_busy">Delete</button>
+                        </div>
+                    </div>
+                }
+            </div>
+            <p class="data-footer muted small">@_definitions.Length definition@(_definitions.Length == 1 ? "" : "s") · <button class="text-button" @onclick="LoadAsync">Refresh</button></p>
+        }
+        <p class="muted small page-note">Raw AI-generated scripts, shell commands, and arbitrary code are never executed. All workflows reference only compiled, registered capabilities.</p>
+    </Authorized>
+    <NotAuthorized>
+        <EmptyState IconName="lock" Title="Sign in required" Description="Workflow management requires an active owner session.">
+            <a class="button" href="/login">Sign in</a>
+        </EmptyState>
+    </NotAuthorized>
+</AuthorizeView>
+@code {
+    private WorkflowDefinitionDto[]? _definitions;
+    private bool _loading = true;
+    private bool _busy;
+    private string? _error;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        AuthState.AuthenticationStateChanged += OnAuthChanged;
+        var state = await AuthState.GetAuthenticationStateAsync();
+        if (state.User.Identity?.IsAuthenticated == true) await LoadAsync();
+        else _loading = false;
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        StateHasChanged();
+        var list = await Api.GetWorkflowDefinitionsAsync();
+        _definitions = list?.Definitions ?? [];
+        _loading = false;
+        StateHasChanged();
+    }
+
+    private async Task DeleteAsync(Guid id)
+    {
+        _busy = true; StateHasChanged();
+        await Api.DeleteWorkflowDefinitionAsync(id);
+        await LoadAsync();
+        _busy = false; StateHasChanged();
+    }
+
+    private async void OnAuthChanged(Task<AuthenticationState> _)
+    {
+        var state = await _;
+        if (state.User.Identity?.IsAuthenticated == true) await InvokeAsync(LoadAsync);
+        else { _definitions = null; _loading = false; await InvokeAsync(StateHasChanged); }
+    }
+
+    private void ClearError() { _error = null; StateHasChanged(); }
+    public void Dispose() => AuthState.AuthenticationStateChanged -= OnAuthChanged;
+}

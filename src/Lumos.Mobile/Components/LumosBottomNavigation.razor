@@ -5,3 +5,18 @@
     <NavLink href="/tasks"><Icon Name="tasks" /><span>Tasks</span></NavLink>
     <NavLink href="/settings"><Icon Name="settings" /><span>Settings</span></NavLink>
 </nav>
+<AuthorizeView>
+    <Authorized>
+        <nav class="pc-controls-navigation" aria-label="PC Control">
+            <NavLink href="/pc-status"><Icon Name="monitor" /><span>PC</span></NavLink>
+            <NavLink href="/applications"><Icon Name="apps" /><span>Apps</span></NavLink>
+            <NavLink href="/workspaces"><Icon Name="folder" /><span>Files</span></NavLink>
+            <NavLink href="/reminders"><Icon Name="bell" /><span>Reminders</span></NavLink>
+            <NavLink href="/workflows"><Icon Name="workflow" /><span>Workflows</span></NavLink>
+            <NavLink href="/executions"><Icon Name="history" /><span>History</span></NavLink>
+            <NavLink href="/capability-settings"><Icon Name="shield" /><span>Caps</span></NavLink>
+            <NavLink href="/screenshot"><Icon Name="screenshot" /><span>Screen</span></NavLink>
+            <NavLink href="/approvals"><Icon Name="check-circle" /><span>Approvals</span></NavLink>
+        </nav>
+    </Authorized>
+</AuthorizeView>

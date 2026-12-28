@@ -310,6 +310,219 @@ public sealed class BrowserApiClient(HttpClient http)
         catch { return false; }
     }
 
+    // --- Phase 05: Capabilities ---
+
+    /// <summary>Lists capabilities for a device; returns null on failure.</summary>
+    public async Task<CapabilityListDto?> GetCapabilitiesAsync(string deviceId, CancellationToken cancellationToken = default)
+    {
+        try { return await http.GetFromJsonAsync<CapabilityListDto>($"/api/browser/capabilities?deviceId={Uri.EscapeDataString(deviceId)}", cancellationToken); }
+        catch { return null; }
+    }
+
+    /// <summary>Lists recent capability executions; returns null on failure.</summary>
+    public async Task<CapabilityExecutionListDto?> GetCapabilityExecutionsAsync(CancellationToken cancellationToken = default)
+    {
+        try { return await http.GetFromJsonAsync<CapabilityExecutionListDto>("/api/browser/capabilities/executions", cancellationToken); }
+        catch { return null; }
+    }
+
+    /// <summary>Gets a capability execution by request ID; returns null on failure.</summary>
+    public async Task<CapabilityExecutionDto?> GetCapabilityExecutionAsync(Guid requestId, CancellationToken cancellationToken = default)
+    {
+        try { return await http.GetFromJsonAsync<CapabilityExecutionDto>($"/api/browser/capabilities/executions/{requestId}", cancellationToken); }
+        catch { return null; }
+    }
+
+    /// <summary>Submits a capability execution request; returns the created execution or null on failure.</summary>
+    public async Task<CapabilityExecutionDto?> SubmitCapabilityAsync(object body, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var request = AuthorizedPost("/api/browser/capabilities/submit", body);
+            var response = await http.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode) return null;
+            return await response.Content.ReadFromJsonAsync<CapabilityExecutionDto>(cancellationToken);
+        }
+        catch { return null; }
+    }
+
+    // --- Phase 05: Scheduler ---
+
+    /// <summary>Lists scheduled tasks; returns null on failure.</summary>
+    public async Task<ScheduledTaskListDto?> GetScheduledTasksAsync(CancellationToken cancellationToken = default)
+    {
+        try { return await http.GetFromJsonAsync<ScheduledTaskListDto>("/api/browser/scheduler/tasks", cancellationToken); }
+        catch { return null; }
+    }
+
+    /// <summary>Creates a scheduled task; returns the created task or null on failure.</summary>
+    public async Task<ScheduledTaskDto?> CreateScheduledTaskAsync(object body, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var request = AuthorizedPost("/api/browser/scheduler/tasks", body);
+            var response = await http.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode) return null;
+            return await response.Content.ReadFromJsonAsync<ScheduledTaskDto>(cancellationToken);
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Updates a scheduled task; returns the updated task or null on failure.</summary>
+    public async Task<ScheduledTaskDto?> UpdateScheduledTaskAsync(Guid id, object body, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var request = AuthorizedPut($"/api/browser/scheduler/tasks/{id}", body);
+            var response = await http.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode) return null;
+            return await response.Content.ReadFromJsonAsync<ScheduledTaskDto>(cancellationToken);
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Deletes a scheduled task; returns true on success.</summary>
+    public async Task<bool> DeleteScheduledTaskAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Delete, $"/api/browser/scheduler/tasks/{id}");
+            AddAntiforgery(request);
+            var response = await http.SendAsync(request, cancellationToken);
+            return response.IsSuccessStatusCode;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>Lists reminders; returns null on failure.</summary>
+    public async Task<ReminderListDto?> GetRemindersAsync(CancellationToken cancellationToken = default)
+    {
+        try { return await http.GetFromJsonAsync<ReminderListDto>("/api/browser/scheduler/reminders", cancellationToken); }
+        catch { return null; }
+    }
+
+    /// <summary>Creates a reminder; returns the created reminder or null on failure.</summary>
+    public async Task<ReminderDto?> CreateReminderAsync(object body, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var request = AuthorizedPost("/api/browser/scheduler/reminders", body);
+            var response = await http.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode) return null;
+            return await response.Content.ReadFromJsonAsync<ReminderDto>(cancellationToken);
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Updates a reminder; returns the updated reminder or null on failure.</summary>
+    public async Task<ReminderDto?> UpdateReminderAsync(Guid id, object body, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var request = AuthorizedPut($"/api/browser/scheduler/reminders/{id}", body);
+            var response = await http.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode) return null;
+            return await response.Content.ReadFromJsonAsync<ReminderDto>(cancellationToken);
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Deletes a reminder; returns true on success.</summary>
+    public async Task<bool> DeleteReminderAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Delete, $"/api/browser/scheduler/reminders/{id}");
+            AddAntiforgery(request);
+            var response = await http.SendAsync(request, cancellationToken);
+            return response.IsSuccessStatusCode;
+        }
+        catch { return false; }
+    }
+
+    // --- Phase 05: Workflows ---
+
+    /// <summary>Lists workflow definitions; returns null on failure.</summary>
+    public async Task<WorkflowDefinitionListDto?> GetWorkflowDefinitionsAsync(CancellationToken cancellationToken = default)
+    {
+        try { return await http.GetFromJsonAsync<WorkflowDefinitionListDto>("/api/browser/workflows", cancellationToken); }
+        catch { return null; }
+    }
+
+    /// <summary>Creates a workflow definition; returns the created definition or null on failure.</summary>
+    public async Task<WorkflowDefinitionDto?> CreateWorkflowDefinitionAsync(object body, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var request = AuthorizedPost("/api/browser/workflows", body);
+            var response = await http.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode) return null;
+            return await response.Content.ReadFromJsonAsync<WorkflowDefinitionDto>(cancellationToken);
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Deletes a workflow definition; returns true on success.</summary>
+    public async Task<bool> DeleteWorkflowDefinitionAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Delete, $"/api/browser/workflows/{id}");
+            AddAntiforgery(request);
+            var response = await http.SendAsync(request, cancellationToken);
+            return response.IsSuccessStatusCode;
+        }
+        catch { return false; }
+    }
+
+    // --- Phase 05: Approvals ---
+
+    /// <summary>Lists pending action approval requests; returns null on failure.</summary>
+    public async Task<ActionApprovalListDto?> GetPendingApprovalsAsync(CancellationToken cancellationToken = default)
+    {
+        try { return await http.GetFromJsonAsync<ActionApprovalListDto>("/api/browser/approvals", cancellationToken); }
+        catch { return null; }
+    }
+
+    /// <summary>Lists recent (resolved) action approvals; returns null on failure.</summary>
+    public async Task<ActionApprovalListDto?> GetRecentApprovalsAsync(CancellationToken cancellationToken = default)
+    {
+        try { return await http.GetFromJsonAsync<ActionApprovalListDto>("/api/browser/approvals/recent", cancellationToken); }
+        catch { return null; }
+    }
+
+    /// <summary>Gets a specific approval request by ID; returns null on failure.</summary>
+    public async Task<ActionApprovalDto?> GetApprovalAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        try { return await http.GetFromJsonAsync<ActionApprovalDto>($"/api/browser/approvals/{id}", cancellationToken); }
+        catch { return null; }
+    }
+
+    /// <summary>Approves an action and returns the single-use token; returns null on failure.</summary>
+    public async Task<ApproveActionResponse?> ApproveActionAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var request = AuthorizedPost($"/api/browser/approvals/{id}/approve", new { });
+            var response = await http.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode) return null;
+            return await response.Content.ReadFromJsonAsync<ApproveActionResponse>(cancellationToken);
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Denies an action approval request; returns true on success.</summary>
+    public async Task<bool> DenyActionAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var request = AuthorizedPost($"/api/browser/approvals/{id}/deny", new { });
+            var response = await http.SendAsync(request, cancellationToken);
+            return response.IsSuccessStatusCode;
+        }
+        catch { return false; }
+    }
+
     private HttpRequestMessage AuthorizedPut(string path, object body)
     {
         var request = new HttpRequestMessage(HttpMethod.Put, path) { Content = JsonContent.Create(body) };

@@ -1,5 +1,50 @@
 # Setup and operations runbook
 
+## Phase 05 — Windows capability engine setup
+
+### Application registry (config/applications.json)
+
+The `apps.*` capabilities require an application registry. A minimal example ships at `config/applications.json`. Edit it to add or remove permitted applications. Unknown keys fail closed.
+
+```powershell
+# Verify config is valid JSON before starting Agent:
+Get-Content config/applications.json | ConvertFrom-Json | Out-Null
+Write-Host "applications.json valid"
+```
+
+### Workspace registry (config/workspaces.json)
+
+The `files.*` capabilities require a workspace registry. A minimal example ships at `config/workspaces.json`. Workspaces have a `localPath`, `allowedExtensions` list, and `allowWrite` flag (default false).
+
+```powershell
+# Verify config is valid JSON:
+Get-Content config/workspaces.json | ConvertFrom-Json | Out-Null
+Write-Host "workspaces.json valid"
+```
+
+### Capability permissions
+
+| Capability IDs | Level | Approval required |
+|---|---|---|
+| `system.info`, `system.battery`, `agent.health` | L1 ReadOnly | None |
+| `apps.list`, `apps.launch`, `apps.close`, `apps.status` | L2 Controlled | Owner auth only |
+| `files.list`, `files.read`, `files.workspaces`, `files.metadata`, `files.search` | L2 Controlled | Owner auth only |
+| `screen.capture` | L3 Sensitive | Single-use approval token |
+
+L4 capabilities are permanently disabled and cannot be enabled.
+
+### Complete Phase 05 test run
+
+```powershell
+dotnet restore Lumos.slnx --artifacts-path artifacts/task0509/build
+dotnet build Lumos.slnx --no-restore --artifacts-path artifacts/task0509/build
+dotnet test Lumos.slnx --no-build --no-restore --artifacts-path artifacts/task0509/build --logger 'console;verbosity=minimal'
+node --test scripts/Verify-MobileShell.mjs
+dotnet publish src/Lumos.Mobile/Lumos.Mobile.csproj -c Release --no-restore --artifacts-path artifacts/task0509/build -o artifacts/task0509/publish
+```
+
+Expected: 680 .NET pass, 15 JS pass, 0 failures, 0 NuGet vulnerability advisories.
+
 ## Phase 04 — Persistence, memory and embedding setup
 
 ### Database initialization

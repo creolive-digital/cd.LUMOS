@@ -1,0 +1,126 @@
+@page "/applications"
+@implements IDisposable
+@inject BrowserApiClient Api
+@inject BrowserAuthenticationStateProvider AuthState
+<PageTitle>Applications · LUMOS</PageTitle>
+<section class="page-heading"><span class="eyebrow">REGISTERED APPS ONLY</span><h1>Applications</h1><p>Launch and close apps from your registered allowlist. Arbitrary execution is not permitted.</p></section>
+<AuthorizeView>
+    <Authorized>
+        @if (_error is not null)
+        {
+            <div class="error-banner" role="alert">@_error <button class="text-link" @onclick="ClearError">Dismiss</button></div>
+        }
+        <section class="capability-controls">
+            <div class="control-row">
+                <label class="field-label" for="appDeviceSel">Device</label>
+                <select id="appDeviceSel" class="field-select" @bind="_deviceId">
+                    <option value="">— select a device —</option>
+                    @foreach (var d in _deviceIds)
+                    {
+                        <option value="@d">@d</option>
+                    }
+                </select>
+            </div>
+            @if (!string.IsNullOrEmpty(_deviceId))
+            {
+                <div class="control-row">
+                    <label class="field-label" for="appIdInput">App ID</label>
+                    <input id="appIdInput" type="text" class="field-input" placeholder="e.g. notepad" @bind="_appId" />
+                </div>
+                <div class="control-row">
+                    <button class="button" @onclick="LaunchAsync" disabled="@(_busy || string.IsNullOrWhiteSpace(_appId))">Launch</button>
+                    <button class="button secondary" @onclick="CloseAsync" disabled="@(_busy || string.IsNullOrWhiteSpace(_appId))">Close</button>
+                    <button class="button secondary" @onclick="ListAsync" disabled="@_busy">List running</button>
+                </div>
+            }
+        </section>
+        @if (_loading)
+        {
+            <div class="loading-state" role="status"><span class="state-orbit orbit-pulse" aria-hidden="true"></span> Working…</div>
+        }
+        else if (_resultLines?.Length > 0)
+        {
+            <section class="app-result">
+                <div class="data-list mono" role="list">
+                    @foreach (var line in _resultLines)
+                    {
+                        <div class="data-row" role="listitem"><span>@line</span></div>
+                    }
+                </div>
+            </section>
+        }
+        <p class="muted small page-note">Only apps registered in <code>config/applications.json</code> can be launched. Arbitrary paths are rejected by the allowlist.</p>
+    </Authorized>
+    <NotAuthorized>
+        <EmptyState IconName="lock" Title="Sign in required" Description="Application control requires an active owner session.">
+            <a class="button" href="/login">Sign in</a>
+        </EmptyState>
+    </NotAuthorized>
+</AuthorizeView>
+@code {
+    private string _deviceId = string.Empty;
+    private string _appId = string.Empty;
+    private List<string> _deviceIds = [];
+    private string[]? _resultLines;
+    private bool _loading;
+    private bool _busy;
+    private string? _error;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        AuthState.AuthenticationStateChanged += OnAuthChanged;
+        var state = await AuthState.GetAuthenticationStateAsync();
+        if (state.User.Identity?.IsAuthenticated == true) await LoadDevicesAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadDevicesAsync()
+    {
+        var devices = await Api.ListDevicesAsync();
+        _deviceIds = devices?.Devices.Select(d => d.DeviceId).ToList() ?? [];
+        if (_deviceIds.Count == 1) _deviceId = _deviceIds[0];
+    }
+
+    private Task LaunchAsync() => RunCapabilityAsync("apps.launch", new Dictionary<string, string> { ["appId"] = _appId });
+    private Task CloseAsync() => RunCapabilityAsync("apps.close", new Dictionary<string, string> { ["appId"] = _appId });
+    private Task ListAsync() => RunCapabilityAsync("apps.list", null);
+
+    private async Task RunCapabilityAsync(string capabilityId, Dictionary<string, string>? arguments)
+    {
+        _busy = true;
+        _loading = true;
+        _error = null;
+        _resultLines = null;
+        StateHasChanged();
+        var exec = await Api.SubmitCapabilityAsync(new { capabilityId, targetDeviceId = _deviceId, arguments });
+        if (exec is null) { _error = "Failed to submit capability request."; _busy = false; _loading = false; StateHasChanged(); return; }
+        for (var i = 0; i < 20; i++)
+        {
+            await Task.Delay(500);
+            var latest = await Api.GetCapabilityExecutionAsync(exec.RequestId);
+            if (latest?.Status is "Succeeded")
+            {
+                _resultLines = (latest.Payload ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+                _busy = false; _loading = false; StateHasChanged(); return;
+            }
+            if (latest?.Status is "Failed" or "Cancelled")
+            {
+                _error = $"Execution {latest.Status?.ToLower()}: {latest.ErrorCode}";
+                _busy = false; _loading = false; StateHasChanged(); return;
+            }
+        }
+        _error = "Timed out. The request may still be running — check execution history.";
+        _busy = false; _loading = false; StateHasChanged();
+    }
+
+    private async void OnAuthChanged(Task<AuthenticationState> _)
+    {
+        var state = await _;
+        if (state.User.Identity?.IsAuthenticated == true) await InvokeAsync(LoadDevicesAsync);
+        else { _deviceIds = []; _loading = false; await InvokeAsync(StateHasChanged); }
+    }
+
+    private void ClearError() { _error = null; StateHasChanged(); }
+    public void Dispose() => AuthState.AuthenticationStateChanged -= OnAuthChanged;
+}

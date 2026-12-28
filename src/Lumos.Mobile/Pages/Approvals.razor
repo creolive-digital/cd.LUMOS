@@ -1,6 +1,154 @@
 @page "/approvals"
+@implements IDisposable
+@inject BrowserApiClient Api
+@inject BrowserAuthenticationStateProvider AuthState
 <PageTitle>Approvals · LUMOS</PageTitle>
-<section class="page-heading"><span class="eyebrow">YOU HAVE THE FINAL SAY</span><h1>Owner approvals</h1><p>A model suggestion never grants permission.</p></section>
-<EmptyState IconName="shield" Label="OWNER SIGN-IN REQUIRED · NOT CONNECTED" Title="No approval data loaded" Description="This preview cannot approve, reject or cancel tasks. Existing server-side Owner authorization remains unchanged. Codex execution stays disabled while its isolation acceptance gate is open.">
-    <span class="availability-note">Secure task and approval UI integration · Task 03.08</span>
-</EmptyState>
+<section class="page-heading"><span class="eyebrow">YOU HAVE THE FINAL SAY</span><h1>Approval Center</h1><p>A model suggestion never grants permission. These require your explicit decision.</p></section>
+<div class="tab-links"><span aria-current="page">Approvals</span><a href="/tasks">Tasks<Icon Name="arrow" /></a></div>
+<AuthorizeView>
+    <Authorized>
+        @if (_error is not null)
+        {
+            <div class="error-banner" role="alert">@_error <button class="text-link" @onclick="ClearError">Dismiss</button></div>
+        }
+        @if (_approvedToken is not null)
+        {
+            <div class="success-banner" role="status">
+                <strong>Approved.</strong> Single-use token issued — copy it now. It will not be shown again.
+                <div class="token-display mono">@_approvedToken</div>
+                <button class="button small secondary" @onclick="ClearToken">Dismiss</button>
+            </div>
+        }
+        @if (_loading)
+        {
+            <div class="loading-state" role="status"><span class="state-orbit orbit-pulse" aria-hidden="true"></span> Loading approvals…</div>
+        }
+        else
+        {
+            @if (_pending?.Length > 0)
+            {
+                <section>
+                    <h2 class="section-heading">Pending (@_pending.Length)</h2>
+                    <div class="data-list" role="list">
+                        @foreach (var a in _pending)
+                        {
+                            <div class="data-row" role="listitem">
+                                <div class="data-row-main">
+                                    <strong>@a.CapabilityId</strong>
+                                    <span class="data-output">@a.Description</span>
+                                    <span class="data-meta">@a.TargetDeviceId · expires @a.ExpiresAtUtc.ToLocalTime().ToString("HH:mm")</span>
+                                </div>
+                                <div class="data-row-side">
+                                    <button class="button small" @onclick="() => ApproveAsync(a.Id)" disabled="@_busy">Approve</button>
+                                    <button class="button small secondary danger" @onclick="() => DenyAsync(a.Id)" disabled="@_busy">Deny</button>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </section>
+            }
+            else if (_pending is not null)
+            {
+                <EmptyState IconName="shield" Title="No pending approvals" Description="Pending L3 capability requests will appear here." />
+            }
+            @if (_recent?.Length > 0)
+            {
+                <section>
+                    <h2 class="section-heading">Recent decisions</h2>
+                    <div class="data-list" role="list">
+                        @foreach (var a in _recent)
+                        {
+                            <div class="data-row" role="listitem">
+                                <div class="data-row-main">
+                                    <strong>@a.CapabilityId</strong>
+                                    <span class="data-meta">@a.TargetDeviceId · @a.DecidedAtUtc?.ToLocalTime().ToString("d MMM HH:mm")</span>
+                                </div>
+                                <div class="data-row-side">
+                                    <span class="status-badge @StatusClass(a.Status)">@a.Status</span>
+                                    @if (a.IsConsumed) { <span class="status-badge status-neutral">consumed</span> }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </section>
+            }
+        }
+        <p class="muted small codex-note">Approvals are single-use. Replay and substitution attacks are rejected. Codex execution remains independently disabled.</p>
+    </Authorized>
+    <NotAuthorized>
+        <EmptyState IconName="shield" Title="Sign in required" Description="Approval management requires an active owner session.">
+            <a class="button" href="/login">Sign in</a>
+        </EmptyState>
+    </NotAuthorized>
+</AuthorizeView>
+@code {
+    private ActionApprovalDto[]? _pending;
+    private ActionApprovalDto[]? _recent;
+    private bool _loading = true;
+    private bool _busy;
+    private string? _error;
+    private string? _approvedToken;
+
+    private static string StatusClass(string? status) => status switch
+    {
+        "Approved" => "status-success",
+        "Denied"   => "status-error",
+        "Expired"  => "status-expired",
+        _ => "status-neutral"
+    };
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        AuthState.AuthenticationStateChanged += OnAuthChanged;
+        var state = await AuthState.GetAuthenticationStateAsync();
+        if (state.User.Identity?.IsAuthenticated == true) await LoadAsync();
+        else _loading = false;
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        StateHasChanged();
+        var pendingResult = await Api.GetPendingApprovalsAsync();
+        var recentResult = await Api.GetRecentApprovalsAsync();
+        _pending = pendingResult?.Approvals ?? [];
+        _recent = recentResult?.Approvals ?? [];
+        _loading = false;
+        StateHasChanged();
+    }
+
+    private async Task ApproveAsync(Guid id)
+    {
+        _busy = true; _error = null; _approvedToken = null;
+        StateHasChanged();
+        var result = await Api.ApproveActionAsync(id);
+        if (result is not null)
+            _approvedToken = result.ApprovalToken;
+        else
+            _error = "Could not approve — the request may have expired.";
+        _busy = false;
+        await LoadAsync();
+    }
+
+    private async Task DenyAsync(Guid id)
+    {
+        _busy = true; _error = null; StateHasChanged();
+        var ok = await Api.DenyActionAsync(id);
+        if (!ok) _error = "Could not deny — the request may have expired.";
+        _busy = false;
+        await LoadAsync();
+    }
+
+    private async void OnAuthChanged(Task<AuthenticationState> _)
+    {
+        var state = await _;
+        if (state.User.Identity?.IsAuthenticated == true) await InvokeAsync(LoadAsync);
+        else { _pending = null; _recent = null; _loading = false; await InvokeAsync(StateHasChanged); }
+    }
+
+    private void ClearError() { _error = null; StateHasChanged(); }
+    private void ClearToken() { _approvedToken = null; StateHasChanged(); }
+    public void Dispose() => AuthState.AuthenticationStateChanged -= OnAuthChanged;
+}

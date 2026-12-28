@@ -17,7 +17,7 @@ The owner has authorized complete major-phase development rather than individual
 2. Do not run the full regression suite after every small implementation change — perform lightweight compilation checks when necessary.
 3. Write and maintain automated tests alongside implementation, even when their execution is deferred.
 4. Run focused tests when necessary for critical security, authentication, audio processing, data integrity or architectural changes.
-5. Run the complete unit, integration, JavaScript and regression test suites at the end of each major phase (Task03.09 for Phase 03; Task04.09 for Phase 04).
+5. Run the complete unit, integration, JavaScript and regression test suites at the end of each major phase (Task03.09 for Phase 03; Task04.09 for Phase 04; Task05.09 for Phase 05).
 6. Perform real Gemini API and end-to-end testing at appropriate milestone boundaries with explicit owner authorization.
 7. Record untested functionality as "implemented but unverified" — never as passing.
 8. Preserve all existing tests and security controls; deferred testing does not authorize unsafe production execution or deployment.
@@ -27,6 +27,20 @@ The owner has authorized complete major-phase development rather than individual
 **Stop conditions:** Only interrupt when a genuinely essential owner decision, missing dependency, licensing issue, or security prerequisite prevents further progress. Stop at the end of each major phase with one consolidated report covering implementation, tests, documentation, unresolved blockers and proposed next-phase architecture. Do not start the next phase automatically.
 
 **Reporting:** Produce one consolidated phase-end report covering: (a) all implemented features with evidence; (b) full test results; (c) documentation status; (d) unresolved blockers; (e) proposed next-phase architecture.
+
+## Phase 05 complete (Task05.09 — 2026-12-29)
+
+**Test results**: 680 .NET pass, 15 JS pass. Release publish succeeded. 0 build errors. 15 new docs created. No commit/push; owner acceptance pending.
+
+**Phase 05** introduces `Lumos.Windows` (Windows capability engine: system info, apps, files, screen capture), persistent automation entities (ScheduledTask, Reminder, WorkflowDefinition/Execution, CapabilityExecution, ActionApproval), and all associated Cloud endpoints and browser nav. New dependency graph rules:
+
+| Project | Allowed references |
+|---|---|
+| `Lumos.Windows` | Contracts, Persistence |
+| `Lumos.Agent` | Contracts, **Windows** |
+| `Lumos.Tests` | Cloud, Agent, Brain, Contracts, Persistence, **Windows** |
+
+Architecture tests verify these edges. Mobile still has zero project references. Config files: `config/applications.json`, `config/workspaces.json`. Capability IDs: `system.info`, `system.battery`, `agent.health` (L1); `apps.*`, `files.*` (L2); `screen.capture` (L3); L4 permanently disabled. Owner approval (single-use token) required for L3.
 
 ## Phase 04 — Lumos.Persistence added (effective 2026-12-28)
 

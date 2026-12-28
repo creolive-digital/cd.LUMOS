@@ -1,12 +1,12 @@
 # CLAUDE.md
 
-Autonomous Full-Phase Development Policy is now active (see AGENTS.md). Phase 04 is active; Lumos.Persistence added to solution (EF Core 10, SQLite local, SQL Server 2025 production). Tasks 04.01–04.09 implemented; full test suite: 601 .NET pass, 15 JS pass. Tasks 03.04–03.08 are complete; Task03.09 is the final Phase 03 acceptance task. Task03.03 voice corrections supersede older claims. Task03.02 corrections supersede older no-Cloud-traffic Mobile text below. Use docs/RUNBOOK.md current secure commands: explicit server-only LUMOS_BROWSER_AUTH_CONFIG, LUMOS_DB_CONFIG, LUMOS_MEMORY_CONFIG, LUMOS_EMBEDDING_CONFIG; enabled HTTPS, published WASM; publish before final-acceptance tests. Browser tools are disabled; actual trusted-browser/owner acceptance remains pending. Do not commit or push automatically.
+Autonomous Full-Phase Development Policy is now active (see AGENTS.md). Phase 05 complete (Task05.09 — 2026-12-29); 680 .NET pass, 15 JS pass, Release publish OK; Lumos.Windows added (system info, apps, files, screen capture; L1–L3; L4 disabled); ActionApproval, ScheduledTask, Reminder, WorkflowDefinition/Execution, CapabilityExecution entities; BrowserCapabilityEndpoints, BrowserApprovalEndpoints, BrowserWorkflowEndpoints, BrowserSchedulerEndpoints; 15 new docs; NuGet vulnerability advisories resolved. Phase 04 (Lumos.Persistence, EF Core 10, SQLite/SQL Server 2025) complete at Tasks 04.01–04.09. Task03.03 voice corrections and Task03.02 corrections supersede older claims. Use docs/RUNBOOK.md current secure commands. Browser tools are disabled; actual trusted-browser/owner acceptance remains pending. Do not commit or push automatically.
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## Critical reading
 
-Before changing code, read `AGENTS.md`, `docs/ARCHITECTURE.md`, the active phase doc (`docs/PHASE_03.md`), and `docs/RUNBOOK.md`. Record actual results in `docs/PROGRESS.md` and `docs/DEV_LOG.md`. Update `docs/CODE_REFERENCE*.md` for every new or changed public member.
+Before changing code, read `AGENTS.md`, `docs/ARCHITECTURE.md`, the active phase doc (`docs/PHASE_05.md`), and `docs/RUNBOOK.md`. Record actual results in `docs/PROGRESS.md` and `docs/DEV_LOG.md`. Update `docs/CODE_REFERENCE*.md` for every new or changed public member.
 
 ## SDK and toolchain
 
@@ -72,16 +72,18 @@ dotnet run --project src/Lumos.Agent/Lumos.Agent.csproj --no-build --no-restore
 
 ## Project structure and strict dependency graph
 
-Seven projects in `Lumos.slnx`. Architecture tests enforce these edges — adding a reference not listed here will break the build:
+Nine projects in `Lumos.slnx`. Architecture tests enforce these edges — adding a reference not listed here will break the build:
 
 | Project | Type | References |
 |---|---|---|
 | `src/Lumos.Contracts` | Class library | _(none)_ |
-| `src/Lumos.Brain` | Class library | Contracts |
-| `src/Lumos.Cloud` | ASP.NET Core Web API | Brain, Contracts |
-| `src/Lumos.Agent` | Console | Contracts |
+| `src/Lumos.Brain` | Class library | Contracts, Persistence |
+| `src/Lumos.Cloud` | ASP.NET Core Web API | Brain, Contracts, Persistence |
+| `src/Lumos.Agent` | Console | Contracts, **Windows** |
 | `src/Lumos.Mobile` | Blazor WASM PWA | _(zero project references)_ |
-| `tests/Lumos.Tests` | xUnit | Cloud, Agent, Brain, Contracts _(compile-links Mobile files)_ |
+| `src/Lumos.Persistence` | Class library | Contracts only |
+| `src/Lumos.Windows` | Class library | Contracts, Persistence |
+| `tests/Lumos.Tests` | xUnit | Cloud, Agent, Brain, Contracts, Persistence, Windows _(compile-links Mobile files)_ |
 | `tools/Lumos.GeminiVerify` | Console (owner-only) | Brain |
 
 **Mobile is an isolated island.** It has zero project references; Tests compile-link its preference/asset files directly. A dedicated architecture guard verifies `Mobile → ∅`.
@@ -91,7 +93,9 @@ Seven projects in `Lumos.slnx`. Architecture tests enforce these edges — addin
 - **Contracts**: immutable DTOs, task lifecycle enums, protocol version; no business logic.
 - **Brain**: Gemini REST adapter, `ProviderManager` singleton (quota/circuit/cooldown/usage), conversation orchestration, function-calling registry/executor. Never directly executes OS actions.
 - **Cloud**: owner-authenticated HTTP + device-authenticated SignalR hub; `TaskCoordinator` for dispatch/dedup; `ConversationService` backed by Brain; Codex proposal/approval routes. All listeners are **IPv4 loopback only** (`127.0.0.1`). Credentials load once at startup; restart required to apply changes.
-- **Agent**: outbound SignalR only; validates and deduplicates tasks; executes only the `system.ping` tool; runs as a standard user.
+- **Agent**: outbound SignalR only; validates and deduplicates tasks; executes `system.ping` and Windows capabilities via `WindowsCapabilityExecutor`; runs as a standard user.
+- **Windows**: Windows capability engine. `IWindowsCapability` → `WindowsCapabilityRegistry` → `WindowsCapabilityPolicy` → `WindowsCapabilityExecutor`. Capabilities: `system.info`/`system.battery`/`agent.health` (L1), `apps.*`/`files.*` (L2), `screen.capture` (L3). L4 permanently disabled. `PathValidator` enforces workspace sandboxing. `ApplicationRegistry` / `WorkspaceRegistry` load from `config/applications.json` / `config/workspaces.json`.
+- **Persistence**: EF Core 10 DbContext; entities include ScheduledTask, Reminder, CapabilityExecution, WorkflowDefinition, ActionApproval. `ActionApproval.TokenHash` is null while pending; set on approval. SQLite UNIQUE index treats NULLs as distinct.
 - **Mobile**: standalone Blazor WASM PWA. `PreferenceStore` → `localStorage` via fixed nonsecret key. `AvatarPortrait` is the future renderer seam (no Three.js/voice/animation). No Cloud traffic exists; future integration requires a separate approved task.
 
 ## Task lifecycle
@@ -112,6 +116,8 @@ Acknowledgment and result reporting are separate messages. Disconnect does not p
 
 - `config/gemini.providers.json` — Gemini provider list, model, priority, resilience settings.
 - `config/conversation.json` — session limits, system instructions, context trim settings.
+- `config/applications.json` — application registry for `apps.*` capabilities (Phase 05).
+- `config/workspaces.json` — workspace registry for `files.*` capabilities (Phase 05).
 - `config/codex.runtime.json` — Codex runtime (default: null executable, zero approved workspaces).
 
 Unknown/unsafe properties in these files fail closed. Edit and restart Cloud to pick up changes.

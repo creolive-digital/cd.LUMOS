@@ -34,10 +34,17 @@ public static class PersistenceServiceExtensions
                 opts.UseSqlServer(connectionString));
         }
 
+        // Phase 04 repositories
         services.AddScoped<IOwnerProfileRepository, OwnerProfileRepository>();
         services.AddScoped<IConversationRepository, ConversationRepository>();
         services.AddScoped<IMemoryRepository, MemoryRepository>();
         services.AddScoped<MemorySearchService>();
+
+        // Phase 05 repositories
+        services.AddScoped<ISchedulerRepository, SchedulerRepository>();
+        services.AddScoped<ICapabilityExecutionRepository, CapabilityExecutionRepository>();
+        services.AddScoped<IActionApprovalRepository, ActionApprovalRepository>();
+        services.AddScoped<IWorkflowRepository, WorkflowRepository>();
 
         return services;
     }

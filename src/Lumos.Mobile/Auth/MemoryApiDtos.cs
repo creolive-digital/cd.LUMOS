@@ -16,6 +16,7 @@ public sealed record OwnerProfileDto(
     [property: JsonPropertyName("conversationRetentionDays")] int ConversationRetentionDays,
     [property: JsonPropertyName("updatedAtUtc")] DateTimeOffset? UpdatedAtUtc)
 {
+    /// <summary>Default constructor for JSON deserialization; uses safe defaults for all fields.</summary>
     public OwnerProfileDto() : this("Owner", "en", "conversational", null, null, null, true, 365, null) { }
 }
 
