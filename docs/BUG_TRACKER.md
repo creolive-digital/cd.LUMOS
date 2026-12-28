@@ -1,5 +1,18 @@
 # Bug tracker
 
+## Task03.03 Final Voice Compatibility Corrections (2026-12-28)
+
+| Finding | Correction | Status |
+|---|---|---|
+| BUG-026 `gemini-2.0-flash-live-001` is a legacy model not in current docs | Updated `config/gemini-live.json` model to `models/gemini-live-1` (current stable GA); new `CurrentProductionModelPassesValidation` test | FIXED |
+| BUG-027 Voice library had only 5 voices; Google now publishes 30 Studio voices | Added 25 voices to `allowedVoices`; new `FullVoiceLibraryPassesValidation` test | FIXED |
+| BUG-028 WebSocket Origin enforcement absent; non-browser clients could bypass same-origin policy | `HandleVoiceSessionAsync` now detects WS upgrade and calls `IsValidExplicitOrigin`; absent or mismatched Origin → 403; new `VoiceWebSocketWithNoOriginReturns403` and `VoiceWebSocketWithWrongOriginReturns403` tests | FIXED |
+| BUG-029 Active voice session not terminated on browser logout/session expiry | Added `WatchSessionAsync` fire-and-forget task; polls `BrowserSessionStore.IsActive` at configurable interval; fires `sessionExpiryCts` on revocation; new `VoiceSessionTerminatesOnBrowserSessionRevocation` test | FIXED |
+| BUG-030 `VoiceProxy.RunAsync` used 5 s WaitAsync even on forced cancellation | Changed to 500 ms WaitAsync when `cancellation.IsCancellationRequested`; `_browser.Abort()` unblocks pending receive immediately | FIXED |
+| BUG-031 Test `VoiceSessionTerminatesOnBrowserSessionRevocation` timeout: URL-encoded cookie ≠ session store key | ASP.NET Core encodes cookie values in Set-Cookie; `LoginAsync` returns encoded value; `sessionStore.Remove` received encoded key ≠ decoded key in store; fixed with `Uri.UnescapeDataString` | FIXED |
+
+BUG-021 (no trusted cert) and BUG-003 (runtime servicing) remain OPEN from prior tasks.
+
 ## Task03.03 findings (2026-12-28)
 
 | Finding | Correction / verification | Status |

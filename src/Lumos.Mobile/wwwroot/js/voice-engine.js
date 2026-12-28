@@ -98,7 +98,12 @@
                 try {
                     const msg = JSON.parse(e.data);
                     if (msg.type === 'turn_complete') notifyState('OnVoiceListening');
-                    else if (msg.type === 'interrupted') notifyState('OnVoiceListening');
+                    else if (msg.type === 'interrupted') {
+                        // Reset playback head so post-interruption audio does not queue behind
+                        // already-scheduled samples from the cancelled model turn.
+                        _playHead = 0;
+                        notifyState('OnVoiceListening');
+                    }
                     else if (msg.type === 'ended') {
                         const reason = typeof msg.reason === 'string' ? msg.reason : 'ended';
                         cleanup();

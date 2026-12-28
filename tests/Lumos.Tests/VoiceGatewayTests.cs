@@ -123,31 +123,31 @@ public sealed class VoiceGatewayTests
         var (session, _) = await LoginAsync(host);
         Assert.NotNull(session);
 
-        using var ws = BuildWebSocket(session, host.Address.Port);
-        await ws.ConnectAsync(VoiceUri(host), host.Deadline.Token);
-        Assert.Equal(WebSocketState.Open, ws.State);
+        using var pair = BuildWebSocket(session, host.Address.Port);
+        await pair.Ws.ConnectAsync(VoiceUri(host), pair.Invoker, host.Deadline.Token);
+        Assert.Equal(WebSocketState.Open, pair.Ws.State);
 
         // 1. Send start
-        await SendTextAsync(ws, "{\"type\":\"start\",\"voice\":\"Kore\",\"language\":\"en-US\"}", host.Deadline.Token);
+        await SendTextAsync(pair.Ws, "{\"type\":\"start\",\"voice\":\"Kore\",\"language\":\"en-US\"}", host.Deadline.Token);
 
         // 2. Receive ready
-        var response = await ReceiveTextAsync(ws, host.Deadline.Token);
+        var response = await ReceiveTextAsync(pair.Ws, host.Deadline.Token);
         using var readyDoc = JsonDocument.Parse(response);
         Assert.Equal("ready", readyDoc.RootElement.GetProperty("type").GetString());
 
         // 3. Send end-of-turn
-        await SendTextAsync(ws, "{\"type\":\"end\"}", host.Deadline.Token);
+        await SendTextAsync(pair.Ws, "{\"type\":\"end\"}", host.Deadline.Token);
 
         // 4. Receive ended
-        var ended = await ReceiveTextAsync(ws, host.Deadline.Token);
+        var ended = await ReceiveTextAsync(pair.Ws, host.Deadline.Token);
         using var endedDoc = JsonDocument.Parse(ended);
         Assert.Equal("ended", endedDoc.RootElement.GetProperty("type").GetString());
         Assert.Equal("session_complete", endedDoc.RootElement.GetProperty("reason").GetString());
 
         // 5. Clean close handshake
-        var close = await ReceiveCloseAsync(ws, host.Deadline.Token);
+        var close = await ReceiveCloseAsync(pair.Ws, host.Deadline.Token);
         Assert.Equal(WebSocketCloseStatus.NormalClosure, close);
-        await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", CancellationToken.None);
+        await pair.Ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", CancellationToken.None);
     }
 
     /// <summary>Binary audio frames sent during session are forwarded to the synthetic session.</summary>
@@ -161,23 +161,23 @@ public sealed class VoiceGatewayTests
         var (session, _) = await LoginAsync(host);
         Assert.NotNull(session);
 
-        using var ws = BuildWebSocket(session, host.Address.Port);
-        await ws.ConnectAsync(VoiceUri(host), host.Deadline.Token);
+        using var pair = BuildWebSocket(session, host.Address.Port);
+        await pair.Ws.ConnectAsync(VoiceUri(host), pair.Invoker, host.Deadline.Token);
 
-        await SendTextAsync(ws, "{\"type\":\"start\",\"voice\":\"Kore\",\"language\":\"en-US\"}", host.Deadline.Token);
-        var ready = await ReceiveTextAsync(ws, host.Deadline.Token);
+        await SendTextAsync(pair.Ws, "{\"type\":\"start\",\"voice\":\"Kore\",\"language\":\"en-US\"}", host.Deadline.Token);
+        var ready = await ReceiveTextAsync(pair.Ws, host.Deadline.Token);
         Assert.Contains("ready", ready);
 
         // Send a binary PCM audio chunk.
         var pcmChunk = new byte[640]; // 20ms at 16kHz 16-bit mono
-        await ws.SendAsync(pcmChunk.AsMemory(), WebSocketMessageType.Binary, true, host.Deadline.Token);
+        await pair.Ws.SendAsync(pcmChunk.AsMemory(), WebSocketMessageType.Binary, true, host.Deadline.Token);
 
         // End the session.
-        await SendTextAsync(ws, "{\"type\":\"end\"}", host.Deadline.Token);
-        var ended = await ReceiveTextAsync(ws, host.Deadline.Token);
+        await SendTextAsync(pair.Ws, "{\"type\":\"end\"}", host.Deadline.Token);
+        var ended = await ReceiveTextAsync(pair.Ws, host.Deadline.Token);
         Assert.Contains("ended", ended);
-        await ReceiveCloseAsync(ws, host.Deadline.Token);
-        await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", CancellationToken.None);
+        await ReceiveCloseAsync(pair.Ws, host.Deadline.Token);
+        await pair.Ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", CancellationToken.None);
     }
 
     /// <summary>When Gemini session creation fails, server sends error control message.</summary>
@@ -191,14 +191,111 @@ public sealed class VoiceGatewayTests
         var (session, _) = await LoginAsync(host);
         Assert.NotNull(session);
 
-        using var ws = BuildWebSocket(session, host.Address.Port);
-        await ws.ConnectAsync(VoiceUri(host), host.Deadline.Token);
+        using var pair = BuildWebSocket(session, host.Address.Port);
+        await pair.Ws.ConnectAsync(VoiceUri(host), pair.Invoker, host.Deadline.Token);
 
-        await SendTextAsync(ws, "{\"type\":\"start\",\"voice\":\"Kore\",\"language\":\"en-US\"}", host.Deadline.Token);
-        var error = await ReceiveTextAsync(ws, host.Deadline.Token);
+        await SendTextAsync(pair.Ws, "{\"type\":\"start\",\"voice\":\"Kore\",\"language\":\"en-US\"}", host.Deadline.Token);
+        var error = await ReceiveTextAsync(pair.Ws, host.Deadline.Token);
         using var doc = JsonDocument.Parse(error);
         Assert.Equal("error", doc.RootElement.GetProperty("type").GetString());
         Assert.Equal("auth_failed", doc.RootElement.GetProperty("code").GetString());
+    }
+
+    // ── WebSocket Origin enforcement ──────────────────────────────────────────
+
+    /// <summary>WebSocket upgrade without Origin header returns 403 — Origin is mandatory for WS upgrades.</summary>
+    [Fact]
+    public async Task VoiceWebSocketWithNoOriginReturns403()
+    {
+        var factory = new SyntheticLiveClientFactory();
+        await using var host = await LocalTestHost.StartAsync(
+            browserCredentials: BuildCredentials(),
+            liveClient: factory);
+        var (session, _) = await LoginAsync(host);
+        Assert.NotNull(session);
+
+        // null origin → no Origin header injected
+        using var pair = BuildWebSocket(session, host.Address.Port, origin: null);
+        var ex = await Assert.ThrowsAsync<WebSocketException>(
+            () => pair.Ws.ConnectAsync(VoiceUri(host), pair.Invoker, host.Deadline.Token));
+        Assert.Contains("403", ex.Message);
+    }
+
+    /// <summary>WebSocket upgrade with a mismatched Origin header returns 403.</summary>
+    [Fact]
+    public async Task VoiceWebSocketWithWrongOriginReturns403()
+    {
+        var factory = new SyntheticLiveClientFactory();
+        await using var host = await LocalTestHost.StartAsync(
+            browserCredentials: BuildCredentials(),
+            liveClient: factory);
+        var (session, _) = await LoginAsync(host);
+        Assert.NotNull(session);
+
+        using var pair = BuildWebSocket(session, host.Address.Port, origin: "https://evil.example.com");
+        var ex = await Assert.ThrowsAsync<WebSocketException>(
+            () => pair.Ws.ConnectAsync(VoiceUri(host), pair.Invoker, host.Deadline.Token));
+        Assert.Contains("403", ex.Message);
+    }
+
+    // ── Session revocation during voice ───────────────────────────────────────
+
+    /// <summary>An active voice session terminates when the browser session is revoked.</summary>
+    [Fact]
+    public async Task VoiceSessionTerminatesOnBrowserSessionRevocation()
+    {
+        // Speed up the revocation poll for this test; restore on exit.
+        var originalInterval = BrowserVoiceEndpoints.SessionRevocationCheckInterval;
+        BrowserVoiceEndpoints.SessionRevocationCheckInterval = TimeSpan.FromMilliseconds(100);
+        try
+        {
+            var factory = new SyntheticLiveClientFactory();
+            await using var host = await LocalTestHost.StartAsync(
+                browserCredentials: BuildCredentials(),
+                liveClient: factory);
+            var (session, _) = await LoginAsync(host);
+            Assert.NotNull(session);
+
+            using var pair = BuildWebSocket(session, host.Address.Port);
+            await pair.Ws.ConnectAsync(VoiceUri(host), pair.Invoker, host.Deadline.Token);
+            Assert.Equal(WebSocketState.Open, pair.Ws.State);
+
+            await SendTextAsync(pair.Ws, "{\"type\":\"start\",\"voice\":\"Kore\",\"language\":\"en-US\"}", host.Deadline.Token);
+            var ready = await ReceiveTextAsync(pair.Ws, host.Deadline.Token);
+            Assert.Contains("ready", ready);
+
+            // Revoke the browser session while voice is active.
+            // LoginAsync returns the raw URL-encoded value from the Set-Cookie header; the store
+            // is keyed by the decoded session ID, so decode before calling Remove.
+            var sessionStore = host.App.Services.GetRequiredService<BrowserSessionStore>();
+            sessionStore.Remove(Uri.UnescapeDataString(session!));
+
+            // With a 100 ms poll interval, termination should land well within 4 s even under load.
+            // The server may send "ended" text, send a close frame, abort the TCP connection, or
+            // throw OperationCanceledException from the socket's own internal abort source — all
+            // count as evidence of session termination.
+            using var revocationTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+            var buffer = new byte[4096];
+            var terminated = false;
+            while (!terminated)
+            {
+                try
+                {
+                    var result = await pair.Ws.ReceiveAsync(buffer, revocationTimeout.Token);
+                    terminated = result.MessageType is WebSocketMessageType.Close or WebSocketMessageType.Text;
+                }
+                // Test timeout expired — session was not terminated in time.
+                catch (OperationCanceledException oce) when (oce.CancellationToken == revocationTimeout.Token) { break; }
+                // Any other exception (WebSocketException, SocketException, or OperationCanceledException
+                // from the socket's internal abort source) means the connection was forcibly closed.
+                catch (Exception) { terminated = true; }
+            }
+            Assert.True(terminated, "Voice session was not terminated within 4 s of browser session revocation.");
+        }
+        finally
+        {
+            BrowserVoiceEndpoints.SessionRevocationCheckInterval = originalInterval;
+        }
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
@@ -216,15 +313,37 @@ public sealed class VoiceGatewayTests
         return (cookieValue, null);
     }
 
-    private static ClientWebSocket BuildWebSocket(string sessionCookie, int browserPort)
+    /// <summary>
+    /// Builds a WebSocket and an HttpMessageInvoker that injects the Origin header on the upgrade request.
+    /// Dispose the returned pair after use — it owns both the WebSocket and the invoker.
+    /// Pass <c>origin: null</c> to omit the Origin header (tests that the enforcement blocks it);
+    /// omit <c>origin</c> entirely to use the correct gateway origin.
+    /// </summary>
+    /// <remarks>
+    /// ClientWebSocket.Options.SetRequestHeader("Origin", …) is unreliable on Windows — the header
+    /// is silently dropped by the underlying handler.  Using ConnectAsync(Uri, HttpMessageInvoker, …)
+    /// with a DelegatingHandler is the only portable way to inject it in .NET test code.
+    /// </remarks>
+    private static VoiceWebSocketPair BuildWebSocket(string sessionCookie, int browserPort,
+        string? origin = "default")
     {
-        var ws = new ClientWebSocket();
-        ws.Options.RemoteCertificateValidationCallback = ValidateCertificate;
-        var jar = new System.Net.CookieContainer();
-        jar.Add(new Uri($"https://127.0.0.1:{browserPort}"),
+        var inner = LocalTestHost.Handler(cookies: true);
+        inner.CookieContainer.Add(
+            new Uri($"https://127.0.0.1:{browserPort}"),
             new System.Net.Cookie("lumos-session", sessionCookie));
-        ws.Options.Cookies = jar;
-        return ws;
+
+        // origin == "default" (sentinel) → use the correct gateway origin.
+        // origin == null             → omit Origin entirely (negative test).
+        // origin == anything else    → use the given (possibly wrong) Origin.
+        var actualOrigin = ReferenceEquals(origin, "default")
+            ? $"https://127.0.0.1:{browserPort}"
+            : origin;
+
+        HttpMessageHandler handler = actualOrigin is null
+            ? inner
+            : new OriginInjectingHandler(inner, actualOrigin);
+
+        return new VoiceWebSocketPair(new ClientWebSocket(), new HttpMessageInvoker(handler));
     }
 
     private static Uri VoiceUri(LocalTestHost host) =>
@@ -234,9 +353,9 @@ public sealed class VoiceGatewayTests
     private static async Task AssertWebSocketUpgradeStatus(
         LocalTestHost host, string sessionCookie, HttpStatusCode expected)
     {
-        using var ws = BuildWebSocket(sessionCookie, host.Address.Port);
+        using var pair = BuildWebSocket(sessionCookie, host.Address.Port);
         var ex = await Assert.ThrowsAsync<WebSocketException>(
-            () => ws.ConnectAsync(VoiceUri(host), host.Deadline.Token));
+            () => pair.Ws.ConnectAsync(VoiceUri(host), pair.Invoker, host.Deadline.Token));
         // Kestrel returns a non-101 status; WebSocketException.Message contains the response code.
         Assert.Contains(((int)expected).ToString(), ex.Message);
     }
@@ -273,5 +392,23 @@ public sealed class VoiceGatewayTests
         c.ChainPolicy.CustomTrustStore.Add(LocalTestHost.Certificate);
         c.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
         return c.Build(cert2);
+    }
+
+    /// <summary>Pairs a ClientWebSocket with the HttpMessageInvoker that owns its TLS/cookie/Origin stack.</summary>
+    private sealed class VoiceWebSocketPair(ClientWebSocket ws, HttpMessageInvoker invoker) : IDisposable
+    {
+        internal ClientWebSocket Ws { get; } = ws;
+        internal HttpMessageInvoker Invoker { get; } = invoker;
+        public void Dispose() { Ws.Dispose(); Invoker.Dispose(); }
+    }
+
+    /// <summary>Injects the Origin header into every outgoing HTTP request (used for WebSocket upgrade).</summary>
+    private sealed class OriginInjectingHandler(HttpMessageHandler inner, string origin) : DelegatingHandler(inner)
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            request.Headers.TryAddWithoutValidation("Origin", origin);
+            return base.SendAsync(request, ct);
+        }
     }
 }

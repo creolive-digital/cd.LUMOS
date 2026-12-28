@@ -1,9 +1,16 @@
 {
-  "model": "models/gemini-2.0-flash-live-001",
+  "model": "models/gemini-live-1",
   "credentialReference": "LUMOS_GEMINI_KEY_01",
   "maxConcurrentSessions": 2,
   "maxSessionDurationSeconds": 900,
-  "allowedVoices": ["Puck", "Charon", "Kore", "Fenrir", "Aoede"],
+  "allowedVoices": [
+    "Puck", "Charon", "Kore", "Fenrir", "Aoede",
+    "Zephyr", "Leda", "Orus", "Callirrhoe", "Autonoe",
+    "Enceladus", "Iapetus", "Umbriel", "Algieba", "Despina",
+    "Erinome", "Algenib", "Rasalgethi", "Laomedeia", "Achernar",
+    "Alnilam", "Schedar", "Gacrux", "Pulcherrima", "Achird",
+    "Zubenelgenubi", "Vindemiatrix", "Sadachbia", "Sadaltager", "Sulafat"
+  ],
   "defaultVoice": "Kore",
   "systemInstruction": null
 }

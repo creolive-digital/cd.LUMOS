@@ -15,7 +15,7 @@ node --test scripts/Verify-MobileShell.mjs
 ./scripts/Verify-LiveVoice.ps1
 ```
 
-Expected: 462 .NET passed, 0 failed; 15 JS passed, 0 failed.
+Expected: 467 .NET passed, 0 failed; 15 JS passed, 0 failed.
 
 ### Cloud startup with voice enabled
 

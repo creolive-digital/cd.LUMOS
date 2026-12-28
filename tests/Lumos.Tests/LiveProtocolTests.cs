@@ -19,6 +19,40 @@ public sealed class LiveProtocolTests
         cfg.Validate(); // must not throw
     }
 
+    [Fact]
+    public void CurrentProductionModelPassesValidation()
+    {
+        var cfg = new LiveProviderConfiguration
+        {
+            Model = "models/gemini-live-1",
+            CredentialReference = "LUMOS_GEMINI_KEY_01"
+        };
+        cfg.Validate(); // must not throw — gemini-live-1 is the current stable GA model
+    }
+
+    [Fact]
+    public void FullVoiceLibraryPassesValidation()
+    {
+        // All 30 current Google prebuilt voices must pass the letters-only validator.
+        var voices = new[]
+        {
+            "Puck", "Charon", "Kore", "Fenrir", "Aoede",
+            "Zephyr", "Leda", "Orus", "Callirrhoe", "Autonoe",
+            "Enceladus", "Iapetus", "Umbriel", "Algieba", "Despina",
+            "Erinome", "Algenib", "Rasalgethi", "Laomedeia", "Achernar",
+            "Alnilam", "Schedar", "Gacrux", "Pulcherrima", "Achird",
+            "Zubenelgenubi", "Vindemiatrix", "Sadachbia", "Sadaltager", "Sulafat"
+        };
+        var cfg = new LiveProviderConfiguration
+        {
+            Model = "models/gemini-live-1",
+            CredentialReference = "LUMOS_GEMINI_KEY_01",
+            AllowedVoices = voices,
+            DefaultVoice = "Kore"
+        };
+        cfg.Validate(); // all 30 voices must pass letters-only validation
+    }
+
     [Theory]
     [InlineData("gemini-2.0-flash-live-001")]        // missing "models/" prefix
     [InlineData("models/gpt-4o")]                    // wrong prefix

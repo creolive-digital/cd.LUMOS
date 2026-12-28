@@ -15,6 +15,9 @@ internal static class BrowserVoiceEndpoints
     private const int MaxControlMessageBytes = 1024;
     // Timeout for receiving the initial "start" control message after WebSocket is accepted
     private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(15);
+    // How often to poll BrowserSessionStore during an active voice session for logout/expiry detection.
+    // Exposed as internal so tests can reduce it to a few milliseconds without slowing down the suite.
+    internal static TimeSpan SessionRevocationCheckInterval = TimeSpan.FromSeconds(5);
 
     /// <summary>Maps the voice WebSocket endpoint when both browser auth and Live client are configured.</summary>
     internal static void Map(WebApplication app)
@@ -36,8 +39,14 @@ internal static class BrowserVoiceEndpoints
             return;
         }
 
-        // Origin validation.
-        if (!opts.IsValidOrigin(context))
+        // For WebSocket upgrade requests the browser always sends an Origin header.
+        // A missing or mismatched Origin on a WebSocket upgrade indicates a non-browser client
+        // attempting to bypass same-origin policy, so reject it explicitly.
+        // Plain HTTP requests (which may omit Origin for same-origin navigations) fall through to
+        // the standard IsValidOrigin check which allows an absent header.
+        var isWebSocketUpgrade = context.Request.Headers.TryGetValue("Upgrade", out var upgradeHeader)
+            && upgradeHeader.ToString().Contains("websocket", StringComparison.OrdinalIgnoreCase);
+        if (isWebSocketUpgrade ? !opts.IsValidExplicitOrigin(context) : !opts.IsValidOrigin(context))
         {
             context.Response.StatusCode = 403;
             return;
@@ -72,15 +81,50 @@ internal static class BrowserVoiceEndpoints
             return;
         }
 
+        // Extract the browser session ID so we can watch for logout or expiry during the voice session.
+        var browserSessionId = authResult.Principal!.FindFirst("session-id")?.Value;
+        var sessionStore = context.RequestServices.GetService<BrowserSessionStore>();
+
         using var browser = await context.WebSockets.AcceptWebSocketAsync();
         try
         {
-            await RunVoiceProxyAsync(browser, liveFactory, context.RequestAborted);
+            // Watch for browser session revocation (logout/expiry) independently of the WebSocket lifetime.
+            // When the browser session is gone the voice proxy should stop even if the WebSocket is still open.
+            using var sessionExpiryCts = new CancellationTokenSource();
+            if (browserSessionId is not null && sessionStore is not null)
+            {
+                _ = WatchSessionAsync(sessionStore, browserSessionId, context.RequestAborted, sessionExpiryCts);
+            }
+            using var voiceCts = CancellationTokenSource.CreateLinkedTokenSource(
+                context.RequestAborted, sessionExpiryCts.Token);
+            await RunVoiceProxyAsync(browser, liveFactory, voiceCts.Token);
         }
         finally
         {
             coordinator.Release(sessionId);
         }
+    }
+
+    /// <summary>Polls the session store and cancels <paramref name="resultCts"/> when the session is no longer active.</summary>
+    private static async Task WatchSessionAsync(
+        BrowserSessionStore sessions, string browserSessionId,
+        CancellationToken requestAborted, CancellationTokenSource resultCts)
+    {
+        try
+        {
+            while (!requestAborted.IsCancellationRequested)
+            {
+                await Task.Delay(SessionRevocationCheckInterval, requestAborted);
+                if (!sessions.IsActive(browserSessionId))
+                {
+                    // Guard against ObjectDisposedException if the proxy finished and disposed
+                    // the CTS before this watcher ran — a benign race when both fire at once.
+                    try { resultCts.Cancel(); } catch (ObjectDisposedException) { }
+                    return;
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
     }
 
     private static async Task RunVoiceProxyAsync(
@@ -213,10 +257,23 @@ internal sealed class VoiceProxy : IDisposable
         finally
         {
             _lifetime.Cancel();
+            // For forced cancellation (session revocation, request abort): abort the browser
+            // WebSocket immediately and use a short cleanup window so the handler exits promptly.
+            // The 5 s window is reserved for graceful shutdown where the proxy stops naturally.
+            TimeSpan cleanupTimeout;
+            if (cancellation.IsCancellationRequested)
+            {
+                try { _browser.Abort(); } catch (Exception) { }
+                cleanupTimeout = TimeSpan.FromMilliseconds(500);
+            }
+            else
+            {
+                cleanupTimeout = TimeSpan.FromSeconds(5);
+            }
             try
             {
                 await Task.WhenAll(browserToGemini, geminiToBrowser)
-                    .WaitAsync(TimeSpan.FromSeconds(5));
+                    .WaitAsync(cleanupTimeout);
             }
             catch (Exception) { }
         }
