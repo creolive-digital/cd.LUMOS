@@ -11,10 +11,11 @@ internal sealed record BrowserGatewayOptions(int BrowserPort)
     /// </summary>
     internal bool IsValidOrigin(HttpContext context)
     {
-        if (!HasBrowserPort) return true;
+        if (!HasBrowserPort) return false;
+        if (context.Request.Headers.Origin.Count > 1) return false;
+        if (context.Request.Host.Port != BrowserPort || context.Request.Host.Host is not ("localhost" or "127.0.0.1")) return false;
         var origin = context.Request.Headers.Origin.FirstOrDefault();
         if (string.IsNullOrEmpty(origin)) return true;
-        return origin.Equals($"https://localhost:{BrowserPort}", StringComparison.OrdinalIgnoreCase)
-            || origin.Equals($"https://127.0.0.1:{BrowserPort}", StringComparison.OrdinalIgnoreCase);
+        return origin.Equals($"https://{context.Request.Host}", StringComparison.OrdinalIgnoreCase);
     }
 }

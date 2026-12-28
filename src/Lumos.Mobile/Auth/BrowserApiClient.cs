@@ -17,6 +17,7 @@ public sealed class BrowserApiClient(HttpClient http)
             var info = await http.GetFromJsonAsync<SessionInfo>("/api/browser/session", cancellationToken);
             if (info?.IsAuthenticated == true && info.AntiforgeryToken is not null)
                 _antiforgeryToken = info.AntiforgeryToken;
+            if (info?.IsAuthenticated != true) _antiforgeryToken = null;
             return info;
         }
         catch { return null; }
@@ -70,6 +71,19 @@ public sealed class BrowserApiClient(HttpClient http)
     private sealed record PreAuthResponse(string? PreAuthToken);
 
     // --- Conversation API ---
+
+    /// <summary>Lists server conversation summaries; returns null when unauthorized or unavailable.</summary>
+    public async Task<BrowserConversationList?> ListConversationsAsync(CancellationToken cancellationToken = default)
+    {
+        try { return await http.GetFromJsonAsync<BrowserConversationList>("/api/browser/conversations", cancellationToken); }
+        catch { return null; }
+    }
+    /// <summary>Opens a server conversation by ID; returns null on failure.</summary>
+    public async Task<BrowserConversationOutcome?> OpenConversationAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        try { return await http.GetFromJsonAsync<BrowserConversationOutcome>($"/api/browser/conversations/{id}", cancellationToken); }
+        catch { return null; }
+    }
 
     /// <summary>Creates a new conversation session.</summary>
     public async Task<BrowserConversationOutcome?> CreateConversationAsync(CancellationToken cancellationToken = default)

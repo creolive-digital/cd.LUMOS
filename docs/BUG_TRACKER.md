@@ -1,5 +1,23 @@
 # Bug tracker
 
+## Day09 findings (2026-12-28)
+
+Earlier BUG-007/009/010 closure did not cover disabled-gateway/logout cases.
+
+| Finding | Correction / verification | Status |
+|---|---|---|
+| BUG-014 disabled HTTPS exposed HTTP browser surface | unconditional guard, five disabled-surface cases | corrected |
+| BUG-015 credential path mismatch | explicit absolute server-only path, public-root/reparse/size rejection | corrected |
+| BUG-016 verifier unsafe URLs/redirects/errors/cleanup | canonical URL checks before secrets, no redirects, fixed error text, mandatory assertions, finally cleanup, live opt-in | corrected; owner run pending |
+| BUG-017 logout origin and prior session after login | same-origin logout, old presented cookie revoked | corrected, TLS tests |
+| BUG-018 auth errors cacheable | no-store before authorization | corrected |
+| BUG-019 registry races | synchronized capacity/access/expiry/revocation | corrected |
+| BUG-020 tools lack authoritative UI evidence | server refuses tools, discovery empty, checkbox disabled | corrected by disabling |
+| BUG-022 concrete auth provider missing from DI | Register concrete BrowserAuthenticationStateProvider and alias AuthenticationStateProvider; Login/Chat use the same instance | corrected; actual browser interaction pending |
+| BUG-021 no trusted localhost certificate | trust check returned no valid certificate | OPEN, actual Chrome acceptance blocked |
+| BUG-003 runtime servicing | .NET/ASP.NET10.0.15 and SDK10.0.404 require updates | OPEN, owner maintenance |
+
+
 ## Task03.02 security correction findings — 2026-12-22
 
 All BUG-006 through BUG-013 were identified during the Task03.02 security correction pass and are FIXED.

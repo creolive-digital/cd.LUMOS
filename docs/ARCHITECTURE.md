@@ -1,5 +1,14 @@
 # Architecture — implemented foundation and proposed runtime
 
+## Day09 Task03.02 final acceptance corrections (2026-12-28)
+
+Supersedes older completion/security claims below. Task03.02 remains owner-acceptance pending; Task03.03 has not started. Clean starting main: cf7f6c8. No commit, push, deployment, runtime installation, owner credential provisioning or real Gemini request.
+
+Browser APIs/WASM are denied on HTTP even with HTTPS disabled. Enabling HTTPS without a certificate or explicit validated server-only LUMOS_BROWSER_AUTH_CONFIG fails startup. Setup defaults outside the repository and restricts directory permissions before writing credentials. Login always requires pre-auth; replacement revokes the presented old cookie; logout validates origin and antiforgery. Browser API no-store precedes authorization. Session access/expiry/revocation are synchronized. Browser tools are disabled server-side and in UI pending authoritative execution evidence. Conversation list/open/delete controls are added.
+
+Actual trust check: dotnet dev-certs https --check --trust returned No valid certificate found. Published asset hosting and fake-Gemini API tests use real TLS with explicit synthetic-root chain and hostname validation. They do not certify actual Chrome interaction. Trusted-browser, owner visual/live verification and runtime servicing remain OPEN. No certificate bypass or trust-store changes were made. See RUNBOOK and DEV_LOG for commands/evidence. Task02.04 production execution remains disabled.
+
+
 ## Task03.01 approved portrait follow-up
 
 The shared AvatarPortrait now selects the exact imported male/female PNGs through existing AvatarAssets flags. No project reference/service/route/interop/storage/cache-policy change. Existing static object-fit:contain preserves image aspect ratio; failures fall back locally and never authorize anything. Both public assets enter the generated hash/version shell manifest at their already allowlisted paths. Owner preference selects the image; no voice/3D/lip-sync engine exists. Task03.02 and the unchanged Codex isolation gate remain outside this follow-up.

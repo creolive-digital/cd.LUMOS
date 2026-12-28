@@ -78,15 +78,13 @@ public sealed class BrowserHttpsEnforcementTests
         Assert.Equal(HttpStatusCode.OK, r.StatusCode);
     }
 
-    /// <summary>Browser endpoints remain accessible (not 403) when browserPort is 0 (HTTPS not configured).</summary>
+    /// <summary>Browser endpoints are blocked when HTTPS is disabled.</summary>
     [Fact]
-    public async Task BrowserEndpointsAccessibleWhenBrowserPortIsZero()
+    public async Task BrowserEndpointsBlockedWhenBrowserPortIsZero()
     {
-        await using var host = await LocalTestHost.StartAsync(browserCredentials: BuildCredentials());
+        await using var host = await LocalTestHost.StartAsync();
         using var client = host.AnonymousClient();
         using var r = await client.GetAsync("/api/browser/session", host.Deadline.Token);
-        // Not a 403 — HTTPS enforcement is inactive when browserPort = 0.
-        Assert.NotEqual(HttpStatusCode.Forbidden, r.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode);
     }
 }

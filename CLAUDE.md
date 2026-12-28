@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+Day09 Task03.02 corrections supersede older no-Cloud-traffic Mobile text below. Use docs/RUNBOOK.md current secure commands: explicit server-only LUMOS_BROWSER_AUTH_CONFIG, enabled HTTPS, published WASM; publish before final-acceptance tests. Browser tools are disabled; actual trusted-browser/owner acceptance remains pending. Do not begin Task03.03, commit or push automatically.
+
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## Critical reading

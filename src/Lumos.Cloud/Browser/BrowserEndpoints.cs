@@ -70,8 +70,8 @@ internal static class BrowserEndpoints
             return Results.Problem(statusCode: 429, title: "Too many login attempts. Try again later.");
 
         // Pre-auth antiforgery: single-use token prevents CSRF on the login form.
-        // Only enforced when the HTTPS browser port is configured; test hosts use port 0.
-        if (preAuthStore is not null && gatewayOptions.HasBrowserPort)
+        // Required in production and real-TLS test hosts.
+        if (preAuthStore is not null)
         {
             var preAuthToken = context.Request.Headers[PreAuthHeader].FirstOrDefault();
             if (!preAuthStore.Consume(preAuthToken))
@@ -89,6 +89,7 @@ internal static class BrowserEndpoints
         if (session is null)
             return Results.Problem(statusCode: 503, title: "Session capacity reached. Try again later.");
 
+        if (context.Request.Cookies.TryGetValue(SessionCookieName, out var previous)) sessions.Remove(previous);
         AppendSessionCookie(context.Response, session);
         return Results.Ok(new BrowserSessionResponse(true, session.AntiforgeryToken));
     }
@@ -96,6 +97,8 @@ internal static class BrowserEndpoints
     private static async Task<IResult> LogoutAsync(HttpContext context, BrowserSessionStore sessions)
     {
         NoCacheHeaders(context.Response);
+        if (!context.RequestServices.GetRequiredService<BrowserGatewayOptions>().IsValidOrigin(context))
+            return Results.Problem(statusCode: 403, title: "Origin not permitted.");
         if (context.Request.Cookies.TryGetValue(SessionCookieName, out var sessionId)
             && !string.IsNullOrEmpty(sessionId))
         {

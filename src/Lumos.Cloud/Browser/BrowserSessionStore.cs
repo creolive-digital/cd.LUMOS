@@ -1,49 +1,38 @@
-using System.Collections.Concurrent;
-
 namespace Lumos.Cloud;
 
-/// <summary>Bounded in-memory browser session registry. Thread-safe; never retains session IDs in logs.</summary>
+/// <summary>Bounded, synchronized in-memory browser sessions; no token logging.</summary>
 internal sealed class BrowserSessionStore(TimeProvider clock)
 {
-    private const int MaxSessions = 16;
-    private static readonly TimeSpan SessionDuration = TimeSpan.FromHours(24);
+    private readonly object _gate = new();
+    private readonly Dictionary<string, (BrowserSession Session, DateTimeOffset Access)> _sessions = new(StringComparer.Ordinal);
     internal static readonly TimeSpan IdleTimeout = TimeSpan.FromHours(2);
-
-    private readonly ConcurrentDictionary<string, BrowserSession> _sessions = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, DateTimeOffset> _lastAccess = new(StringComparer.Ordinal);
-
-    /// <summary>Creates a new session with a fresh random ID (session fixation prevention). Returns null at capacity.</summary>
+    /// <summary>Creates a random 24-hour session, evicting expired entries; capacity 16.</summary>
     internal BrowserSession? Create(string ownerId)
     {
-        var now = clock.GetUtcNow();
-        // Evict expired and idle sessions before capacity check.
-        foreach (var key in _sessions.Keys.ToArray())
+        lock (_gate)
         {
-            if (!_sessions.TryGetValue(key, out var s)) continue;
-            var idle = _lastAccess.TryGetValue(key, out var la) && now - la > IdleTimeout;
-            if (s.IsExpired(now) || idle) { _sessions.TryRemove(key, out _); _lastAccess.TryRemove(key, out _); }
+            var now = clock.GetUtcNow();
+            foreach (var pair in _sessions.ToArray())
+                if (pair.Value.Session.IsExpired(now) || now - pair.Value.Access >= IdleTimeout) _sessions.Remove(pair.Key);
+            if (_sessions.Count >= 16) return null;
+            var (id, token) = BrowserSession.GenerateTokens();
+            var session = new BrowserSession(id, ownerId, token, now, now.AddHours(24));
+            _sessions.Add(id, (session, now));
+            return session;
         }
-        if (_sessions.Count >= MaxSessions) return null;
-        var (sessionId, token) = BrowserSession.GenerateTokens();
-        var session = new BrowserSession(sessionId, ownerId, token, now, now.Add(SessionDuration));
-        _sessions[sessionId] = session;
-        _lastAccess[sessionId] = now;
-        return session;
     }
-
-    /// <summary>Returns a valid session or null if unknown, expired or idle. Updates last-access on success.</summary>
+    /// <summary>Validates expiry and refreshes idle access atomically with revocation.</summary>
     internal BrowserSession? Get(string sessionId)
     {
-        if (!_sessions.TryGetValue(sessionId, out var session)) return null;
-        var now = clock.GetUtcNow();
-        if (session.IsExpired(now)) { _sessions.TryRemove(sessionId, out _); _lastAccess.TryRemove(sessionId, out _); return null; }
-        if (_lastAccess.TryGetValue(sessionId, out var lastAccess) && now - lastAccess > IdleTimeout)
+        lock (_gate)
         {
-            _sessions.TryRemove(sessionId, out _); _lastAccess.TryRemove(sessionId, out _); return null;
+            if (!_sessions.TryGetValue(sessionId, out var entry)) return null;
+            var now = clock.GetUtcNow();
+            if (entry.Session.IsExpired(now) || now - entry.Access >= IdleTimeout) { _sessions.Remove(sessionId); return null; }
+            _sessions[sessionId] = (entry.Session, now);
+            return entry.Session;
         }
-        _lastAccess[sessionId] = now;
-        return session;
     }
-
-    internal void Remove(string sessionId) { _sessions.TryRemove(sessionId, out _); _lastAccess.TryRemove(sessionId, out _); }
+    /// <summary>Revokes one session; cannot be resurrected by a concurrent read.</summary>
+    internal void Remove(string sessionId) { lock (_gate) _sessions.Remove(sessionId); }
 }

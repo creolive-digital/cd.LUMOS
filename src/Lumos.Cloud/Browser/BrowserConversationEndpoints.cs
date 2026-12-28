@@ -74,7 +74,9 @@ internal static class BrowserConversationEndpoints
     {
         if (!BrowserEndpoints.IsAntiforgeryValid(context, user))
             return Results.Problem(statusCode: 403, title: "Antiforgery validation failed.");
-        // Browser sessions may opt into tools only if the message enables them explicitly.
+        if (request.EnableTools || request.EnableCodexTools)
+            return Results.Problem(statusCode: 403, title: "Browser tools require an authoritative evidence view.");
+        // Text only until authoritative tool evidence is displayed.
         var caller = new ConversationCaller(BrowserOwner(user), user.IsInRole("BrowserOwner"));
         return ConversationEndpoints.ReplyPublic(
             await service.SendAuthorizedAsync(caller, conversationId, request, cancellationToken));
@@ -97,9 +99,7 @@ internal static class BrowserConversationEndpoints
 
     private static IResult Tools(ClaimsPrincipal user, IToolRegistry registry, IToolAuthorizationPolicy policy, TimeProvider clock)
     {
-        var context = new ToolExecutionContext(BrowserOwner(user), user.IsInRole("BrowserOwner"),
-            Guid.NewGuid(), Guid.NewGuid(), clock.GetUtcNow().AddSeconds(20));
-        return Results.Ok(registry.Definitions.Where(d => policy.IsAuthorized(context, d)).ToArray());
+        return Results.Ok(Array.Empty<object>());
     }
 
     private static string BrowserOwner(ClaimsPrincipal user) => user.FindFirstValue(ClaimTypes.NameIdentifier)!;

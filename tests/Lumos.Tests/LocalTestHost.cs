@@ -1,5 +1,9 @@
 using System.Collections.Concurrent;
 using System.Net.Http.Headers;
+using System.Net.Security;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Net.Sockets;
 using System.Net.Http.Json;
 using System.Threading.Channels;
 using Lumos.Agent;
@@ -26,20 +30,50 @@ internal sealed class LocalTestHost : IAsyncDisposable
     internal readonly TestLogs Logs = new();
     internal WebApplication App { get; private set; } = null!;
     internal Uri Address { get; private set; } = null!;
+    private bool _tls;
+    internal static readonly X509Certificate2 Certificate = CreateCertificate();
+    private static X509Certificate2 CreateCertificate()
+    {
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest("CN=localhost", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var san = new SubjectAlternativeNameBuilder(); san.AddDnsName("localhost"); san.AddIpAddress(System.Net.IPAddress.Loopback);
+        request.CertificateExtensions.Add(san.Build());
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        using var generated = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(1));
+        return X509CertificateLoader.LoadPkcs12(generated.Export(X509ContentType.Pfx), null, X509KeyStorageFlags.Exportable);
+    }
+    internal static HttpClientHandler Handler(bool cookies = false) => new()
+    {
+        AllowAutoRedirect = false, UseCookies = cookies,
+        ServerCertificateCustomValidationCallback = (_, cert, _, errors) =>
+        {
+            if (cert is null || (errors & ~SslPolicyErrors.RemoteCertificateChainErrors) != 0) return false;
+            using var chain = new X509Chain();
+            chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+            chain.ChainPolicy.CustomTrustStore.Add(Certificate);
+            chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+            return chain.Build(cert);
+        }
+    };
     internal HttpClient Owner { get; private set; } = null!;
 
     internal static async Task<LocalTestHost> StartAsync(int port = 0, TimeProvider? clock = null, BrainRuntime? brain = null,
-        CodexTaskOptions? codexOptions = null, BrowserCredentials? browserCredentials = null, int browserPort = 0)
+        CodexTaskOptions? codexOptions = null, BrowserCredentials? browserCredentials = null, int browserPort = 0, string? mobileWwwRoot = null, bool enableBrowserTls = true)
     {
         var host = new LocalTestHost();
         var credentials = LocalCredentials.Create(OwnerToken, new Dictionary<string, string>
         {
             ["pc-one"] = DeviceToken, ["pc-two"] = OtherToken
         });
+        if (enableBrowserTls && browserCredentials is not null && browserPort == 0)
+        {
+            var reservation = new TcpListener(System.Net.IPAddress.Loopback, 0); reservation.Start();
+            browserPort = ((System.Net.IPEndPoint)reservation.LocalEndpoint).Port; reservation.Stop(); host._tls = true;
+        }
         // bindHttpsListener=false: test hosts never add an HTTPS listener (no dev-cert is required,
         // no port conflicts between parallel tests). Enforcement middleware still activates when browserPort > 0.
         host.App = CloudApplication.Build(credentials, port, clock, host.Logs, brain, codexOptions,
-            browserCredentials: browserCredentials, browserPort: browserPort, bindHttpsListener: false);
+            browserCredentials: browserCredentials, browserPort: browserPort, mobileWwwRoot: mobileWwwRoot, bindHttpsListener: host._tls, browserCertificate: host._tls ? Certificate : null);
         await host.App.StartAsync(host.Deadline.Token);
         host.InitAddress();
         return host;
@@ -48,13 +82,13 @@ internal sealed class LocalTestHost : IAsyncDisposable
     internal void InitAddress()
     {
         Address = new Uri(App.Services.GetRequiredService<IServer>().Features
-            .Get<IServerAddressesFeature>()!.Addresses.Single());
+            .Get<IServerAddressesFeature>()!.Addresses.Single(a => a.StartsWith(_tls ? "https:" : "http:", StringComparison.Ordinal)));
         Owner = Client(OwnerToken);
     }
 
     internal HttpClient Client(string? token = null)
     {
-        var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+        var client = new HttpClient(Handler())
         { BaseAddress = Address, Timeout = TimeSpan.FromSeconds(5) };
         if (token is not null) client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return client;
@@ -64,7 +98,7 @@ internal sealed class LocalTestHost : IAsyncDisposable
 
     internal HttpClient ClientWithCookie(string sessionCookieValue)
     {
-        var handler = new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false };
+        var handler = Handler();
         var client = new HttpClient(handler) { BaseAddress = Address, Timeout = TimeSpan.FromSeconds(5) };
         client.DefaultRequestHeaders.Add("Cookie", $"lumos-session={sessionCookieValue}");
         return client;
@@ -72,7 +106,7 @@ internal sealed class LocalTestHost : IAsyncDisposable
 
     internal HttpClient BrowserClient(string sessionCookieValue, string antiforgeryToken)
     {
-        var handler = new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false };
+        var handler = Handler();
         var client = new HttpClient(handler) { BaseAddress = Address, Timeout = TimeSpan.FromSeconds(5) };
         client.DefaultRequestHeaders.Add("Cookie", $"lumos-session={sessionCookieValue}");
         client.DefaultRequestHeaders.Add("X-XSRF-Token", antiforgeryToken);

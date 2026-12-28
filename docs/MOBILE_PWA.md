@@ -1,5 +1,9 @@
 # Mobile PWA — Task03.01
 
+## Day09 current boundary
+
+Day09 adds conversation list/open/delete controls and fixes concrete auth-provider DI. The browser surface requires enabled HTTPS and validated server-only credentials. Browser tools remain disabled. Actual Chrome verification is blocked by missing trusted localhost TLS; see RUNBOOK and PROGRESS.
+
 ## Task03.01 final avatar integration — 2026-12-22
 
 Both exact owner PNGs verified and enabled. Original SHA256/1086×1448 dimensions confirmed by regression tests. Home, /avatars and Settings render shared `AvatarPortrait` with `object-fit:contain`; no image pixels modified. Premium CSS treatment added (see UI_DESIGN_SYSTEM): `.assistant-panel` ambient glow, `.avatar-portrait` richer letterbox background, `::after` vignette (z-index:1, pointer-events:none) blending portrait edges into navy; captions z-index:2. `object-fit:contain/object-position:center` and all accessibility attributes preserved; browser-verified objectFit=contain/filter=none/transform=none/opacity=1. Service worker `shellFiles` already contained both PNG paths; no worker change required. Actual final build0 warnings/errors37.2s; 365 .NET tests pass11s; 9 Node shell tests pass; Chrome 10/10 published assertion groups pass, 0 console errors; both PNGs cached and verified offline. Seven actual-portrait screenshots in docs/images/task0301. The original 363-test placeholder checkpoint below remains historical.

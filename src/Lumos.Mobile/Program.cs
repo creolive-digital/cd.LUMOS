@@ -20,7 +20,8 @@ builder.Services.AddScoped(sp => new HttpClient
 
 // Browser authentication: session checked via /api/browser/session. Never stores tokens locally.
 builder.Services.AddScoped<BrowserApiClient>();
-builder.Services.AddScoped<AuthenticationStateProvider, BrowserAuthenticationStateProvider>();
+builder.Services.AddScoped<BrowserAuthenticationStateProvider>();
+builder.Services.AddScoped<AuthenticationStateProvider>(sp => sp.GetRequiredService<BrowserAuthenticationStateProvider>());
 builder.Services.AddAuthorizationCore();
 builder.Services.AddCascadingAuthenticationState();
 

@@ -1,5 +1,21 @@
 # Phase 03 — Mobile PWA and future voice/avatar roadmap
 
+### Actual Day09 verification
+
+Final build:0 warnings/errors (17.23s). .NET:406 passed,0 failed/skipped (396 preserved +10 new rows;50s). JavaScript:9/9 pass. Actual Release WASM publish succeeded; real-TLS published index/hashed boot-file hosting and synthetic fake-Gemini API CRUD verified. Both PowerShell scripts parse;7 invalid-URL probes rejected. Portrait PNG diff empty and integrity regressions pass. See DEV_LOG for commands and unsuccessful intermediate runs.
+
+Actual Chrome/WASM execution remains unverified: trusted localhost certificate absent. Owner positive verifier/live run, visual/device acceptance and runtime servicing remain open. Task03.02 is not closed and Task03.03 is not authorized to start.
+
+
+## Day09 Task03.02 final acceptance corrections (2026-12-28)
+
+Supersedes older completion/security claims below. Task03.02 remains owner-acceptance pending; Task03.03 has not started. Clean starting main: cf7f6c8. No commit, push, deployment, runtime installation, owner credential provisioning or real Gemini request.
+
+Browser APIs/WASM are denied on HTTP even with HTTPS disabled. Enabling HTTPS without a certificate or explicit validated server-only LUMOS_BROWSER_AUTH_CONFIG fails startup. Setup defaults outside the repository and restricts directory permissions before writing credentials. Login always requires pre-auth; replacement revokes the presented old cookie; logout validates origin and antiforgery. Browser API no-store precedes authorization. Session access/expiry/revocation are synchronized. Browser tools are disabled server-side and in UI pending authoritative execution evidence. Conversation list/open/delete controls are added.
+
+Actual trust check: dotnet dev-certs https --check --trust returned No valid certificate found. Published asset hosting and fake-Gemini API tests use real TLS with explicit synthetic-root chain and hostname validation. They do not certify actual Chrome interaction. Trusted-browser, owner visual/live verification and runtime servicing remain OPEN. No certificate bypass or trust-store changes were made. See RUNBOOK and DEV_LOG for commands/evidence. Task02.04 production execution remains disabled.
+
+
 ## Owner authorization — 2026-12-21
 
 The owner approved Blazor WebAssembly PWA, ASP.NET Core .NET 10/C# 14, mobile-first responsive UI and the two male/female photorealistic human avatar concepts. Task03.01 may proceed independently of Task02.04. This supersedes older historical “no Phase03/mobile” scope statements only for the foundation described here.

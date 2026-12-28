@@ -1,6 +1,8 @@
 @page "/chat"
 @implements IDisposable
 @inject ConversationState Conversation
+@inject BrowserApiClient Api
+@inject BrowserAuthenticationStateProvider AuthState
 @inject PreferenceStore Preferences
 @inject NavigationManager Navigation
 <PageTitle>Conversation · LUMOS</PageTitle>
@@ -34,6 +36,14 @@
                 </div>
             </div>
 
+            <div class="chat-header-actions">
+                <button @onclick="RefreshHistoryAsync">Refresh conversations</button>
+                <select aria-label="Open conversation" @onchange="OpenHistoryAsync">
+                    <option value="">Select conversation</option>
+                    @foreach (var item in _history) { <option value="@item.ConversationId">@item.ConversationId (@item.MessageCount messages)</option> }
+                </select>
+                <button @onclick="DeleteActiveAsync" disabled="@(Conversation.ConversationId is null || Conversation.Phase == ConversationPhase.Sending)">Delete conversation</button>
+            </div>
             <div class="message-thread" role="log" aria-label="Conversation messages" aria-live="polite" @ref="_threadRef">
                 @if (!Conversation.Messages.Any())
                 {
@@ -101,9 +111,9 @@
                 <div class="composer-hint">
                     <label class="tool-toggle-label">
                         <input type="checkbox" @bind="_enableTools"
-                               disabled="@(Conversation.Phase == ConversationPhase.Sending)"
+                               disabled="true"
                                aria-label="Enable device tools (list_connected_devices, system_ping)" />
-                        Device tools (opt-in)
+                        Device tools unavailable pending execution evidence
                     </label>
                 </div>
             </div>
@@ -124,6 +134,18 @@
     </NotAuthorized>
 </AuthorizeView>
 @code {
+    private IReadOnlyList<BrowserConversationSummary> _history = [];
+    private async Task RefreshHistoryAsync() => _history = (await Api.ListConversationsAsync(_lifetime.Token))?.Conversations ?? [];
+    private async Task OpenHistoryAsync(ChangeEventArgs args)
+    {
+        if (Conversation.Phase == ConversationPhase.Sending || !Guid.TryParse(args.Value?.ToString(), out var id)) return;
+        await Conversation.OpenAsync(id, _lifetime.Token);
+    }
+    private async Task DeleteActiveAsync()
+    {
+        if (Conversation.ConversationId is {} id && await Api.DeleteConversationAsync(id, _lifetime.Token)) Conversation.ClearLocalState();
+        await RefreshHistoryAsync();
+    }
     private string _messageText = "";
     private bool _enableTools;
     private ElementReference _threadRef;
@@ -154,6 +176,7 @@
         if (string.IsNullOrEmpty(text) || Conversation.Phase == ConversationPhase.Sending) return;
         _messageText = "";
         await Conversation.SendAsync(text, _enableTools, _lifetime.Token);
+        if (!Api.HasSession) AuthState.NotifyLogout();
     }
 
     private async Task HandleKeyDown(KeyboardEventArgs e)

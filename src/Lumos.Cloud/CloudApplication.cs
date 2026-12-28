@@ -14,13 +14,15 @@ internal static class CloudApplication
     internal static WebApplication Build(LocalCredentials credentials, int port = 5140,
         TimeProvider? clock = null, ILoggerProvider? logProvider = null, BrainRuntime? brain = null,
         CodexTaskOptions? codexOptions = null, BrowserCredentials? browserCredentials = null,
-        int browserPort = 0, string? mobileWwwRoot = null, bool bindHttpsListener = true)
+        int browserPort = 0, string? mobileWwwRoot = null, bool bindHttpsListener = true, X509Certificate2? browserCertificate = null)
     {
         ArgumentNullException.ThrowIfNull(credentials);
         if (port is < 0 or > 65535) throw new InvalidOperationException("Invalid local port.");
         if (browserPort is < 0 or > 65535) throw new InvalidOperationException("Invalid browser port.");
         // bindHttpsListener=false is used in test hosts: enforcement middleware remains active but no TLS listener is added.
-        var devCert = (browserPort > 0 && bindHttpsListener) ? FindDevCertificate() : null;
+        var devCert = (browserPort > 0 && bindHttpsListener) ? (browserCertificate ?? FindDevCertificate()) : null;
+        if (browserPort > 0 && bindHttpsListener && devCert is null)
+            throw new InvalidOperationException("Browser HTTPS certificate unavailable.");
         // Empty bootstrap avoids enumerating ambient environment credentials, including in normal tests.
         var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions
         {
@@ -120,8 +122,7 @@ internal static class CloudApplication
             await next(context);
         });
         // HTTPS-only browser surface: block /api/browser/* and WASM static paths on the HTTP port.
-        // Only enforced when browserPort > 0 (HTTPS gateway configured). Fails closed when HTTPS cert is unavailable.
-        if (browserPort > 0)
+        // Disabled gateway denies the same surface; configured gateway requires TLS on its dedicated port.
         {
             var localBrowserPort = browserPort;
             app.Use(async (context, next) =>
@@ -129,7 +130,12 @@ internal static class CloudApplication
                 var isBrowserSurface = context.Request.Path.StartsWithSegments("/api/browser") ||
                     (!context.Request.Path.StartsWithSegments("/api") &&
                      !context.Request.Path.StartsWithSegments("/agentHub"));
-                if (isBrowserSurface && (!context.Request.IsHttps || context.Connection.LocalPort != localBrowserPort))
+                if (context.Request.Path.StartsWithSegments("/api/browser"))
+                {
+                    context.Response.Headers.CacheControl = "no-store";
+                    context.Response.Headers.Pragma = "no-cache";
+                }
+                if (isBrowserSurface && (browserPort == 0 || !context.Request.IsHttps || context.Connection.LocalPort != localBrowserPort))
                 {
                     context.Response.StatusCode = 403;
                     return;

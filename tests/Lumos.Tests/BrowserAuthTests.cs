@@ -56,7 +56,7 @@ public sealed class BrowserAuthTests
     {
         await using var host = await LocalTestHost.StartAsync(browserCredentials: BuildCredentials());
         using var client = host.AnonymousClient();
-        using var response = await client.PostAsJsonAsync("/api/browser/login",
+        using var response = await client.PostBrowserLoginAsync("/api/browser/login",
             new { password = "WrongPassword123" }, host.Deadline.Token);
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync(host.Deadline.Token);
@@ -74,12 +74,12 @@ public sealed class BrowserAuthTests
         using var client = host.AnonymousClient();
         for (var i = 0; i < 5; i++)
         {
-            using var r = await client.PostAsJsonAsync("/api/browser/login",
+            using var r = await client.PostBrowserLoginAsync("/api/browser/login",
                 new { password = "wrong" }, host.Deadline.Token);
             Assert.Equal(HttpStatusCode.Unauthorized, r.StatusCode);
         }
         // Sixth attempt is blocked.
-        using var blocked = await client.PostAsJsonAsync("/api/browser/login",
+        using var blocked = await client.PostBrowserLoginAsync("/api/browser/login",
             new { password = TestPassword }, host.Deadline.Token);
         Assert.Equal(HttpStatusCode.TooManyRequests, blocked.StatusCode);
     }
@@ -135,9 +135,9 @@ public sealed class BrowserAuthTests
     {
         await using var host = await LocalTestHost.StartAsync(); // no browserCredentials
         using var client = host.AnonymousClient();
-        using var r = await client.PostAsJsonAsync("/api/browser/login",
+        using var r = await client.PostBrowserLoginAsync("/api/browser/login",
             new { password = "whatever" }, host.Deadline.Token);
-        Assert.Equal(HttpStatusCode.NotFound, r.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode);
     }
 
     /// <summary>Empty or missing password body returns 400 without server crash.</summary>
@@ -146,7 +146,7 @@ public sealed class BrowserAuthTests
     {
         await using var host = await LocalTestHost.StartAsync(browserCredentials: BuildCredentials());
         using var client = host.AnonymousClient();
-        using var response = await client.PostAsJsonAsync("/api/browser/login",
+        using var response = await client.PostBrowserLoginAsync("/api/browser/login",
             new { password = "" }, host.Deadline.Token);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -187,7 +187,7 @@ public sealed class BrowserAuthTests
     {
         await using var host = await LocalTestHost.StartAsync(browserCredentials: BuildCredentials());
         using var client = host.AnonymousClient();
-        using var response = await client.PostAsJsonAsync("/api/browser/login",
+        using var response = await client.PostBrowserLoginAsync("/api/browser/login",
             new { password = TestPassword }, host.Deadline.Token);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var setCookie = response.Headers.TryGetValues("Set-Cookie", out var cookies)
@@ -230,7 +230,7 @@ public sealed class BrowserAuthTests
     private static async Task<(string? SessionCookie, string? AntiforgeryToken)> LoginAsync(
         HttpClient client, string password, CancellationToken cancellationToken)
     {
-        using var response = await client.PostAsJsonAsync("/api/browser/login",
+        using var response = await client.PostBrowserLoginAsync("/api/browser/login",
             new { password }, cancellationToken);
         if (!response.IsSuccessStatusCode) return (null, null);
         var cookie = response.Headers.TryGetValues("Set-Cookie", out var cookies)

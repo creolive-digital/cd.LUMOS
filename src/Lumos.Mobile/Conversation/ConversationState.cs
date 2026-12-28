@@ -16,6 +16,7 @@ public enum ConversationPhase
 /// <summary>Scoped reactive conversation state. Never persists messages to storage.</summary>
 public sealed class ConversationState(BrowserApiClient api)
 {
+    private int _revision;
     /// <summary>Active session ID, or null if no session has been created.</summary>
     public Guid? ConversationId { get; private set; }
     /// <summary>Bounded visible message history for the active session.</summary>
@@ -28,13 +29,25 @@ public sealed class ConversationState(BrowserApiClient api)
     /// <summary>Signals that the state has changed. UI components subscribe and unsubscribe on disposal.</summary>
     public event Action? Changed;
 
+    /// <summary>Loads an existing server conversation; clears local content when access fails.</summary>
+    public async Task OpenAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var revision = _revision;
+        var outcome = await api.OpenConversationAsync(id, cancellationToken);
+        if (revision != _revision) return;
+        ClearLocalState();
+        if (outcome?.Session is {} session) { ConversationId = session.ConversationId; Messages = session.Messages; Changed?.Invoke(); }
+    }
+
     /// <summary>Creates a fresh conversation session.</summary>
     public async Task CreateAsync(CancellationToken cancellationToken = default)
     {
         Phase = ConversationPhase.Sending;
         LastError = null;
         Changed?.Invoke();
+        var revision = _revision;
         var outcome = await api.CreateConversationAsync(cancellationToken);
+        if (revision != _revision) return;
         if (outcome?.Session is not null)
         {
             ConversationId = outcome.Session.ConversationId;
@@ -53,6 +66,7 @@ public sealed class ConversationState(BrowserApiClient api)
     public async Task SendAsync(string text, bool enableTools = false, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(text)) return;
+        if ((await api.GetSessionAsync(cancellationToken))?.IsAuthenticated != true) { ClearLocalState(); LastError = "Session expired. Sign in again."; Phase = ConversationPhase.Error; Changed?.Invoke(); return; }
         if (ConversationId is null) await CreateAsync(cancellationToken);
         if (Phase == ConversationPhase.Error && ConversationId is null) return;
 
@@ -61,7 +75,9 @@ public sealed class ConversationState(BrowserApiClient api)
         Changed?.Invoke();
         try
         {
+            var revision = _revision;
             var outcome = await api.SendMessageAsync(ConversationId!.Value, text, enableTools, cancellationToken: cancellationToken);
+            if (revision != _revision) return;
             if (outcome?.Session is not null)
             {
                 Messages = outcome.Session.Messages;
@@ -92,6 +108,7 @@ public sealed class ConversationState(BrowserApiClient api)
     /// <summary>Clears local state without calling the server (use on logout).</summary>
     public void ClearLocalState()
     {
+        _revision++;
         ConversationId = null;
         Messages = [];
         Phase = ConversationPhase.Idle;

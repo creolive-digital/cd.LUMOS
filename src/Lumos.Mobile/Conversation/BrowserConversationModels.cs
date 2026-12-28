@@ -63,3 +63,8 @@ public sealed record BrowserProviderHealthView(
 public sealed record BrowserProviderHealthResponse(
     string ConfigurationStatus,
     IReadOnlyList<BrowserProviderHealthView> Providers);
+
+/// <summary>Server-owned conversation list metadata; no message content.</summary>
+public sealed record BrowserConversationSummary(Guid ConversationId, int MessageCount);
+/// <summary>Bounded server conversation list.</summary>
+public sealed record BrowserConversationList(IReadOnlyList<BrowserConversationSummary> Conversations);

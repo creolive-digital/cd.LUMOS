@@ -1,5 +1,41 @@
 # Development journal
 
+## Day09 owner-authorized GitHub publication
+
+After the implementation report, the owner explicitly requested `push to github`, authorizing commit and normal push of the reviewed Task03.02 corrections to origin/main. Rechecked the working tree, diff/whitespace, remote and saved build/test/publish evidence; fetched origin and confirmed no divergence from cf7f6c8. Existing evidence remains build0 warnings/errors,406 passing .NET cases and9 passing JavaScript checks; no new test run is claimed for this publication-only step. No credential or artifact file is included. Trusted Chrome/owner live verification, runtime servicing and Task03.02 exit review remain OPEN; publication does not close them or authorize Task03.03.
+
+## Day09 Task03.02 acceptance evidence — 2026-12-28
+
+Owner requested final corrections only. Started with clean main at cf7f6c8. Read AGENTS, CLAUDE, specification, architecture, phase/progress/bugs/runbook and security/browser/workspace/tool documentation. No pre-existing owner work was present. No commits/pushes/deployment, runtime installations, real credentials or real Gemini calls were made. Task03.03 not started; Task02.04 production denial untouched.
+
+Changes: unconditional browser HTTP denial; enabled-gateway startup failure for unavailable certificate/config; explicit validated server-only credential path; outside-repo setup default and pre-write directory ACL; mandatory login pre-auth; logout same-origin validation; successful re-login revokes prior presented cookie; no-store before browser authorization; synchronized exact idle/absolute session expiry; browser tools/Codex-tools forbidden before provider calls; list/open/delete UI and same-instance concrete auth-provider DI; stale session-token and late-response handling; verifier canonical loopback validation/no redirects/standard TLS/fixed errors/mandatory checks/finally cleanup and opt-in generation. Setup upper/lower password checks now use case-sensitive matching. New/changed signatures and security/error/test references are in CODE_REFERENCE_TASK_0302_FINAL.md.
+
+| Actual command/check | Result |
+|---|---|
+| git status --short --branch; git diff inspection | clean initial tree; owner work preserved; final changes remain uncommitted |
+| dotnet --list-sdks; dotnet --list-runtimes | SDK10.0.404 pinned; newest installed .NET/ASP.NET10.0.15; full servicing review in RUNBOOK |
+| dotnet dev-certs https --check --trust | No valid certificate found; actual trusted Chrome flow BLOCKED |
+| dotnet restore Lumos.slnx --artifacts-path artifacts/day09/build | succeeded |
+| dotnet build Lumos.slnx --no-restore --artifacts-path artifacts/day09/build | final build succeeded,0 warnings,0 errors,17.23s; build.log |
+| dotnet test Lumos.slnx --no-build --no-restore --artifacts-path artifacts/day09/build --logger 'trx;LogFileName=final.trx' --results-directory artifacts/day09 | final406 passed,0 failed/skipped,50s; final.trx/final-tests.log; existing396 preserved plus10 new rows |
+| dotnet publish src/Lumos.Mobile/Lumos.Mobile.csproj -c Release --artifacts-path artifacts/day09/build -o artifacts/day09/mobile-publish | succeeded; actual hashed Blazor boot JS/index served over test TLS; publish-final.log; optional wasm-tools optimization unavailable, nothing installed |
+| node --test scripts/Verify-MobileShell.mjs |9 passed,0 failures |
+| PowerShell AST parse of Setup-BrowserAuth.ps1 and Verify-MobileConversation.ps1 | both parsed successfully |
+| verifier invalid-URL probes |6 invalid scheme/host/path/userinfo/port/query origins rejected before credential prompt; separate trailing-newline probe rejected (7 total) |
+| approved portrait PNGs | no PNG changes in Git diff; original PNG integrity regression cases pass |
+| git diff --check | no whitespace errors; final diff inspected |
+
+Intermediate failures retained as evidence: first real-TLS fixture run failed25/396 (371 pass), mainly Windows ephemeral-certificate handshake EOF plus a Codex timing case. Reimporting only the synthetic test certificate with an accessible Windows private key corrected TLS;32 browser cases then passed. New test initially failed to compile because EnableTools is an init property rather than a constructor parameter; fixed to object initialization. Subsequent399-case run passed. Published-asset test then failed1/406 because it requested the unhashed boot filename; corrected to the actual published fingerprinted JS; later full406-case runs passed. Failed runs were not acceptance passes. Published output is a required documented prerequisite for this final-acceptance suite.
+
+Tests establish real-TLS API pre-auth/replay, disabled gateway denial, list/open/send/delete, fake provider call counts, tool and Codex-tool refusal, foreign-origin logout refusal, session replacement, exact expiry, no-store on authorization errors, and published-file HTTPS hosting. Test HttpClient checks hostname and builds the chain against an explicit synthetic root; no unconditional certificate acceptance and no Windows trust-store change. These tests do NOT execute the WASM app in Chrome. The actual integrated browser login/chat flow, visual/device review and owner live verification remain OPEN because there is no trusted localhost certificate. The PowerShell full positive/live path was not run against owner credentials. Setup ACL behavior was inspected/parsed, not executed with real credentials.
+
+Microsoft official10.0.16 release/advisory/support pages checked on2026-12-28; installed runtime/ASP.NET10.0.15 and SDK10.0.404 require owner servicing (10.0.16 runtime and10.0.405 SDK or newer supported servicing). .NET8/9 are out of support; inventory consumers in a separate maintenance task. Pin unchanged, no installation/removal/restart. Links and exact secure owner setup/start/non-generation/live commands are in RUNBOOK.
+
+Postman workflow was consulted; status produced no usable discovery status. No organization Context Graph or Postman assertion run is claimed; repository contracts and saved .NET/PowerShell checks are the verification artifacts. No external API contract publication was performed.
+
+Owner must review Task03.02 exit criteria after trusted TLS, browser/visual checks, opt-in live verification and servicing. No phase closure or automatic next task.
+
+
 ## Task03.02 Security Corrections — 2026-12-22
 
 12-section security correction pass on top of the BFF browser authentication implementation (386 tests). All corrections preserve existing test behavior while adding production security controls gated on `browserPort > 0`.

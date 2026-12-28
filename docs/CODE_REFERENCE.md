@@ -1,5 +1,7 @@
 # Code reference
 
+Current Day09 changes: [Task03.02 final API/config/tool catalog](CODE_REFERENCE_TASK_0302_FINAL.md).
+
 ## Task03.02 security corrections — 2026-12-22
 
 New types added to `Lumos.Cloud/Browser/`:

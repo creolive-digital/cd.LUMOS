@@ -1,5 +1,10 @@
 # Architecture decision log
 
+## Day09 gateway and execution evidence
+
+Disabled HTTPS denies the browser surface rather than falling back to HTTP. Explicit server-only configuration replaces executable-relative credential discovery. Existing owner/device HTTP transport is preserved. Browser tools stay disabled until authoritative metadata is displayed; model prose cannot prove execution. Test-root TLS validates chain/hostname but does not certify Windows/Chrome trust.
+
+
 ## Task03.02 security corrections — 2026-12-22
 
 ### ADR-043 — Idle timeout tracked in BrowserSessionStore, not in the session record

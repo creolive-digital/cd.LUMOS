@@ -1,5 +1,25 @@
 # Development tracker
 
+### Actual Day09 verification
+
+Final build:0 warnings/errors (17.23s). .NET:406 passed,0 failed/skipped (396 preserved +10 new rows;50s). JavaScript:9/9 pass. Actual Release WASM publish succeeded; real-TLS published index/hashed boot-file hosting and synthetic fake-Gemini API CRUD verified. Both PowerShell scripts parse;7 invalid-URL probes rejected. Portrait PNG diff empty and integrity regressions pass. See DEV_LOG for commands and unsuccessful intermediate runs.
+
+Actual Chrome/WASM execution remains unverified: trusted localhost certificate absent. Owner positive verifier/live run, visual/device acceptance and runtime servicing remain open. Task03.02 is not closed and Task03.03 is not authorized to start.
+
+
+## Day09 Task03.02 final acceptance corrections — 2026-12-28
+
+This section supersedes older Task03.02 completion/security claims below. Task03.02 remains **owner acceptance pending**, and Task03.03 has not started. Start was clean `main` at `cf7f6c8`; no owner changes were present. No commit, push, deployment, runtime installation, production credential setup or real Gemini request was performed.
+
+Browser auth/APIs/WASM are denied on HTTP even with HTTPS disabled. An enabled gateway requires its certificate and explicit server-only `LUMOS_BROWSER_AUTH_CONFIG` file at startup. Credential paths must be absolute, named browser-auth.json, bounded, outside the published public root, and free of reparse-point ancestors. Setup defaults outside the repository, restricts the directory before writing, and installs a fresh user-only file ACL. Password hashes remain credentials.
+
+Login always requires a single-use pre-auth token; replacement login revokes the presented prior cookie. Mutation origins must match the request's allowlisted loopback host and HTTPS port; logout now checks origins too. Browser API no-store headers precede authorization, so 401/403 responses are covered. Session creation/read/revocation are synchronized, with exact 2-hour idle and 24-hour absolute boundaries. Browser tools are refused server-side and disabled in UI until an authoritative evidence display exists. Text, conversation list/open/delete and logout remain in scope; local history is cleared on failed session checks, and late results cannot restore state cleared on logout.
+
+Verification distinguishes published asset hosting over real TLS and fake-Gemini API integration from actual Chrome interaction. The installed trust check (`dotnet dev-certs https --check --trust`) returned **No valid certificate found**. Actual integrated Chrome login/chat remains BLOCKED; no certificate-validation bypass or trust-store modification was made. Test TLS uses an isolated generated root with hostname and certificate-chain validation, not unconditional certificate acceptance. Real owner/live Gemini verification and physical-device/visual acceptance remain pending.
+
+Current runtime review and exact owner commands are in [RUNBOOK](RUNBOOK.md). Test commands/results, including unsuccessful intermediate runs, are in [DEV_LOG](DEV_LOG.md). Task02.04 production execution remains unconditionally disabled; publication or phase closure is not implied.
+
+
 ## Task03.02 — security corrections, 2026-12-22
 
 | Acceptance criterion | Verified evidence/status |

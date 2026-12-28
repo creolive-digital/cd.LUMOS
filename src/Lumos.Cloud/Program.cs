@@ -8,8 +8,11 @@ try
     if (!int.TryParse(portText, out var port) || port is < 1 or > 65535) throw new InvalidOperationException();
     var browserPortText = Environment.GetEnvironmentVariable("LUMOS_BROWSER_PORT") ?? "0";
     if (!int.TryParse(browserPortText, out var browserPort) || browserPort is < 0 or > 65535) throw new InvalidOperationException();
-    var configDir = Path.Combine(AppContext.BaseDirectory, "config");
-    var browserCredentials = BrowserCredentials.Load(configDir);
+    var browserConfigPath = Environment.GetEnvironmentVariable("LUMOS_BROWSER_AUTH_CONFIG");
+    var browserCredentials = browserPort > 0
+        ? BrowserCredentials.LoadFile(browserConfigPath, Environment.GetEnvironmentVariable("LUMOS_MOBILE_WWW_ROOT"))
+        : null;
+    if (browserPort > 0 && browserCredentials is null) throw new InvalidOperationException();
     var mobileWwwRoot = Environment.GetEnvironmentVariable("LUMOS_MOBILE_WWW_ROOT");
     using var stopping = new CancellationTokenSource();
     ConsoleCancelEventHandler onCancel = (_, e) => { e.Cancel = true; stopping.Cancel(); };

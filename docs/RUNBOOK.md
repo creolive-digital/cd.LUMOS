@@ -1,73 +1,62 @@
 # Setup and operations runbook
 
-## Task03.02 — browser authentication and real text conversation
+## Day09 secure owner commands (current Task03.02)
 
-### Prerequisites
-
-- .NET 10.0.404 SDK installed
-- Trusted localhost HTTPS dev certificate: `dotnet dev-certs https --trust`
-- `config/` directory in `.gitignore` (add `config/` if absent)
-- Owner bearer token set: `$env:LUMOS_OWNER_TOKEN = "<token>"`
-- Gemini API keys configured (see Task02 runbook sections)
-
-### One-time password setup
+Run in PowerShell7 from the repository. Credential setup defaults to a dedicated private directory outside the repository; do not pass a shared directory because its ACL is restricted. Existing credentials are not overwritten without a prompt. These owner operations have NOT been executed automatically.
 
 ```powershell
-.\scripts\Setup-BrowserAuth.ps1
+Set-Location F:\My\cd\cd.LUMOS
+# Owner-only certificate creation/trust. Stop if the trust check fails.
+dotnet dev-certs https --trust
+dotnet dev-certs https --check --trust
+$browserAuthPath = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Lumos/browser-auth.json'
+./scripts/Setup-BrowserAuth.ps1 -ConfigurationPath $browserAuthPath
+
+dotnet restore Lumos.slnx --artifacts-path artifacts/day09/build
+dotnet publish src/Lumos.Mobile/Lumos.Mobile.csproj -c Release --artifacts-path artifacts/day09/build -o artifacts/day09/mobile-publish
+dotnet build Lumos.slnx --no-restore --artifacts-path artifacts/day09/build
+# Publish first: the final acceptance suite also verifies actual published hosting.
+dotnet test Lumos.slnx --no-build --no-restore --artifacts-path artifacts/day09/build --logger 'trx;LogFileName=owner-final.trx' --results-directory artifacts/day09
+node --test scripts/Verify-MobileShell.mjs
+
+$env:LUMOS_BROWSER_AUTH_CONFIG = $browserAuthPath
+$env:LUMOS_BROWSER_PORT = '5141'
+$env:LUMOS_PORT = '5140'
+$env:LUMOS_MOBILE_WWW_ROOT = (Resolve-Path artifacts/day09/mobile-publish/wwwroot).Path
+$env:LUMOS_OWNER_TOKEN = [Environment]::GetEnvironmentVariable('LUMOS_OWNER_TOKEN', 'User')
+$env:LUMOS_DEVICE_TOKENS = [Environment]::GetEnvironmentVariable('LUMOS_DEVICE_TOKENS', 'User')
+$env:LUMOS_DEVICE_TOKEN = $null
+$env:LUMOS_DEVICE_ID = $null
+$env:LUMOS_GEMINI_CONFIG = (Resolve-Path config/gemini.providers.json).Path
+$env:LUMOS_CONVERSATION_CONFIG = (Resolve-Path config/conversation.json).Path
+dotnet run --project src/Lumos.Cloud/Lumos.Cloud.csproj --no-build --no-restore --no-launch-profile --artifacts-path artifacts/day09/build
 ```
 
-Prompts for a password (min 12 chars, uppercase+lowercase+digit+special), hashes with PBKDF2-SHA256 (310,000 iterations), writes `config/browser-auth.json`. Re-running replaces the existing credential. The plaintext password is never stored.
+Open `https://localhost:5141/login`. Verify sign-in, refresh conversation list, select/open, text send (only with authorized charges), delete and logout. Browser tool execution is disabled. Never bypass a browser certificate warning. Published asset/API TLS checks are not actual Chrome interaction. Physical phones/visual acceptance remain owner-pending.
 
-### Starting Cloud with browser support
+In a second terminal from the repository:
 
 ```powershell
-# 1. Publish the Mobile PWA first (required — source wwwroot is not served)
-dotnet publish src\Lumos.Mobile\Lumos.Mobile.csproj -c Release -o artifacts\task0302\mobile-publish
-
-# 2. Set env vars and start Cloud
-$env:LUMOS_BROWSER_PORT    = "5141"
-$env:LUMOS_MOBILE_WWW_ROOT = "artifacts\task0302\mobile-publish\wwwroot"
-dotnet run --project src\Lumos.Cloud\Lumos.Cloud.csproj
+$env:LUMOS_OWNER_TOKEN = [Environment]::GetEnvironmentVariable('LUMOS_OWNER_TOKEN', 'User')
+# Non-generation verification; temporary session/conversation cleaned up in finally.
+./scripts/Verify-MobileConversation.ps1 -CloudUrl http://127.0.0.1:5140 -BrowserUrl https://localhost:5141
+# Only with explicit owner acceptance of possible Gemini charges:
+./scripts/Verify-MobileConversation.ps1 -CloudUrl http://127.0.0.1:5140 -BrowserUrl https://localhost:5141 -AllowApiCharges
 ```
 
-Cloud listens on:
-- `http://127.0.0.1:5140` — owner/agent bearer token endpoints (unchanged)
-- `https://localhost:5141` — browser session-cookie endpoints + static WASM
+Passwords are prompted securely. Live mode sends one text POST, max128 output tokens, tools=false, failover=false, no verifier retry. Current provider configuration allows up to two physical attempts within30s. Uncertain POSTs are never replayed automatically. Cleanup failures return failure. If expiry prevents cleanup, reauthenticate to remove only the temporary conversation or restart the local Cloud to clear volatile state. The verifier does not wait2h for expiry: deterministic .NET clock tests cover exact2h idle and24h absolute deadlines.
 
-Open `https://localhost:5141` in a browser. Use `localhost` not `127.0.0.1` — the dev certificate SAN matches `localhost`.
+### Installed runtime maintenance (checked 2026-12-28)
 
-**Important:** `LUMOS_MOBILE_WWW_ROOT` must point to the **published** output path, not the source `src\Lumos.Mobile\wwwroot`. Service-worker integrity hashes are computed at publish time and will fail if served from the source directory.
+SDKs:9.0.318,10.0.200,10.0.404 (pinned). .NET/ASP.NET:8.0.31,9.0.20,10.0.4,10.0.8,10.0.15. Newest10.x is10.0.15; WindowsDesktop also includes10.0.15. No installation/removal/restart was performed.
 
-### Owner verification
+Microsoft's [December10.0.16 release notes](https://github.com/dotnet/core/blob/main/release-notes/10.0/10.0.16/10.0.16.md) identify security servicing for runtime/ASP.NET and SDK10.0.405. Owner should update .NET/ASP.NET10 to10.0.16 or newer supported servicing, SDK to10.0.405 or newer compatible servicing, then deliberately review global.json's exact pin and rerun tests. The pin remains10.0.404 because its replacement is not installed. [CVE-2026-136568](https://github.com/dotnet/aspnetcore/security/advisories/GHSA-rqwp-67g9-2w53) includes ASP.NET10.0.15. Mobile10.0.16 packages do not patch the installed server runtime. Other December fixes concern Kestrel, Blazor Server, Windows QUIC, Linux TLS and NuGet; applicability depends on features. No exploit testing was conducted.
 
-After visual inspection of the UI:
+[Microsoft's support policy](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core) lists .NET8/9 as out of support. Owner should inventory consumers and migrate/remove those installations in a separately approved maintenance task. This review does not certify unrelated applications or OS support.
 
-```powershell
-.\scripts\Verify-MobileConversation.ps1 -Password (Read-Host -AsSecureString) -BrowserUrl https://localhost:5141
-```
+### Open exit gates
 
-Runs HTTPS loopback checks: pre-auth endpoint, session endpoint, login with pre-auth token, logout with antiforgery, Secure cookie attribute, conversation CRUD, provider health, bearer isolation. Use `localhost` not `127.0.0.1`. Does not modify state, start/stop Cloud, or commit anything.
-
-Optional: add `-TestRateLimiting` to run the rate-limit exhaustion test (makes 6 consecutive failed login attempts).
-
-### Troubleshooting
-
-| Symptom | Cause | Fix |
-|---|---|---|
-| `NET::ERR_CERT_AUTHORITY_INVALID` | Dev cert not trusted | `dotnet dev-certs https --trust` then restart browser |
-| Login returns 429 | Rate limit hit (5/15 min per IP) | Restart Cloud to reset in-memory limiter |
-| Login returns 503 | `config/browser-auth.json` missing or malformed | Run `Setup-BrowserAuth.ps1` again |
-| Session returns `isAuthenticated: false` after login | Cookie blocked by browser policy | Ensure `SameSite=Strict` and HTTPS; check browser cookie settings |
-| `LUMOS_MOBILE_WWW_ROOT` has no `index.html` | wwwroot not built | `dotnet build src/Lumos.Mobile` first |
-| Cloud port 5141 already in use | Another process holds the port | Use a different value for `LUMOS_BROWSER_PORT` |
-
-### Security notes
-
-- `config/browser-auth.json` contains a password hash — treat it as a credential, do not commit it.
-- The session cookie is `HttpOnly` and `SameSite=Strict`; it cannot be read by JavaScript.
-- Antiforgery tokens are stored in-memory in `BrowserApiClient` only; they are lost on hard refresh and recovered by the next `GET /api/browser/session` call.
-- Task02.04 Codex runtime isolation gate remains OPEN. Real Codex generation is disabled.
-- Do not commit, push, or start Task03.03 until owner visual sign-off.
+Actual trust check returned No valid certificate found. Actual integrated Chrome flow, owner credential/live verification, visual/device acceptance and runtime servicing remain OPEN. Task03.02 is not closed. Task03.03 must wait for owner verification. Task02.04 production Codex stays disabled.
 
 ## Task03.01 — local PWA only, no credentials or live API
 

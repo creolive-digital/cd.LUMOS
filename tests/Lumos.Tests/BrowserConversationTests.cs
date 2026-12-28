@@ -184,7 +184,7 @@ public sealed class BrowserConversationTests
     private static async Task<(string? Session, string? Token)> LoginAsync(LocalTestHost host)
     {
         using var anon = host.AnonymousClient();
-        using var response = await anon.PostAsJsonAsync("/api/browser/login",
+        using var response = await anon.PostBrowserLoginAsync("/api/browser/login",
             new { password = TestPassword }, host.Deadline.Token);
         if (!response.IsSuccessStatusCode) return (null, null);
         var cookie = response.Headers.TryGetValues("Set-Cookie", out var cookies)

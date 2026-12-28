@@ -38,6 +38,27 @@ internal sealed class BrowserCredentials
         catch { return null; }
     }
 
+    /// <summary>Loads an explicit absolute server-only file, rejecting paths inside the published public root.</summary>
+    internal static BrowserCredentials? LoadFile(string? path, string? publicRoot)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path)) return null;
+            var full = Path.GetFullPath(path);
+            if (Path.GetFileName(full) != "browser-auth.json") return null;
+            if (publicRoot is not null && (full.Equals(Path.GetFullPath(publicRoot), StringComparison.OrdinalIgnoreCase)
+                || full.StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(publicRoot)) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))) return null;
+            if (publicRoot is not null)
+                for (var dir = new DirectoryInfo(Path.GetFullPath(publicRoot)); dir is not null; dir = dir.Parent)
+                    if ((dir.Attributes & FileAttributes.ReparsePoint) != 0) return null;
+            for (var dir = new DirectoryInfo(Path.GetDirectoryName(full)!); dir is not null; dir = dir.Parent)
+                if ((dir.Attributes & FileAttributes.ReparsePoint) != 0) return null;
+            if ((File.GetAttributes(full) & FileAttributes.ReparsePoint) != 0 || new FileInfo(full).Length > 4096) return null;
+            return Load(Path.GetDirectoryName(full)!);
+        }
+        catch { return null; }
+    }
+
     /// <summary>Hashes a password for saving. Caller writes the JSON config file.</summary>
     internal static (string saltBase64, string hashBase64) HashPassword(string password)
     {

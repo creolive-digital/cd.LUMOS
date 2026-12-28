@@ -4,7 +4,7 @@
     Interactive PBKDF2-SHA256 password setup for Lumos browser authentication.
 .DESCRIPTION
     Prompts the owner for a password, hashes it using PBKDF2-SHA256 (310,000 iterations,
-    32-byte output, 16-byte random salt) and writes config/browser-auth.json.
+    32-byte output, 16-byte random salt) and writes a server-only browser-auth.json.
     The plaintext password is never written to disk or logged.
     Re-running replaces any existing credential.
 .NOTES
@@ -14,18 +14,21 @@
       - File is written with restricted permissions (owner read/write only on Windows).
       - No default password is ever created automatically.
 #>
+[CmdletBinding()]
+param([string]$ConfigurationPath = (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Lumos/browser-auth.json'))
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$configDir = Join-Path $repoRoot 'config'
-$outputFile = Join-Path $configDir 'browser-auth.json'
-
+if (-not [IO.Path]::IsPathFullyQualified($ConfigurationPath) -or [IO.Path]::GetFileName($ConfigurationPath) -ne 'browser-auth.json') { throw 'An absolute server-only browser-auth.json path is required.' }
+$outputFile = [IO.Path]::GetFullPath($ConfigurationPath)
+$repoRoot = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
+if ($outputFile.StartsWith($repoRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw 'Credential configuration must be outside the repository and public files.' }
+$configDir = Split-Path -Parent $outputFile
 Write-Host ''
 Write-Host 'LUMOS Browser Authentication Setup' -ForegroundColor Cyan
 Write-Host '===================================' -ForegroundColor Cyan
 Write-Host ''
-Write-Host 'This script hashes your owner password and writes config/browser-auth.json.'
+Write-Host 'This script hashes your owner password and writes a server-only browser-auth.json.'
 Write-Host 'The plaintext password is never stored.' -ForegroundColor Yellow
 Write-Host ''
 
@@ -37,8 +40,8 @@ function Test-PasswordStrength {
         $plain = [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
         if ($plain.Length -lt 12) { return 'Password must be at least 12 characters.' }
         if ($plain.Length -gt 128) { return 'Password must be at most 128 characters.' }
-        if ($plain -notmatch '[A-Z]') { return 'Password must include at least one uppercase letter.' }
-        if ($plain -notmatch '[a-z]') { return 'Password must include at least one lowercase letter.' }
+        if ($plain -cnotmatch '[A-Z]') { return 'Password must include at least one uppercase letter.' }
+        if ($plain -cnotmatch '[a-z]') { return 'Password must include at least one lowercase letter.' }
         if ($plain -notmatch '\d') { return 'Password must include at least one digit.' }
         if ($plain -notmatch '[^A-Za-z0-9]') { return 'Password must include at least one special character.' }
         return $null
@@ -83,7 +86,7 @@ function SecureStringsMatch {
 
 # --- existing credential warning -----------------------------------------------
 if (Test-Path $outputFile) {
-    Write-Host 'WARNING: config/browser-auth.json already exists.' -ForegroundColor Yellow
+    Write-Host 'WARNING: the server-only browser-auth.json already exists.' -ForegroundColor Yellow
     $overwrite = Read-Host 'Overwrite? (yes/no)'
     if ($overwrite -ne 'yes') {
         Write-Host 'Aborted — existing credential unchanged.' -ForegroundColor Gray
@@ -135,12 +138,19 @@ $json = [PSCustomObject]@{
     hashBase64 = $hash.HashBase64
 } | ConvertTo-Json -Compress
 
-Set-Content -Path $outputFile -Value $json -Encoding UTF8 -NoNewline
+# Restrict the server-only directory before writing any credential bytes.
+New-Item -ItemType Directory -Path $configDir -Force | Out-Null
+$dirAcl = [System.Security.AccessControl.DirectorySecurity]::new()
+$dirAcl.SetAccessRuleProtection($true, $false)
+$dirAcl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new(
+    [System.Security.Principal.WindowsIdentity]::GetCurrent().User, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
+Set-Acl -LiteralPath $configDir -AclObject $dirAcl
+Set-Content -LiteralPath $outputFile -Value $json -Encoding UTF8 -NoNewline
 
 # Restrict file permissions to current user only (Windows).
 # FAIL SAFE: if permissions cannot be applied, remove the file to prevent insecure storage.
 try {
-    $acl = Get-Acl $outputFile
+    $acl = [System.Security.AccessControl.FileSecurity]::new()
     $acl.SetAccessRuleProtection($true, $false)
     $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
         [System.Security.Principal.WindowsIdentity]::GetCurrent().Name,
@@ -150,23 +160,14 @@ try {
 } catch {
     Remove-Item -Path $outputFile -Force -ErrorAction SilentlyContinue
     Write-Host ''
-    Write-Host "  ERROR: Could not restrict file permissions: $_" -ForegroundColor Red
+    Write-Host '  ERROR: Could not restrict file permissions.' -ForegroundColor Red
     Write-Host '  The credential file was removed to prevent insecure storage.' -ForegroundColor Red
     Write-Host '  Ensure you have full control over the config/ directory and try again.' -ForegroundColor Yellow
     exit 1
 }
 
 Write-Host ''
-Write-Host 'Browser credential written to config/browser-auth.json' -ForegroundColor Green
+Write-Host 'Browser credential written to the server-only browser-auth.json' -ForegroundColor Green
 Write-Host ''
-Write-Host 'Next steps:' -ForegroundColor Cyan
-Write-Host '  1. Confirm config/browser-auth.json is in .gitignore (do NOT add all of config/).'
-Write-Host '  2. Publish the Mobile PWA and note the wwwroot output path:'
-Write-Host '       dotnet publish src\Lumos.Mobile\Lumos.Mobile.csproj -c Release -o artifacts\task0302\mobile-publish'
-Write-Host '  3. Set environment variables and start Cloud (use the PUBLISHED wwwroot, not the source tree):'
-Write-Host '       $env:LUMOS_BROWSER_PORT = "5141"'
-Write-Host '       $env:LUMOS_MOBILE_WWW_ROOT = "artifacts\task0302\mobile-publish\wwwroot"'
-Write-Host '       dotnet run --project src\Lumos.Cloud'
-Write-Host '  4. Open https://localhost:5141 in a browser to verify the WASM app loads.'
-Write-Host '  5. Run the verification script: scripts\Verify-MobileConversation.ps1'
-Write-Host ''
+Write-Host 'Set LUMOS_BROWSER_AUTH_CONFIG to the absolute configuration path passed to this script.'
+Write-Host 'Follow docs/RUNBOOK.md Day09 commands for publish, HTTPS startup and verification.'

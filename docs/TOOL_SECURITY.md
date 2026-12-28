@@ -1,5 +1,9 @@
 # Tool security — Task 02.03
 
+## Day09 current boundary
+
+Browser Task03.02 now rejects both EnableTools and EnableCodexTools at the browser endpoint before provider invocation. Browser tool discovery returns an empty list until authoritative execution evidence can be displayed. Existing bearer Owner tooling and production Codex denial are unchanged.
+
 ## Task02.04 — proposals are not approval
 
 Codex declarations require a second explicit Owner opt-in; no approval/cancellation/implementation tool exists. ProposalOnly creates an immutable task awaiting a dedicated Owner API decision. Exact echo, UTC expiry, task/device/workspace/kind/instruction binding and single-use approval are enforced in application code. Device credentials cannot access Owner routes; assigned current device/approval correlation protects reports.
