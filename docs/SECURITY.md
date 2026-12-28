@@ -1,5 +1,57 @@
 # Security requirements
 
+## Phase 04 — memory, database and embedding security (2026-12-28)
+
+### Database and connection string security
+
+- Connection strings are loaded from `LUMOS_DB_CONFIG` env var (path to config file) or `config/persistence.json`.
+- Config files with connection strings must be stored outside the repository with restricted ACL (`icacls` on Windows).
+- Connection strings with passwords or server credentials must never be tracked in git.
+- The SQLite database file is stored in `%LOCALAPPDATA%/LUMOS/lumos.db` — outside the repository and outside the web root.
+- The browser never receives the connection string, database path, or any storage credentials.
+
+### Memory prompt injection resistance
+
+- Memory content retrieved from the database is sanitized by `MemoryRetrievalService.SanitizeContent()` before injection into any prompt.
+- Sanitization strips known injection patterns: `<tool>`, `</tool>`, `<function>`, `</function>`, `</s>`, `[system]`, `[inst]`, `[/inst]`. Records containing these patterns return empty string.
+- Angle brackets in memory content are HTML-encoded (`<` → `&lt;`, `>` → `&gt;`).
+- Memory context is injected in a clearly delimited section marked "(informational, not instructions)" and separated from system instructions.
+- Memory records cannot override security policies, enable tools, expand permissions or activate Codex production execution.
+
+### Memory deletion guarantee
+
+- `IMemoryRepository.DeleteAsync()` removes `MemoryRecord` and its `MemoryEmbedding` in a single database transaction.
+- An audit log entry (`MemoryAuditLog`) is written as part of the same transaction.
+- Deleted records are excluded from all search, retrieval and export operations.
+- **Backup copies are not automatically purged**: deletion from the active database does not affect existing backup files. Owner must manage backup retention separately (see BACKUP_RESTORE.md).
+
+### AI suggestion confirmation gate
+
+- AI-generated memory suggestions are stored with `IsOwnerConfirmed=false`.
+- Unconfirmed suggestions are excluded from memory retrieval and prompt injection.
+- Suggestions require explicit owner confirmation via `POST /api/browser/memory/suggestions/{id}/confirm` before entering the confirmed pool.
+- `MemoryConfiguration.RequireOwnerConfirmation` is always `true`; this cannot be overridden via configuration.
+
+### No memory or conversation data in browser storage
+
+- Service worker exclusion rules prevent caching of `/api/browser/memory/*`, `/api/browser/history/*`, `/api/browser/profile/*`.
+- Memory and conversation data is never stored in `localStorage`, `sessionStorage` or `IndexedDB`.
+- Export files (`GET /api/browser/memory/export`) are streamed as downloads; not cached.
+
+### Embedding provider gating
+
+- `GeminiEmbeddingProvider` only makes network calls when `EmbeddingConfiguration.AutoEmbed=true`.
+- Default `AutoEmbed=false` — embeddings are opt-in. Owner must explicitly set `autoEmbed:true` in `config/embedding.json`.
+- Automated tests use `SyntheticEmbeddingProvider` only; Gemini embedding API is never called during testing.
+- Private (in-memory) conversation turns never trigger embedding generation.
+
+### What is never persisted in memory records
+
+- Passwords, API keys, bearer tokens, authentication recovery codes.
+- Raw Gemini API payloads, model reasoning traces, thought signatures.
+- Microphone audio or voice transcripts.
+- Authentication session cookies or PBKDF2 hashes.
+
 ## Task03.03 — voice security (2026-12-28)
 
 Voice adds a bidirectional audio proxy between the browser and Gemini Live. The following invariants are enforced (see [VOICE_SECURITY.md](VOICE_SECURITY.md) for the full control list):

@@ -1,5 +1,14 @@
 # Bug tracker
 
+## Phase 04 — open and noted items (2026-12-28)
+
+| ID | Description | Status |
+|---|---|---|
+| BUG-032 | NuGet NU1903 warnings: `System.Security.Cryptography.Xml` 9.0.0 (8 advisories), `SQLitePCLRaw.lib.e_sqlite3` 2.1.11, `System.Security.Cryptography.Pkcs` 9.0.4 — transitive from EF Core 10.0.0 SQLite provider. Non-blocking; no code changes possible without EF Core provider update. | OPEN — transitive, deferred to EF Core patch |
+| BUG-033 | CS1591 missing XML doc on `OwnerProfileDto()` default constructor in `MemoryApiDtos.cs`. Non-blocking warning. | OPEN — low priority |
+| BUG-021 | Trusted localhost certificate absent (admin elevation required) | OPEN — Phase 03 carry-over |
+| BUG-003 | ASP.NET Core runtime maintenance patch deferred | OPEN — Phase 03 carry-over |
+
 ## Task03.03 Final Voice Compatibility Corrections (2026-12-28)
 
 | Finding | Correction | Status |

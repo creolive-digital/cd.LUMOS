@@ -1,5 +1,24 @@
 # Project specification — baseline v0.1
 
+## Phase 04 scope — Persistent storage, memory and personalization (2026-12-28)
+
+Owner-authorized Phase 04 introduces durable persistence, long-term memory and owner personalization to the LUMOS platform.
+
+**Phase 04 deliverables:**
+
+- `Lumos.Persistence` class library — EF Core 10, SQLite (dev) + SQL Server 2025 (production), entities, repositories, hybrid search
+- Owner profile — persistent display name, preferred language, response style, avatar, voice, timezone, memory enable/disable
+- Persistent conversation history — restart-safe text conversation storage with pagination, search, rename, delete
+- Long-term memory engine — explicit facts, preferences, decisions, goals, reminders, summaries; AI suggestions require owner confirmation
+- Semantic memory retrieval — IEmbeddingProvider abstraction, Gemini text-embedding-004 (opt-in), SyntheticEmbeddingProvider (tests), hybrid keyword + cosine search
+- Memory-aware conversation — bounded memory context injection (non-trusted, clearly delimited), injection resistance, suggestion extraction
+- Memory management UI — Memory.razor, ConversationHistory.razor, Settings.razor profile + privacy section
+- Memory privacy and security — deletion transaction, audit log, export, antiforgery on mutations, no memory in browser storage
+
+**New env vars:** `LUMOS_DB_CONFIG`, `LUMOS_MEMORY_CONFIG`, `LUMOS_EMBEDDING_CONFIG`.  
+**Production database:** Microsoft SQL Server 2025 (owner's Contabo VPS — not connected during Phase 04 development).  
+**Tests:** 601 .NET pass, 15 JS pass (up from 523/15).
+
 ## Task03.03 scope — Gemini Live voice (2026-12-28)
 
 Owner-authorized Gemini Live voice integration for the existing authenticated browser session. Bidirectional PCM audio proxied through Cloud; API key server-only; microphone access requires explicit user action. No ambient recording, no audio persistence, no public listener.

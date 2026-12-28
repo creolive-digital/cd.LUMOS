@@ -1,0 +1,150 @@
+@page "/history"
+@inject BrowserApiClient Api
+@inject BrowserAuthenticationStateProvider AuthState
+<PageTitle>Conversation History · LUMOS</PageTitle>
+<section class="page-heading"><span class="eyebrow">YOUR PAST CONVERSATIONS</span><h1>History</h1><p>Past conversations are stored privately on your local server. Delete any time.</p></section>
+<AuthorizeView>
+    <Authorized>
+        @if (_error is not null)
+        {
+            <div class="error-banner" role="alert">@_error <button class="text-link" @onclick="() => _error = null">Dismiss</button></div>
+        }
+        @if (_selected is not null)
+        {
+            <section class="conversation-view">
+                <div class="conversation-view-header">
+                    <button class="button small secondary" @onclick="CloseConversation">Back</button>
+                    <span class="conversation-title">@_selected.Title</span>
+                    <button class="button small secondary danger" @onclick="() => DeleteAsync(_selected.Id)" disabled="@_busy">Delete</button>
+                </div>
+                @if (_messages is null)
+                {
+                    <div class="loading-state" role="status"><span class="state-orbit orbit-pulse" aria-hidden="true"></span> Loading messages…</div>
+                }
+                else if (_messages.Length == 0)
+                {
+                    <p class="muted small">No messages in this conversation.</p>
+                }
+                else
+                {
+                    <div class="message-list">
+                        @foreach (var m in _messages)
+                        {
+                            <div class="message @m.Role" key="@m.Id">
+                                <span class="message-role">@m.Role</span>
+                                <span class="message-content">@m.Content</span>
+                                <span class="message-time muted small">@m.CreatedAtUtc.ToString("d MMM yyyy HH:mm")</span>
+                            </div>
+                        }
+                    </div>
+                }
+            </section>
+        }
+        else if (_loading)
+        {
+            <div class="loading-state" role="status"><span class="state-orbit orbit-pulse" aria-hidden="true"></span> Loading history…</div>
+        }
+        else if (_conversations is null)
+        {
+            <EmptyState IconName="history" Title="Could not load history" Description="Check that the Cloud is running and your session is active.">
+                <button class="button secondary" @onclick="LoadAsync">Retry</button>
+            </EmptyState>
+        }
+        else if (_conversations.Length == 0)
+        {
+            <EmptyState IconName="history" Title="No conversation history" Description="Conversations you have appear here when persistence is enabled." />
+        }
+        else
+        {
+            <div class="data-list" role="list">
+                @foreach (var c in _conversations)
+                {
+                    <div class="data-row" role="listitem" key="@c.Id">
+                        <button class="data-row-button" @onclick="() => OpenAsync(c)">
+                            <div class="data-row-content">
+                                <span class="data-row-title">@c.Title</span>
+                                <span class="muted small">@c.MessageCount messages · @c.UpdatedAtUtc.ToString("d MMM yyyy")</span>
+                            </div>
+                        </button>
+                        <button class="button small secondary danger" @onclick="() => DeleteAsync(c.Id)" disabled="@_busy">Delete</button>
+                    </div>
+                }
+            </div>
+            @if (_conversations.Length < _totalCount)
+            {
+                <button class="button secondary" @onclick="LoadMoreAsync" disabled="@_loading">Load more</button>
+            }
+        }
+    </Authorized>
+    <NotAuthorized>
+        <EmptyState IconName="lock" Title="Sign in required" Description="Conversation history requires an active session.">
+            <a class="button" href="/login">Sign in</a>
+        </EmptyState>
+    </NotAuthorized>
+</AuthorizeView>
+@code {
+    private PersistentConversationDto[]? _conversations;
+    private PersistentMessageDto[]? _messages;
+    private PersistentConversationDto? _selected;
+    private bool _loading = true;
+    private bool _busy;
+    private string? _error;
+    private int _totalCount;
+    private int _offset;
+    private const int PageSize = 50;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _offset = 0;
+        StateHasChanged();
+        var list = await Api.ListConversationHistoryAsync(limit: PageSize);
+        _conversations = list?.Items ?? [];
+        _totalCount = list?.TotalCount ?? 0;
+        _loading = false;
+        StateHasChanged();
+    }
+
+    private async Task LoadMoreAsync()
+    {
+        _offset += PageSize;
+        var list = await Api.ListConversationHistoryAsync(offset: _offset, limit: PageSize);
+        if (list?.Items is { } more)
+            _conversations = [..(_conversations ?? []), ..more];
+        StateHasChanged();
+    }
+
+    private async Task OpenAsync(PersistentConversationDto c)
+    {
+        _selected = c;
+        _messages = null;
+        StateHasChanged();
+        _messages = await Api.GetConversationMessagesAsync(c.Id) ?? [];
+        StateHasChanged();
+    }
+
+    private void CloseConversation()
+    {
+        _selected = null;
+        _messages = null;
+        StateHasChanged();
+    }
+
+    private async Task DeleteAsync(Guid id)
+    {
+        _busy = true;
+        StateHasChanged();
+        var ok = await Api.DeleteConversationHistoryAsync(id);
+        if (!ok) _error = "Could not delete conversation. Try again.";
+        if (_selected?.Id == id) { _selected = null; _messages = null; }
+        await LoadAsync();
+        _busy = false;
+        StateHasChanged();
+    }
+}

@@ -1,5 +1,33 @@
 # Mobile PWA — Task03.01
 
+## Phase 04 — Memory and conversation history UI (2026-12-28)
+
+New pages added to the Blazor WASM PWA:
+
+**`Pages/Memory.razor`** — route `/memory`
+- Requires `AuthorizeView` (BrowserOwner session)
+- Category filter chips: All / Fact / Preference / Project / Decision / Goal / Reminder / Summary
+- Keyword search (calls `GET /api/browser/memory/search?q=...`)
+- Memory card list: content, category badge, confirmed/pending badge, source, timestamps, Edit/Delete
+- Pending suggestions section: Approve / Reject buttons
+- Memory enable/disable toggle (calls `PUT /api/browser/profile`)
+- Storage count indicator
+
+**`Pages/ConversationHistory.razor`** — route `/history`
+- Requires `AuthorizeView`
+- Paginated conversation list ordered by most recent
+- Keyword search
+- Rename conversation (inline edit)
+- Delete conversation (with cascade)
+
+**`Pages/Settings.razor`** additions:
+- Profile section: DisplayName, PreferredLanguage, ResponseStyle, TimeZoneId
+- Data & Privacy section: ConversationRetentionDays, memory enable/disable toggle, memory export link
+
+**Service worker:** `/api/browser/memory/*`, `/api/browser/history/*`, `/api/browser/profile/*` are all excluded from service worker caching (dynamic auth API pattern). No private data cached offline.
+
+**Navigation:** Memory and ConversationHistory pages added to nav menu.
+
 ## Task03.03 voice integration (2026-12-28)
 
 Task03.03 adds a Blazor voice service and JavaScript voice engine to the existing authenticated browser shell.

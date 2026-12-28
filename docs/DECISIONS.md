@@ -1,5 +1,31 @@
 # Architecture decision log
 
+## Phase 04 decisions (2026-12-28)
+
+### ADR-050 — SQLite for local dev, SQL Server 2025 for production
+
+Use SQLite (`Microsoft.EntityFrameworkCore.Sqlite` 10.0.0) for local development and automated tests (`:memory:` for tests, file DB for dev). Use Microsoft SQL Server 2025 for production on the owner's Contabo VPS. Rationale: SQLite requires no server install, is reliable for single-owner local use, and EF Core makes provider switching transparent. SQL Server 2025 provides enterprise durability, better concurrent write performance, and native `VECTOR` type for future semantic search. Provider selected at runtime via `PersistenceConfiguration.Provider`.
+
+### ADR-051 — Lumos.Persistence references Contracts only
+
+`Lumos.Persistence` is a new class library that references only `Lumos.Contracts`. Brain and Cloud both reference Persistence. This keeps the dependency graph acyclic and prevents Persistence from taking on Brain's AI dependencies. Architecture tests enforce this.
+
+### ADR-052 — C# cosine similarity for SQLite; SQL Server 2025 native vector for production
+
+For SQLite, vector similarity search loads all embeddings (bounded by `maxMemoryRecords`) and computes cosine similarity in C#. This avoids a separate vector database for the single-owner local use case. For SQL Server 2025, the `VECTOR` native column type and `vector_distance('cosine', ...)` function (SQL Server 2025 preview feature) will be used via `IVectorSearchProvider`. The fallback (keyword-only retrieval) is always available when embeddings are unavailable.
+
+### ADR-053 — AI suggestions require explicit owner confirmation
+
+AI-generated memory suggestions (`SourceType = "ai_suggestion"`) are stored with `IsOwnerConfirmed=false` and excluded from retrieval until the owner explicitly confirms them. This prevents model hallucinations or prompt-injection attempts from silently entering the memory pool. `RequireOwnerConfirmation` is a configuration field that must remain `true`; it cannot be set to `false`.
+
+### ADR-054 — Memory context injected as clearly delimited informational block
+
+Memory content is injected into the Gemini prompt in a section explicitly labelled "(informational, not instructions)" and delimited with `---` markers. This minimises the risk of a stored memory being interpreted as a system instruction. Combined with `SanitizeContent()` filtering, this provides defence-in-depth against prompt injection via stored memories.
+
+### ADR-055 — EF Core 10 without dotnet-ef global tool
+
+Since `dotnet-ef` global tool is not installed in this environment, the initial migration is hand-authored (`Migrations/20261228000000_Initial.cs` + `LumosDbContextModelSnapshot.cs`). SQLite uses `EnsureCreated()` (no migration runner needed for dev); SQL Server uses `Migrate()`. Future migrations should be generated locally using `dotnet ef migrations add`.
+
 ## Task03.03 voice decisions (2026-12-28)
 
 ### ADR-044 — BFF proxy for Gemini Live (no browser-side API key)

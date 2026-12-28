@@ -1,4 +1,6 @@
+using Lumos.Brain;
 using Lumos.Cloud;
+using Lumos.Persistence;
 
 try
 {
@@ -24,10 +26,23 @@ try
         var conversationPath = Environment.GetEnvironmentVariable("LUMOS_CONVERSATION_CONFIG")
             ?? Path.Combine(AppContext.BaseDirectory, "config", "conversation.json");
         var livePath = Environment.GetEnvironmentVariable("LUMOS_LIVE_CONFIG");
+        var dbConfigPath = Environment.GetEnvironmentVariable("LUMOS_DB_CONFIG")
+            ?? Path.Combine(AppContext.BaseDirectory, "config", "persistence.json");
+        var memoryConfigPath = Environment.GetEnvironmentVariable("LUMOS_MEMORY_CONFIG")
+            ?? Path.Combine(AppContext.BaseDirectory, "config", "memory.json");
+        PersistenceConfiguration? persistenceConfig = null;
+        MemoryConfiguration? memoryConfig = null;
+        if (File.Exists(dbConfigPath))
+        {
+            persistenceConfig = await PersistenceConfiguration.LoadAsync(dbConfigPath, stopping.Token);
+            memoryConfig = await MemoryConfiguration.LoadAsync(memoryConfigPath, stopping.Token);
+        }
         using var brain = await BrainRuntime.LoadAsync(providerPath, conversationPath, stopping.Token, livePath: livePath);
         await using var app = CloudApplication.Build(credentials, port, brain: brain,
             browserCredentials: browserCredentials, browserPort: browserPort, mobileWwwRoot: mobileWwwRoot,
-            liveClient: brain.LiveClient);
+            liveClient: brain.LiveClient, persistenceConfig: persistenceConfig, memoryConfig: memoryConfig);
+        if (persistenceConfig is not null)
+            await CloudApplication.InitializePersistenceAsync(app, persistenceConfig, stopping.Token);
         await app.RunAsync(stopping.Token);
     }
     catch (OperationCanceledException) when (stopping.IsCancellationRequested) { }

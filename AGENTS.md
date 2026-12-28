@@ -17,7 +17,7 @@ The owner has authorized complete major-phase development rather than individual
 2. Do not run the full regression suite after every small implementation change — perform lightweight compilation checks when necessary.
 3. Write and maintain automated tests alongside implementation, even when their execution is deferred.
 4. Run focused tests when necessary for critical security, authentication, audio processing, data integrity or architectural changes.
-5. Run the complete unit, integration, JavaScript and regression test suites at the end of each major phase (Task03.09 for Phase 03).
+5. Run the complete unit, integration, JavaScript and regression test suites at the end of each major phase (Task03.09 for Phase 03; Task04.09 for Phase 04).
 6. Perform real Gemini API and end-to-end testing at appropriate milestone boundaries with explicit owner authorization.
 7. Record untested functionality as "implemented but unverified" — never as passing.
 8. Preserve all existing tests and security controls; deferred testing does not authorize unsafe production execution or deployment.
@@ -27,3 +27,16 @@ The owner has authorized complete major-phase development rather than individual
 **Stop conditions:** Only interrupt when a genuinely essential owner decision, missing dependency, licensing issue, or security prerequisite prevents further progress. Stop at the end of each major phase with one consolidated report covering implementation, tests, documentation, unresolved blockers and proposed next-phase architecture. Do not start the next phase automatically.
 
 **Reporting:** Produce one consolidated phase-end report covering: (a) all implemented features with evidence; (b) full test results; (c) documentation status; (d) unresolved blockers; (e) proposed next-phase architecture.
+
+## Phase 04 — Lumos.Persistence added (effective 2026-12-28)
+
+Phase 04 introduces `Lumos.Persistence` (EF Core 10, SQLite local dev, SQL Server 2025 production). New dependency graph rules:
+
+| Project | Allowed references |
+|---|---|
+| `Lumos.Persistence` | Contracts only |
+| `Lumos.Cloud` | Brain, Contracts, Persistence |
+| `Lumos.Brain` | Contracts, Persistence |
+| `Lumos.Tests` | Cloud, Agent, Brain, Contracts, Persistence |
+
+Architecture tests verify these edges. Mobile still has zero project references. New env vars: `LUMOS_DB_CONFIG`, `LUMOS_MEMORY_CONFIG`, `LUMOS_EMBEDDING_CONFIG`. See RUNBOOK.md for setup commands.

@@ -1,5 +1,17 @@
 # Mobile security boundary — Task03.01
 
+## Phase 04 — memory and persistence security controls (2026-12-28)
+
+| Control | Implementation |
+|---|---|
+| No memory in service worker | `/api/browser/memory/*`, `/api/browser/history/*`, `/api/browser/profile/*` match the existing `api/|auth/|appsettings` exclusion pattern in `service-worker.published.js`; never cached |
+| No memory in browser storage | Memory and conversation data never written to `localStorage`, `sessionStorage` or `IndexedDB` |
+| No export cached | `GET /api/browser/memory/export` streamed as `text/csv` download; no `cache.put` call |
+| All mutations require antiforgery | `BrowserMemoryEndpoints`, `BrowserProfileEndpoints`, `BrowserPersistentConversationEndpoints` all check `X-XSRF-Token` on POST/PUT/DELETE operations |
+| DB credentials never reach browser | `PersistenceConfiguration` is server-side only; connection string not in WASM assets or HTTP responses |
+| Memory content sanitized before injection | `MemoryRetrievalService.SanitizeContent()` strips injection patterns; `<`/`>` HTML-encoded |
+| AI suggestions isolated | `IsOwnerConfirmed=false` suggestions excluded from retrieval until owner explicitly confirms |
+
 ## Task03.03 voice security controls (2026-12-28)
 
 Voice adds microphone access and a bidirectional audio WebSocket proxy. All prior Task03.02 controls remain in force.

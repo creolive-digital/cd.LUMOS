@@ -2,6 +2,8 @@ using System.Net;
 using System.Security.Cryptography.X509Certificates;
 using Lumos.Contracts;
 using Lumos.Brain;
+using Lumos.Persistence;
+using Lumos.Persistence.Search;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.FileProviders;
@@ -15,7 +17,9 @@ internal static class CloudApplication
         TimeProvider? clock = null, ILoggerProvider? logProvider = null, BrainRuntime? brain = null,
         CodexTaskOptions? codexOptions = null, BrowserCredentials? browserCredentials = null,
         int browserPort = 0, string? mobileWwwRoot = null, bool bindHttpsListener = true,
-        X509Certificate2? browserCertificate = null, IGeminiLiveClientFactory? liveClient = null)
+        X509Certificate2? browserCertificate = null, IGeminiLiveClientFactory? liveClient = null,
+        PersistenceConfiguration? persistenceConfig = null, MemoryConfiguration? memoryConfig = null,
+        EmbeddingConfiguration? embeddingConfig = null)
     {
         ArgumentNullException.ThrowIfNull(credentials);
         if (port is < 0 or > 65535) throw new InvalidOperationException("Invalid local port.");
@@ -86,6 +90,20 @@ internal static class CloudApplication
             builder.Services.AddSingleton<BrowserLoginLimiter>();
             builder.Services.AddSingleton<BrowserPreAuthStore>();
         }
+        // Persistence and memory services (optional; absent when LUMOS_DB_CONFIG not set).
+        if (persistenceConfig is not null)
+        {
+            builder.Services.AddLumosPersistence(persistenceConfig);
+            builder.Services.AddSingleton(persistenceConfig);
+            var mc = memoryConfig ?? new MemoryConfiguration();
+            var ec = embeddingConfig ?? new EmbeddingConfiguration();
+            builder.Services.AddSingleton(mc);
+            builder.Services.AddSingleton(ec);
+            builder.Services.AddSingleton<IEmbeddingProvider, SyntheticEmbeddingProvider>();
+            builder.Services.AddScoped<MemoryRetrievalService>();
+            if (persistenceConfig.Provider == "sqlserver")
+                builder.Services.AddScoped<IVectorSearchProvider, SqlServerVectorSearchProvider>();
+        }
         var authBuilder = builder.Services.AddAuthentication("Local")
             .AddScheme<AuthenticationSchemeOptions, LocalAuthenticationHandler>("Local", _ => { });
         if (browserCredentials is not null)
@@ -108,6 +126,17 @@ internal static class CloudApplication
         });
         var app = builder.Build();
         ((ConversationService)runtime.Conversations).ConfigureTools(app.Services.GetRequiredService<FunctionCallOrchestrator>());
+        // Wire memory context factory into ConversationService (singleton safe via scope factory).
+        if (persistenceConfig is not null)
+        {
+            var scopeFactory = app.Services.GetRequiredService<IServiceScopeFactory>();
+            ((ConversationService)runtime.Conversations).ConfigureMemory(async (query, ct) =>
+            {
+                await using var scope = scopeFactory.CreateAsyncScope();
+                var svc = scope.ServiceProvider.GetRequiredService<MemoryRetrievalService>();
+                return await svc.BuildMemoryContextAsync(query, false, true, ct);
+            });
+        }
         app.Use(async (context, next) =>
         {
             // Text JSON may expand Sinhala characters; task/hub limits remain unchanged.
@@ -173,6 +202,12 @@ internal static class CloudApplication
             BrowserConversationEndpoints.Map(app);
             BrowserVoiceEndpoints.Map(app);
             BrowserDeviceEndpoints.Map(app);
+            if (persistenceConfig is not null)
+            {
+                BrowserProfileEndpoints.Map(app);
+                BrowserMemoryEndpoints.Map(app);
+                BrowserPersistentConversationEndpoints.Map(app);
+            }
         }
         // SPA fallback: unknown routes return index.html for client-side routing (only when WASM is served).
         if (mobileWwwRoot is not null && Directory.Exists(mobileWwwRoot))
@@ -182,6 +217,14 @@ internal static class CloudApplication
                 app.MapFallback(() => Results.File(indexPath, "text/html"));
         }
         return app;
+    }
+
+    /// <summary>Initializes the database if persistence is configured. Call after Build() and before RunAsync().</summary>
+    internal static async Task InitializePersistenceAsync(WebApplication app, PersistenceConfiguration config, CancellationToken cancellationToken)
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<LumosDbContext>();
+        await PersistenceServiceExtensions.InitializeDatabaseAsync(context, config.Provider, cancellationToken);
     }
 
     /// <summary>Finds the trusted localhost dev certificate from the CurrentUser cert store.</summary>

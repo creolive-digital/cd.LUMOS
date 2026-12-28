@@ -50,6 +50,7 @@ public sealed class ConversationService : IConversationService
     private readonly PromptContextBuilder _context;
     private readonly TimeProvider _clock;
     private FunctionCallOrchestrator? _functions;
+    private Func<string, CancellationToken, Task<string?>>? _memoryContext;
 
     /// <summary>Composition-root-only one-time wiring before listening; no I/O or remote reconfiguration.</summary>
     /// <param name="orchestrator">Trusted singleton function orchestration dependencies.</param>
@@ -60,6 +61,11 @@ public sealed class ConversationService : IConversationService
         if (Interlocked.CompareExchange(ref _functions, orchestrator, null) is not null)
             throw new InvalidOperationException("Tool orchestration is already configured.");
     }
+
+    /// <summary>Composition-root-only one-time wiring; enables memory context injection into conversation turns.</summary>
+    /// <param name="factory">Delegate that returns a sanitized memory context string for a given query, or null.</param>
+    public void ConfigureMemory(Func<string, CancellationToken, Task<string?>> factory) =>
+        _memoryContext = factory ?? throw new ArgumentNullException(nameof(factory));
 
     /// <summary>Captures dependencies without reading keys or generating text.</summary>
     /// <param name="store">Thread-safe owner-isolated store.</param>
@@ -117,6 +123,17 @@ public sealed class ConversationService : IConversationService
         if (_providers is null) return new(ConversationStatus.ProviderUnavailable);
         var userTime = _clock.GetUtcNow();
         var context = request.EnableTools ? _context.BuildWithTools(session.Messages, request.Text) : _context.Build(session.Messages, request.Text);
+        if (_memoryContext is not null)
+        {
+            var memCtx = await _memoryContext(request.Text, token);
+            if (memCtx is not null)
+            {
+                const int SystemInstructionMax = 8192;
+                var combined = context.SystemInstruction + "\n" + memCtx;
+                if (combined.Length <= SystemInstructionMax)
+                    context = context with { SystemInstruction = combined };
+            }
+        }
         var generationRequest = new GenerationRequest(request.Text, request.MaxOutputTokens, request.AuthorizeTransientFailover) { Context = context };
         GenerationResult result;
         IReadOnlyList<ToolExecutionMetadata> executions = [];

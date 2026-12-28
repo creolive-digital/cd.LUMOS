@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Lumos.Contracts\Lumos.Contracts.csproj" />
     <ProjectReference Include="..\Lumos.Brain\Lumos.Brain.csproj" />
+    <ProjectReference Include="..\Lumos.Persistence\Lumos.Persistence.csproj" />
   </ItemGroup>
 
   <ItemGroup>

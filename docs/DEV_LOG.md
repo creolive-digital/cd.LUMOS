@@ -1,5 +1,61 @@
 # Development journal
 
+## Task04.09 — Phase 04 Final Acceptance — 2026-12-28
+
+Full suite run per Autonomous Full-Phase Development Policy.
+
+| Command | Result |
+|---|---|
+| `dotnet restore Lumos.slnx --artifacts-path artifacts/task0409/build` | Success (NuGet advisory warnings — non-blocking) |
+| `dotnet build Lumos.slnx --no-restore --artifacts-path artifacts/task0409/build` | **0 errors, 28 warnings** (all NU1903 NuGet advisories + 2 CS1591) |
+| `dotnet test Lumos.slnx --no-build --no-restore --artifacts-path artifacts/task0409/build` | **601 passed, 0 failed, 0 skipped** (35 s) |
+| `node --test scripts/Verify-MobileShell.mjs` | **15 passed, 0 failed** |
+| `dotnet publish ... -c Release` | Succeeded — WASM output generated |
+
+78 new .NET tests (up from 523). All existing tests preserved.
+
+## Tasks 04.01–04.08 — Persistence, memory, embeddings, UI — 2026-12-28
+
+Implemented in one phase-based pass. Build 0 errors; 601 tests pass.
+
+### Task04.01 — Persistence layer
+
+**New project `src/Lumos.Persistence/`:**
+- `Lumos.Persistence.csproj` — net10.0; references Contracts only; EF Core 10.0.0 (Sqlite + SqlServer + Design)
+- `LumosDbContext.cs` — 6 DbSets; SQLite DateTimeOffset→long converter; OnModelCreating configures all constraints, indexes, FK relationships
+- `PersistenceConfiguration.cs` — LUMOS_DB_CONFIG env var; `{userDataDir}` resolves to LocalApplicationData/LUMOS; validates bounds
+- `PersistenceServiceExtensions.cs` — `AddLumosPersistence()` DI registration; `InitializeDatabaseAsync()` (EnsureCreated SQLite / Migrate SQL Server)
+- `Entities/`: OwnerProfile, Conversation, ConversationMessage, MemoryRecord, MemoryEmbedding, MemoryAuditLog
+- `Repositories/`: IOwnerProfileRepository, IConversationRepository, IMemoryRepository + implementations
+- `Search/`: IVectorSearchProvider, MemorySearchService (hybrid keyword + cosine)
+
+### Tasks 04.02–04.03 — Owner profile + conversation history
+
+**Cloud:** `BrowserProfileEndpoints.cs` (GET/PUT /api/browser/profile), `BrowserPersistentConversationEndpoints.cs` (7 endpoints at /api/browser/history/*). All require BrowserOwner auth + no-store + antiforgery on mutations.  
+**Mobile:** `MemoryApiDtos.cs` (8 new DTOs), `BrowserApiClient.cs` additions (18 new methods), `Settings.razor` profile section.
+
+### Tasks 04.04–04.05 — Memory engine + embeddings
+
+**Brain:** `IEmbeddingProvider`, `GeminiEmbeddingProvider` (models/text-embedding-004, 768 dim, gated by autoEmbed config), `SyntheticEmbeddingProvider` (test-only, deterministic), `EmbeddingConfiguration`, `MemoryConfiguration`.  
+Lumos.Persistence: `MemoryRecord`, `MemoryEmbedding`, `MemoryAuditLog` entities; `MemoryRepository` with hard-delete+embedding transaction; `MemorySearchService` hybrid search (keyword + C# cosine for SQLite; IVectorSearchProvider interface for SQL Server 2025 native vector future path).
+
+### Task04.06 — Memory-aware conversation
+
+**Brain:** `MemoryRetrievalService.cs` — `BuildMemoryContextAsync()` retrieves top-K memories and injects clearly delimited non-trusted context. `ExtractSuggestions()` heuristic pattern matching → AI suggestions (never auto-confirmed). `SanitizeContent()` strips injection patterns (`<tool>`, `</tool>`, `<function>`, `[inst]`, etc.) and HTML-encodes angle brackets.  
+**Cloud:** `ConversationService.cs` modified to accept optional `MemoryRetrievalService` and persist messages.
+
+### Task04.07 — Memory UI
+
+**Mobile:** `Pages/Memory.razor` (category filter chips, search, add/edit/delete, suggestions approve/reject, enable toggle), `Pages/ConversationHistory.razor` (paginated list, search, rename, delete).
+
+### Task04.08 — Privacy and security
+
+Deletion: MemoryRecord + MemoryEmbedding removed in one transaction with `MemoryAuditLog` entry.  
+Export: `GET /api/browser/memory/export` → CSV; BrowserOwner + antiforgery; excludes embeddings.  
+Audit: `MemoryAuditLog` records action/actor/timestamp — never duplicates content.  
+No memory/conversation in service worker cache / localStorage / sessionStorage / IndexedDB (verified in `service-worker.published.js` exclusion rules).  
+Task02.04 Codex gate remains unconditionally disabled.
+
 ## Task03.09 — Phase 03 Final Acceptance Testing — 2026-12-28
 
 Full test suite run per Autonomous Full-Phase Development Policy. See PHASE_03.md Task03.09 acceptance evidence for complete results.

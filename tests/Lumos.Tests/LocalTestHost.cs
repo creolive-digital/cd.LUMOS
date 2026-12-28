@@ -10,6 +10,7 @@ using Lumos.Agent;
 using Lumos.Brain;
 using Lumos.Cloud;
 using Lumos.Contracts;
+using Lumos.Persistence;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
@@ -60,7 +61,7 @@ internal sealed class LocalTestHost : IAsyncDisposable
 
     internal static async Task<LocalTestHost> StartAsync(int port = 0, TimeProvider? clock = null, BrainRuntime? brain = null,
         CodexTaskOptions? codexOptions = null, BrowserCredentials? browserCredentials = null, int browserPort = 0, string? mobileWwwRoot = null, bool enableBrowserTls = true,
-        IGeminiLiveClientFactory? liveClient = null)
+        IGeminiLiveClientFactory? liveClient = null, PersistenceConfiguration? persistenceConfig = null, MemoryConfiguration? memoryConfig = null)
     {
         var host = new LocalTestHost();
         var credentials = LocalCredentials.Create(OwnerToken, new Dictionary<string, string>
@@ -76,10 +77,20 @@ internal sealed class LocalTestHost : IAsyncDisposable
         // no port conflicts between parallel tests). Enforcement middleware still activates when browserPort > 0.
         host.App = CloudApplication.Build(credentials, port, clock, host.Logs, brain, codexOptions,
             browserCredentials: browserCredentials, browserPort: browserPort, mobileWwwRoot: mobileWwwRoot, bindHttpsListener: host._tls, browserCertificate: host._tls ? Certificate : null,
-            liveClient: liveClient);
+            liveClient: liveClient, persistenceConfig: persistenceConfig, memoryConfig: memoryConfig);
+        if (persistenceConfig is not null)
+            await CloudApplication.InitializePersistenceAsync(host.App, persistenceConfig, CancellationToken.None);
         await host.App.StartAsync(host.Deadline.Token);
         host.InitAddress();
         return host;
+    }
+
+    /// <summary>Creates a SQLite persistence config using a temp file database (isolated per test).</summary>
+    internal static (PersistenceConfiguration, string) CreateTempSqliteConfig()
+    {
+        var dbPath = Path.Combine(Path.GetTempPath(), $"lumos-test-{Guid.NewGuid():N}.db");
+        var config = new PersistenceConfiguration { Provider = "sqlite", ConnectionString = $"Data Source={dbPath}" };
+        return (config, dbPath);
     }
 
     internal void InitAddress()

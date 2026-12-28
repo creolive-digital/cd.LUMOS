@@ -36,3 +36,25 @@ Reusable components live in Components/, with MainLayout as shell; responsibilit
 Skip-to-content is the first keyboard target; focus-visible uses cyan outline; route changes focus h1. Landmarks, aria-labels, explicit form labels, pressed-state avatar buttons, real disabled mic/send/sign-in and live persistence/loading status support keyboard and screen-reader navigation. Decorative SVGs are aria-hidden; actual avatar images have static-image alt text and fall back on error. Essential controls are at least44px; checkbox's encompassing label increases its hit area. Reduced-motion CSS honors both OS media query and the persisted setting. There are no animation loops; only short desktop hover transitions. Static waveform is labeled inactive and captures no audio.
 
 Actual screenshot files are generated from the published headless browser under docs/images/task0301; they are implementation evidence, not human-asset concepts or physical-phone screenshots. Review at390x844,844x390 and1440x1000; test320px and tablet/keyboard zoom manually as well. No heavy blur/video/3D/dependency was introduced.
+
+## Phase 04 — Memory page design patterns
+
+The Memory page (`Pages/Memory.razor`) follows the existing midnight navy + cyan design system.
+
+**Category filter chips:** Horizontal scrollable row of pill buttons below the page heading. Active chip: cyan background (`--cyan`) with navy text. Inactive: surface background with muted text and cyan border. Chips snap to touch targets (min 44 px height).
+
+**Memory cards:** List of cards using `--surface` background, `--border` border, `--radius` corners. Each card shows:
+- Content (up to 3 lines, truncated with ellipsis)
+- Category badge (small cyan-outlined pill, e.g. "fact", "preference")
+- Confirmed/pending badge: confirmed = green, pending = amber
+- Source type (muted text: "explicit" | "ai_suggestion" | "conversation_summary")
+- Timestamps (muted, right-aligned)
+- Edit and Delete icon buttons (accessible with aria-labels)
+
+**Pending suggestions section:** Visually separated by a dashed `--border` divider. Suggestion cards show amber "Pending" badge with Approve (success green) and Reject (error red) buttons. Approve requires explicit tap — no auto-confirm.
+
+**Conversation history list:** Cards showing conversation title, message count, last updated date. Rename (pencil icon, inline edit), Delete (trash icon, confirm dialog). Load-more pagination button at the bottom of the list.
+
+**Empty states:** Illustrated empty-state placeholder ("No memories saved yet") with an action button to add the first memory. Never shows fabricated sample data.
+
+Both approved original male/female avatar portraits remain unchanged throughout Phase 04.

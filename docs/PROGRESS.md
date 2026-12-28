@@ -1,5 +1,35 @@
 # Development tracker
 
+## Task04.09 — Phase 04 Final Acceptance — 2026-12-28
+
+| Check | Result |
+|---|---|
+| `dotnet build` | 0 errors, 28 NuGet vulnerability advisory warnings (EF Core / SQLite transitive — non-blocking) |
+| `dotnet test` (601 tests) | **601 passed, 0 failed, 0 skipped** (35 s) |
+| `node --test Verify-MobileShell.mjs` (15 tests) | **15 passed, 0 failed** |
+| Release publish (Blazor WASM) | Succeeded |
+| Lumos.Persistence project | Created — EF Core 10, SQLite + SQL Server providers |
+| AGENTS.md, CLAUDE.md | Phase 04 / Lumos.Persistence recorded |
+| docs/PHASE_04.md | Created |
+| docs/CODE_REFERENCE_TASK_04.md | Created |
+| 11 other new doc files | Created (DATABASE_ARCHITECTURE, DATABASE_SCHEMA, MEMORY_ENGINE, EMBEDDING_PROVIDER, MEMORY_RETRIEVAL, PERSONALIZATION, MEMORY_SECURITY, MEMORY_API_CONTRACTS, DATA_RETENTION, BACKUP_RESTORE) |
+
+**Phase 04 is functionally complete.** No automatic commit or push. Owner must configure LUMOS_DB_CONFIG, initialize DB, and perform browser/live verification.
+
+## Phase 04 task summary
+
+| Task | Deliverables | Tests | Status |
+|---|---|---|---|
+| 04.01 Persistence | Lumos.Persistence project; DbContext; 6 entities; 3 repos; migrations; PersistenceConfiguration | PersistenceTests.cs | Implemented; SQLite auto-init; SQL Server prod path ready |
+| 04.02 Owner profile | OwnerProfile entity; IOwnerProfileRepository; GET/PUT /api/browser/profile | ProfileTests.cs | Implemented |
+| 04.03 Conversation history | Conversation + ConversationMessage entities; IConversationRepository; /api/browser/history/* | PersistenceTests + BrowserMemoryEndpointsTests | Implemented; private sessions not persisted |
+| 04.04 Memory engine | MemoryRecord + MemoryEmbedding + MemoryAuditLog entities; IMemoryRepository | MemoryTests.cs | Implemented; AI suggestions never auto-confirmed |
+| 04.05 Embedding + search | IEmbeddingProvider; GeminiEmbeddingProvider (gated); SyntheticEmbeddingProvider (tests); MemorySearchService hybrid | EmbeddingProviderTests.cs | Implemented; Gemini opt-in only |
+| 04.06 Memory-aware conversation | MemoryRetrievalService; BuildMemoryContextAsync; ExtractSuggestions; SanitizeContent | MemoryAwareConversationTests.cs | Implemented; injection resistance verified |
+| 04.07 Memory UI | Memory.razor; ConversationHistory.razor; Settings.razor profile+privacy section; MemoryApiDtos.cs; BrowserApiClient additions | BrowserMemoryEndpointsTests.cs | Implemented; unverified pending browser/Cloud |
+| 04.08 Privacy/security | Deletion transaction (record+embedding); MemoryAuditLog; export endpoint; antiforgery on all mutations; no memory in service worker | BrowserMemoryEndpointsTests.cs | Implemented |
+| 04.09 Final testing | Full suite: 601 .NET + 15 JS; Release publish | — | Complete |
+
 ## Task03.09 — Phase 03 Final Acceptance — 2026-12-28
 
 | Check | Result |

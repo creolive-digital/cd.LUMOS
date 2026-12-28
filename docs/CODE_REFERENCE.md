@@ -1,5 +1,11 @@
 # Code reference
 
+Phase 04 (Tasks 04.01–04.09) full API catalog: **[CODE_REFERENCE_TASK_04.md](CODE_REFERENCE_TASK_04.md)**
+
+Covers: Lumos.Persistence (entities, DbContext, repositories, search), Lumos.Brain (IEmbeddingProvider, GeminiEmbeddingProvider, SyntheticEmbeddingProvider, MemoryRetrievalService), Lumos.Cloud (BrowserMemoryEndpoints, BrowserProfileEndpoints, BrowserPersistentConversationEndpoints), Lumos.Mobile (MemoryApiDtos, Memory.razor, ConversationHistory.razor, BrowserApiClient Phase 04 methods).
+
+Tasks 03.03–03.08 API catalog: [CODE_REFERENCE_TASK_0303_TO_0308.md](CODE_REFERENCE_TASK_0303_TO_0308.md)
+
 Current Task03.03 changes are listed below. Prior Day09 changes: [Task03.02 final API/config/tool catalog](CODE_REFERENCE_TASK_0302_FINAL.md).
 
 ## Task03.03 — Gemini Live voice (2026-12-28)

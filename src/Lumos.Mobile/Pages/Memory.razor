@@ -1,0 +1,191 @@
+@page "/memory"
+@inject BrowserApiClient Api
+@inject BrowserAuthenticationStateProvider AuthState
+<PageTitle>Memory · LUMOS</PageTitle>
+<section class="page-heading"><span class="eyebrow">WHAT I KNOW ABOUT YOU</span><h1>Your memory</h1><p>Facts and preferences you've chosen to share. Only confirmed memories are used in conversation.</p></section>
+<AuthorizeView>
+    <Authorized>
+        @if (_suggestions?.Length > 0)
+        {
+            <section class="memory-suggestions">
+                <h2 class="section-heading">Suggestions to review</h2>
+                <p class="muted small">These were noted by the AI. Confirm ones that are accurate; reject the rest.</p>
+                <div class="data-list" role="list">
+                    @foreach (var s in _suggestions)
+                    {
+                        <div class="data-row" role="listitem" key="@s.Id">
+                            <div class="data-row-content">
+                                <span class="category-badge">@s.Category</span>
+                                <span>@s.Content</span>
+                            </div>
+                            <div class="data-row-actions">
+                                <button class="button small" @onclick="() => ConfirmSuggestionAsync(s.Id)" disabled="@_busy">Confirm</button>
+                                <button class="button small secondary" @onclick="() => RejectSuggestionAsync(s.Id)" disabled="@_busy">Reject</button>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </section>
+        }
+        @if (_error is not null)
+        {
+            <div class="error-banner" role="alert">@_error <button class="text-link" @onclick="ClearError">Dismiss</button></div>
+        }
+        <section class="memory-add">
+            <h2 class="section-heading">Add a memory</h2>
+            <div class="add-memory-form">
+                <select @bind="_newCategory" class="field-select">
+                    <option value="fact">Fact</option>
+                    <option value="preference">Preference</option>
+                    <option value="project">Project</option>
+                    <option value="decision">Decision</option>
+                    <option value="goal">Goal</option>
+                    <option value="other">Other</option>
+                </select>
+                <textarea @bind="_newContent" placeholder="Enter something you want LUMOS to remember…" rows="3" maxlength="8192" class="field-textarea"></textarea>
+                <button class="button" @onclick="CreateMemoryAsync" disabled="@(_busy || string.IsNullOrWhiteSpace(_newContent))">Save memory</button>
+            </div>
+        </section>
+        @if (_loading)
+        {
+            <div class="loading-state" role="status"><span class="state-orbit orbit-pulse" aria-hidden="true"></span> Loading memories…</div>
+        }
+        else if (_memories is null)
+        {
+            <EmptyState IconName="memory" Title="Could not load memories" Description="Check that the Cloud is running and your session is active.">
+                <button class="button secondary" @onclick="LoadAsync">Retry</button>
+            </EmptyState>
+        }
+        else if (_memories.Length == 0)
+        {
+            <EmptyState IconName="memory" Title="No memories saved" Description="Add a memory above to have LUMOS remember facts, preferences, or project context." />
+        }
+        else
+        {
+            <section class="memory-list-section">
+                <div class="memory-list-header">
+                    <h2 class="section-heading">Saved memories (@_totalCount)</h2>
+                    <a class="text-link small" href="/api/browser/memory/export" target="_blank">Export CSV</a>
+                </div>
+                <div class="data-list" role="list">
+                    @foreach (var m in _memories)
+                    {
+                        <div class="data-row" role="listitem" key="@m.Id">
+                            <div class="data-row-content">
+                                <span class="category-badge">@m.Category</span>
+                                <span>@m.Content</span>
+                                <span class="muted small">Added @m.CreatedAtUtc.ToString("d MMM yyyy")</span>
+                            </div>
+                            <div class="data-row-actions">
+                                <button class="button small secondary danger" @onclick="() => DeleteMemoryAsync(m.Id)" disabled="@_busy">Delete</button>
+                            </div>
+                        </div>
+                    }
+                </div>
+                @if (_memories.Length < _totalCount)
+                {
+                    <button class="button secondary" @onclick="LoadMoreAsync" disabled="@_loading">Load more</button>
+                }
+            </section>
+        }
+    </Authorized>
+    <NotAuthorized>
+        <EmptyState IconName="lock" Title="Sign in required" Description="Memory management requires an active session.">
+            <a class="button" href="/login">Sign in</a>
+        </EmptyState>
+    </NotAuthorized>
+</AuthorizeView>
+@code {
+    private MemoryRecordDto[]? _memories;
+    private MemoryRecordDto[]? _suggestions;
+    private bool _loading = true;
+    private bool _busy;
+    private string? _error;
+    private string _newCategory = "fact";
+    private string _newContent = string.Empty;
+    private int _totalCount;
+    private int _offset;
+    private const int PageSize = 50;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        _offset = 0;
+        StateHasChanged();
+        var list = await Api.ListMemoriesAsync(confirmed: true, limit: PageSize);
+        var suggestions = await Api.GetMemorySuggestionsAsync();
+        _memories = list?.Items ?? [];
+        _totalCount = list?.TotalCount ?? 0;
+        _suggestions = suggestions ?? [];
+        _loading = false;
+        StateHasChanged();
+    }
+
+    private async Task LoadMoreAsync()
+    {
+        _offset += PageSize;
+        var list = await Api.ListMemoriesAsync(confirmed: true, offset: _offset, limit: PageSize);
+        if (list?.Items is { } more)
+            _memories = [..(_memories ?? []), ..more];
+        StateHasChanged();
+    }
+
+    private async Task CreateMemoryAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_newContent)) return;
+        _busy = true;
+        _error = null;
+        StateHasChanged();
+        var result = await Api.CreateMemoryAsync(new CreateMemoryRequest(_newCategory, _newContent.Trim()));
+        if (result is not null)
+        {
+            _newContent = string.Empty;
+            await LoadAsync();
+        }
+        else
+        {
+            _error = "Could not save memory. Check your session and try again.";
+            _busy = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task DeleteMemoryAsync(Guid id)
+    {
+        _busy = true;
+        StateHasChanged();
+        await Api.DeleteMemoryAsync(id);
+        await LoadAsync();
+        _busy = false;
+        StateHasChanged();
+    }
+
+    private async Task ConfirmSuggestionAsync(Guid id)
+    {
+        _busy = true;
+        StateHasChanged();
+        await Api.ConfirmSuggestionAsync(id);
+        await LoadAsync();
+        _busy = false;
+        StateHasChanged();
+    }
+
+    private async Task RejectSuggestionAsync(Guid id)
+    {
+        _busy = true;
+        StateHasChanged();
+        await Api.RejectSuggestionAsync(id);
+        await LoadAsync();
+        _busy = false;
+        StateHasChanged();
+    }
+
+    private void ClearError() { _error = null; StateHasChanged(); }
+}

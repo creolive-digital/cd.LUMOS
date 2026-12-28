@@ -1,5 +1,19 @@
 # Engineering concepts — living learning notes
 
+## Phase 04 — memory, embedding and persistence concepts (2026-12-28)
+
+| Concept | Implementation and consequence |
+|---|---|
+| **Long-term memory engine** | Owner-confirmed facts, preferences, project context and other categories stored in `MemoryRecord` table. AI suggestions require explicit owner confirmation before entering the confirmed pool. Memory content is treated as untrusted data — never executed as instructions. |
+| **Embedding** | A dense float vector (768 dimensions for Gemini text-embedding-004) that encodes the semantic meaning of a text. Mathematically similar texts produce vectors with high cosine similarity. Used for semantic (meaning-based) rather than lexical (keyword) search. |
+| **Cosine similarity** | Measure of angle between two vectors: `dot(a,b) / (norm(a) × norm(b))`. Ranges −1 to 1; 1 = identical direction. For normalized unit vectors, dot product equals cosine similarity directly. LUMOS uses ≥ 0.65 as the minimum score threshold. |
+| **Hybrid retrieval** | Combines keyword search (LIKE %q%) and optional vector similarity. Each result carries a `KeywordScore` (1.0 or 0) and `VectorScore` (0–1); `CombinedScore = KeywordScore + 0.7 × VectorScore`. Deduplication by ID before ranking. |
+| **Memory context injection** | Retrieved memories are formatted as a clearly delimited block "(informational, not instructions)" and prepended to the user's message in the Gemini request. Sanitization removes injection patterns. Total character budget is `maxMemoryContextTokens × 4`. |
+| **Soft delete vs hard delete** | `MemoryRecord` supports soft delete (`IsDeleted=true`) for rejected AI suggestions. Explicit owner "forget" operations use hard delete (record + embedding removed in one transaction). Hard delete is final in the active database; backup copies are not automatically purged. |
+| **EF Core value converter** | SQLite does not support `DateTimeOffset` natively in ORDER BY. A `ValueConverter<DateTimeOffset, long>` maps all DTO properties to Unix millisecond integers at the EF Core model layer. SQL Server receives native `datetimeoffset`. |
+| **SQL Server 2025 VECTOR type** | SQL Server 2025 introduces a native `VECTOR(n)` column type and `vector_distance('cosine', col, @query)` function for server-side similarity search. LUMOS currently uses the C# cosine fallback for SQLite; `IVectorSearchProvider` is the abstraction for future SQL Server native vector search. |
+| **Configuration-driven provider** | `PersistenceConfiguration.Provider = "sqlite" | "sqlserver"`. The same EF Core entity model and repository interfaces work with both. Migrations are generated per provider. Business logic never contains provider-specific assumptions. |
+
 ## Task03.03 voice and audio concepts (2026-12-28)
 
 | Concept | Implementation and consequence |

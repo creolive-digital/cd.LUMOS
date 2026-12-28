@@ -1,5 +1,102 @@
 # Setup and operations runbook
 
+## Phase 04 — Persistence, memory and embedding setup
+
+### Database initialization
+
+The database initializes automatically on Cloud startup when `LUMOS_DB_CONFIG` is set (or `config/persistence.json` exists).
+
+**SQLite (default for local dev):**
+No server required. The DB file is created at `%LOCALAPPDATA%\LUMOS\lumos.db`.
+
+```powershell
+# Minimal config (defaults to SQLite):
+# No LUMOS_DB_CONFIG needed — will use built-in defaults.
+# Or create config/persistence.json:
+@'
+{
+  "provider": "sqlite",
+  "connectionString": "Data Source={userDataDir}/lumos.db",
+  "maxConversations": 1000,
+  "maxMessagesPerConversation": 500,
+  "maxMemoryRecords": 10000,
+  "backupDirectory": "{userDataDir}/backups"
+}
+'@ | Set-Content config/persistence.json
+
+# Point Cloud to it:
+$env:LUMOS_DB_CONFIG = (Resolve-Path './config/persistence.json').Path
+```
+
+**SQL Server 2025 (production):**
+Create a restricted login on the SQL Server instance. Store the connection string in a file outside the repository.
+
+```powershell
+# Example — owner runs on VPS, NOT on dev machine:
+$env:LUMOS_DB_CONFIG = 'C:\Users\Owner\lumos-prod.json'
+# lumos-prod.json:
+# { "provider": "sqlserver", "connectionString": "Server=localhost;Database=LUMOS;User Id=lumos_app;Password=...;TrustServerCertificate=false;" }
+```
+
+### Memory engine configuration
+
+```powershell
+# Optional — defaults are sensible without this file:
+$env:LUMOS_MEMORY_CONFIG = (Resolve-Path './config/memory.json').Path
+# config/memory.json:
+# { "enabled": true, "maxMemoryContextTokens": 2048, "maxRetrievedMemories": 10, "autoSuggestMemories": true, "requireOwnerConfirmation": true }
+```
+
+### Embedding provider configuration (opt-in, incurs API charges)
+
+Embeddings are OFF by default. To enable:
+
+```powershell
+$env:LUMOS_EMBEDDING_CONFIG = (Resolve-Path './config/embedding.json').Path
+# config/embedding.json:
+# { "autoEmbed": true, "maxTextsPerBatch": 20 }
+```
+
+This requires a valid Gemini API key in the existing provider configuration. Never set `autoEmbed:true` without owner authorization.
+
+### SQLite backup
+
+```powershell
+# Manual backup (stop Cloud first to avoid file lock):
+$backupDir = "$env:LOCALAPPDATA\LUMOS\backups"
+New-Item -ItemType Directory -Force $backupDir | Out-Null
+$stamp = Get-Date -Format 'yyyyMMdd-HHmm'
+Copy-Item "$env:LOCALAPPDATA\LUMOS\lumos.db" "$backupDir\lumos-$stamp.db"
+```
+
+### SQLite restore
+
+```powershell
+# Stop Cloud before restoring:
+Copy-Item "$backupDir\lumos-20261228-1200.db" "$env:LOCALAPPDATA\LUMOS\lumos.db" -Force
+```
+
+### SQL Server 2025 backup (owner runs on VPS)
+
+```sql
+-- Run in SSMS or sqlcmd on the VPS (NOT on dev machine):
+BACKUP DATABASE [LUMOS]
+TO DISK = N'D:\Backups\LUMOS\lumos-20261228.bak'
+WITH COMPRESSION, CHECKSUM, STATS = 10;
+```
+
+### Complete Phase 04 test run
+
+```powershell
+dotnet restore Lumos.slnx --artifacts-path artifacts/task0409/build
+dotnet build Lumos.slnx --no-restore --artifacts-path artifacts/task0409/build
+dotnet test Lumos.slnx --no-build --no-restore --artifacts-path artifacts/task0409/build --logger 'console;verbosity=minimal'
+node --test scripts/Verify-MobileShell.mjs
+dotnet publish src/Lumos.Mobile/Lumos.Mobile.csproj -c Release --no-restore --artifacts-path artifacts/task0409/build -o artifacts/task0409/publish
+```
+
+Expected: 601 .NET pass, 15 JS pass, 0 failures.
+
 ## Task03.03 — Gemini Live voice (current)
 
 Voice requires LUMOS_LIVE_CONFIG in addition to all Task03.02 variables. Build and publish before starting, then run Cloud with the extra variable. Voice endpoint: `https://localhost:5141/api/browser/voice/session` (WebSocket, browser session required).

@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Lumos.Contracts\Lumos.Contracts.csproj" />
+    <ProjectReference Include="..\Lumos.Persistence\Lumos.Persistence.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

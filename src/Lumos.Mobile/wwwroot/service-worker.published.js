@@ -3,7 +3,7 @@ self.importScripts('./service-worker-assets.js');
 const prefix = 'lumos-shell-';
 const cacheName = prefix + self.assetsManifest.version;
 const baseUrl = new URL(self.registration.scope);
-const routePaths = new Set(['', 'onboarding', 'avatars', 'chat', 'devices', 'tasks', 'approvals', 'settings', 'login', 'not-found']);
+const routePaths = new Set(['', 'onboarding', 'avatars', 'chat', 'devices', 'tasks', 'approvals', 'settings', 'login', 'not-found', 'memory', 'history']);
 const shellFiles = new Set(['index.html', 'css/app.css', 'js/preferences.js', 'js/register-worker.js',
     'manifest.webmanifest', 'images/lumos-logo.png', 'images/avatars/lumos-avatar-male.png', 'images/avatars/lumos-avatar-female.png']);
 

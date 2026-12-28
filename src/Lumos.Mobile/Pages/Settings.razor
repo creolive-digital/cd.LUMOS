@@ -2,6 +2,7 @@
 @implements IAsyncDisposable
 @inject PreferenceStore Preferences
 @inject WakeDetectorState WakeDetector
+@inject BrowserApiClient Api
 <PageTitle>Settings · LUMOS</PageTitle>
 <section class="page-heading"><span class="eyebrow">MAKE IT YOURS</span><h1>A personal touch.</h1><p>Small preferences. A space that feels familiar.</p></section>
 <div class="settings-grid">
@@ -42,13 +43,64 @@
         </SettingsSection></section>
     </div>
 </div>
+<AuthorizeView>
+    <Authorized>
+        <SettingsSection Title="Your profile" Description="Display name and conversation preferences stored on your server." IconName="user">
+            @if (_profile is not null)
+            {
+                <label class="field-label" for="display-name">Display name</label>
+                <input id="display-name" type="text" value="@_profile.DisplayName" maxlength="100"
+                       @onchange="e => UpdateProfileAsync(new { displayName = e.Value?.ToString() })" class="field-input" />
+                <label class="field-label" for="response-style">Response style</label>
+                <select id="response-style" value="@_profile.ResponseStyle"
+                        @onchange="e => UpdateProfileAsync(new { responseStyle = e.Value?.ToString() })">
+                    <option value="conversational">Conversational</option>
+                    <option value="concise">Concise</option>
+                    <option value="detailed">Detailed</option>
+                    <option value="formal">Formal</option>
+                </select>
+                <label class="toggle-row">
+                    <span><strong>Memory enabled</strong><small>Personalised context from past conversations</small></span>
+                    <input type="checkbox" checked="@_profile.MemoryEnabled"
+                           @onchange="e => UpdateProfileAsync(new { memoryEnabled = e.Value is true })" />
+                </label>
+                @if (_profileError is not null)
+                {
+                    <p class="error-inline" role="alert">@_profileError</p>
+                }
+            }
+            else
+            {
+                <p class="muted small">Profile requires persistence to be enabled on the server.</p>
+            }
+        </SettingsSection>
+        <SettingsSection Title="Data &amp; privacy" Description="Memory and conversation history. Deletions are permanent." IconName="shield">
+            <div class="settings-row"><span>Memory records</span><a class="text-link" href="/memory">Manage<Icon Name="arrow" /></a></div>
+            <div class="settings-row"><span>Conversation history</span><a class="text-link" href="/history">Browse<Icon Name="arrow" /></a></div>
+        </SettingsSection>
+    </Authorized>
+</AuthorizeView>
 <section class="settings-footer"><InstallAppPrompt /><a class="text-link" href="/login">Sign-in information<Icon Name="arrow" /></a></section>
 @code {
+    private OwnerProfileDto? _profile;
+    private string? _profileError;
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
         WakeDetector.Changed += OnWakeDetectorChanged;
         await WakeDetector.CheckSupportAsync();
+        _profile = await Api.GetProfileAsync();
+        StateHasChanged();
+    }
+
+    private async Task UpdateProfileAsync(object patch)
+    {
+        _profileError = null;
+        var updated = await Api.UpdateProfileAsync(patch);
+        if (updated is not null) _profile = updated;
+        else _profileError = "Could not save profile. Check your session.";
+        StateHasChanged();
     }
 
     private async Task ToggleWakeWordAsync(ChangeEventArgs args)

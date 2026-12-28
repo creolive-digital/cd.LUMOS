@@ -1,5 +1,33 @@
 # Architecture — implemented foundation and proposed runtime
 
+## Phase 04 — Lumos.Persistence (2026-12-28)
+
+Phase 04 adds `Lumos.Persistence` as an eighth project. It is a class library that owns all EF Core DbContext, entities, repositories and search services.
+
+**Updated project table:**
+
+| Project | Type | References |
+|---|---|---|
+| `src/Lumos.Contracts` | Class library | _(none)_ |
+| `src/Lumos.Brain` | Class library | Contracts, **Persistence** |
+| `src/Lumos.Cloud` | ASP.NET Core Web API | Brain, Contracts, **Persistence** |
+| `src/Lumos.Agent` | Console | Contracts |
+| `src/Lumos.Mobile` | Blazor WASM PWA | _(zero project references)_ |
+| `src/Lumos.Persistence` | **Class library** | **Contracts only** |
+| `tests/Lumos.Tests` | xUnit | Cloud, Agent, Brain, Contracts, **Persistence** |
+| `tools/Lumos.GeminiVerify` | Console (owner-only) | Brain |
+
+Architecture tests verify: Persistence → Contracts only; no Persistence → Brain/Cloud/Mobile; Mobile → ∅ unchanged.
+
+**Database providers (config-driven):**
+- Local dev: SQLite — file at `%LOCALAPPDATA%/LUMOS/lumos.db` (outside repo)
+- Production: Microsoft SQL Server 2025 — connection string from env var or restricted config file
+- Provider selected by `LUMOS_DB_CONFIG` → `config/persistence.json` → `"provider"` field
+
+**New env vars:** `LUMOS_DB_CONFIG`, `LUMOS_MEMORY_CONFIG`, `LUMOS_EMBEDDING_CONFIG`.
+
+**SQL Server 2025 vector support (future):** `VECTOR` native column type + `vector_distance('cosine', ...)` for server-side semantic search. Current implementation: C# cosine similarity over bounded embedding set.
+
 ## Task03.03 — Gemini Live voice gateway (2026-12-28)
 
 Browser WebSocket connects to Cloud at `/api/browser/voice/session` (HTTPS + session cookie required). Cloud acts as a BFF proxy: it authenticates the browser, creates a Gemini Live WSS session on behalf of the client, and bidirectionally relays PCM audio. The Gemini API key never leaves the server.

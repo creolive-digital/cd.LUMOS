@@ -150,6 +150,173 @@ public sealed class BrowserApiClient(HttpClient http)
         catch { return null; }
     }
 
+    // --- Profile API (Phase 04) ---
+
+    /// <summary>Gets the owner profile; returns null on failure.</summary>
+    public async Task<OwnerProfileDto?> GetProfileAsync(CancellationToken cancellationToken = default)
+    {
+        try { return await http.GetFromJsonAsync<OwnerProfileDto>("/api/browser/profile", cancellationToken); }
+        catch { return null; }
+    }
+
+    /// <summary>Updates profile fields (patch semantics); returns updated profile or null on failure.</summary>
+    public async Task<OwnerProfileDto?> UpdateProfileAsync(object patch, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var request = AuthorizedPut("/api/browser/profile", patch);
+            var response = await http.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode) return null;
+            return await response.Content.ReadFromJsonAsync<OwnerProfileDto>(cancellationToken);
+        }
+        catch { return null; }
+    }
+
+    // --- Memory API (Phase 04) ---
+
+    /// <summary>Lists memory records with optional filter; returns null on failure.</summary>
+    public async Task<MemoryListDto?> ListMemoriesAsync(string? category = null, bool? confirmed = null,
+        int offset = 0, int limit = 50, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var q = $"/api/browser/memory?offset={offset}&limit={limit}";
+            if (category is not null) q += $"&category={Uri.EscapeDataString(category)}";
+            if (confirmed.HasValue) q += $"&confirmed={confirmed.Value}";
+            return await http.GetFromJsonAsync<MemoryListDto>(q, cancellationToken);
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Creates a new explicit memory record; returns created record or null on failure.</summary>
+    public async Task<MemoryRecordDto?> CreateMemoryAsync(CreateMemoryRequest body, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var request = AuthorizedPost("/api/browser/memory", body);
+            var response = await http.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode) return null;
+            return await response.Content.ReadFromJsonAsync<MemoryRecordDto>(cancellationToken);
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Updates a memory record; returns true on success.</summary>
+    public async Task<bool> UpdateMemoryAsync(Guid id, UpdateMemoryRequest patch, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var request = AuthorizedPut($"/api/browser/memory/{id}", patch);
+            var response = await http.SendAsync(request, cancellationToken);
+            return response.IsSuccessStatusCode;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>Deletes a memory record permanently; returns true on success.</summary>
+    public async Task<bool> DeleteMemoryAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Delete, $"/api/browser/memory/{id}");
+            AddAntiforgery(request);
+            var response = await http.SendAsync(request, cancellationToken);
+            return response.IsSuccessStatusCode;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>Returns pending AI memory suggestions; returns null on failure.</summary>
+    public async Task<MemoryRecordDto[]?> GetMemorySuggestionsAsync(CancellationToken cancellationToken = default)
+    {
+        try { return await http.GetFromJsonAsync<MemoryRecordDto[]>("/api/browser/memory/suggestions", cancellationToken); }
+        catch { return null; }
+    }
+
+    /// <summary>Confirms an AI-suggested memory; returns true on success.</summary>
+    public async Task<bool> ConfirmSuggestionAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var request = AuthorizedPost($"/api/browser/memory/suggestions/{id}/confirm", new { });
+            var response = await http.SendAsync(request, cancellationToken);
+            return response.IsSuccessStatusCode;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>Rejects (deletes) an AI-suggested memory; returns true on success.</summary>
+    public async Task<bool> RejectSuggestionAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Delete, $"/api/browser/memory/suggestions/{id}");
+            AddAntiforgery(request);
+            var response = await http.SendAsync(request, cancellationToken);
+            return response.IsSuccessStatusCode;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>Searches memory records by keyword; returns null on failure.</summary>
+    public async Task<MemoryRecordDto[]?> SearchMemoryAsync(string query, int limit = 10, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await http.GetFromJsonAsync<MemoryRecordDto[]>(
+                $"/api/browser/memory/search?q={Uri.EscapeDataString(query)}&limit={limit}", cancellationToken);
+        }
+        catch { return null; }
+    }
+
+    // --- Persistent Conversation History API (Phase 04) ---
+
+    /// <summary>Lists persistent conversation history; returns null on failure.</summary>
+    public async Task<PersistentConversationListDto?> ListConversationHistoryAsync(int offset = 0, int limit = 50, CancellationToken cancellationToken = default)
+    {
+        try { return await http.GetFromJsonAsync<PersistentConversationListDto>($"/api/browser/history?offset={offset}&limit={limit}", cancellationToken); }
+        catch { return null; }
+    }
+
+    /// <summary>Gets messages for a persistent conversation; returns null on failure.</summary>
+    public async Task<PersistentMessageDto[]?> GetConversationMessagesAsync(Guid id, int offset = 0, int limit = 100, CancellationToken cancellationToken = default)
+    {
+        try { return await http.GetFromJsonAsync<PersistentMessageDto[]>($"/api/browser/history/{id}/messages?offset={offset}&limit={limit}", cancellationToken); }
+        catch { return null; }
+    }
+
+    /// <summary>Renames a persistent conversation; returns true on success.</summary>
+    public async Task<bool> RenameConversationHistoryAsync(Guid id, string title, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var request = AuthorizedPut($"/api/browser/history/{id}/title", new { title });
+            var response = await http.SendAsync(request, cancellationToken);
+            return response.IsSuccessStatusCode;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>Deletes a persistent conversation; returns true on success.</summary>
+    public async Task<bool> DeleteConversationHistoryAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Delete, $"/api/browser/history/{id}");
+            AddAntiforgery(request);
+            var response = await http.SendAsync(request, cancellationToken);
+            return response.IsSuccessStatusCode;
+        }
+        catch { return false; }
+    }
+
+    private HttpRequestMessage AuthorizedPut(string path, object body)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Put, path) { Content = JsonContent.Create(body) };
+        AddAntiforgery(request);
+        return request;
+    }
+
     private HttpRequestMessage AuthorizedPost(string path, object body)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(body) };
