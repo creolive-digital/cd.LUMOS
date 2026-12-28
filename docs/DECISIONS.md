@@ -1,5 +1,27 @@
 # Architecture decision log
 
+## Task03.03 voice decisions (2026-12-28)
+
+### ADR-044 — BFF proxy for Gemini Live (no browser-side API key)
+
+Connect the browser to Gemini Live through a Cloud-side WebSocket proxy rather than having the browser connect to Gemini directly. The API key remains server-only; the browser only holds a session cookie valid on the loopback HTTPS port. Cloud creates the Gemini session, enforces capacity limits, and relays binary PCM bidirectionally. Consequence: extra relay hop (~1-2ms loopback); browser cannot fall back if Cloud is unavailable. Status: implemented.
+
+### ADR-045 — API key in `?key=` query string per Gemini Live API
+
+The Gemini Live WebSocket authentication uses the API key as a query string parameter (`?key=`), not as a header. This follows the official Gemini Live API spec; `ClientWebSocket` does not support setting request headers on the upgrade request in a standard way, and the documented approach requires the query string. `SecretValue.BuildWebSocketUri` appends it. The key is never logged or included in exception messages. Consequence: key may appear in server-side access logs (server is local loopback; no public listener). Status: implemented.
+
+### ADR-046 — `VoiceSessionCoordinator` as a separate DI singleton
+
+Session counting is owned by `VoiceSessionCoordinator` rather than by `BrowserVoiceEndpoints` or `IGeminiLiveClientFactory`. This separates the concern of "how many concurrent sessions exist" from "how to connect to Gemini", so tests can inject a full factory while artificially capping capacity via the coordinator. `TryStart`/`Release` are idempotent; dispose prevents new starts cleanly. Status: implemented.
+
+### ADR-047 — `getUserMedia` deferred to Ready phase
+
+Microphone access is requested only after the Cloud-side Gemini session is established (server sends `{"type":"ready"}`). This ensures the user is not prompted for microphone permission until a valid LUMOS voice session exists, reducing the chance of a dangling permission grant when the backend is unavailable. Consequence: session setup latency adds ~1-2s before the user hears the mic permission dialog. Status: implemented.
+
+### ADR-048 — Linear interpolation resampling in JS main thread
+
+PCM resampling (48 kHz → 16 kHz) is done in the JS main thread inside `resampleToInt16`, not in the AudioWorklet processor. The processor posts raw Float32 samples; the main thread resamples and packs Int16 before sending to the WebSocket. Keeping the WebSocket send in the main thread avoids SharedArrayBuffer/Atomics requirements and simplifies the architecture. Consequence: main thread has ~0.1ms of resampling work per 85ms chunk; negligible at 16:1 duty cycle. Status: implemented.
+
 ## Day09 gateway and execution evidence
 
 Disabled HTTPS denies the browser surface rather than falling back to HTTP. Explicit server-only configuration replaces executable-relative credential discovery. Existing owner/device HTTP transport is preserved. Browser tools stay disabled until authoritative metadata is displayed; model prose cannot prove execution. Test-root TLS validates chain/hostname but does not certify Windows/Chrome trust.

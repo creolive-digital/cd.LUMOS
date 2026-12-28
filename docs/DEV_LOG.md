@@ -1,5 +1,55 @@
 # Development journal
 
+## Task03.03 Gemini Live voice — 2026-12-28
+
+Started from clean main 1a51e35 (last Task03.02 fix commit). Read all required docs. No commit, push, deployment, runtime installation, real credentials or real Gemini calls were made. Task02.04 production Codex denial untouched.
+
+### Implementation evidence
+
+New Brain layer: `LiveProviderConfiguration` (JSON validation, SafeModel/SafeVoice guards, `[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]`), `LiveSessionOptions`, `IGeminiLiveClientFactory`, `IGeminiLiveSession`, `GeminiLiveClientFactory` (Gemini Live WSS, `SecretValue.BuildWebSocketUri` for `?key=` query string, base64 PCM I/O), `GeminiLiveSession` (channel-backed receive loop, `ParseAndEnqueueEvent`).
+
+New Cloud layer: `VoiceSessionCoordinator` (thread-safe HashSet, `TryStart`/`Release`/`Dispose`), `BrowserVoiceEndpoints` (HTTPS/auth/WS/factory/capacity gates, `RunVoiceProxyAsync`, `VoiceProxy`, `SafeSendTextAsync`, `SafeCloseAsync`).
+
+New Mobile layer: `VoicePhase` enum, `VoiceState` scoped service with JSInvokable callbacks, `pcm-capture-processor.js` AudioWorklet (4096-sample chunks, Float32 transferable), `voice-engine.js` (frozen `window.lumosVoice`, `start`/`stop`/`mute`/`unmute`, WebSocket lifecycle, `resampleToInt16`, gapless 24kHz playback via `_playHead`).
+
+New config: `config/gemini-live.json` (model=gemini-2.0-flash-live-001, 5 voices, Kore default).
+
+New test infrastructure: `LiveTestDoubles.cs` (`SyntheticLiveClientFactory`, `SyntheticLiveSession`), `LiveProtocolTests.cs` (34 tests: config validation, JSON, `SecretValue.BuildWebSocketUri`, synthetic factory/session), `VoiceSessionTests.cs` (14 tests: capacity, thread-safety), `VoiceGatewayTests.cs` (8 tests: real Kestrel WS integration).
+
+New JS tests: 6 voice-engine tests added to `Verify-MobileShell.mjs` (frozen API, security contract, stop safety, start protocol, 48kHz→16kHz resampling, mute/unmute).
+
+New script: `scripts/Verify-LiveVoice.ps1` (non-billable config/tests/probe; -AllowApiCharges live WS probe).
+
+| Actual command/check | Result |
+|---|---|
+| dotnet restore Lumos.slnx --artifacts-path artifacts/task0303/build | succeeded |
+| dotnet build Lumos.slnx --no-restore --artifacts-path artifacts/task0303/build | 0 warnings, 0 errors |
+| dotnet test Lumos.slnx --no-build --no-restore --artifacts-path artifacts/task0303/build | **462 passed, 0 failed, 0 skipped** |
+| node --test scripts/Verify-MobileShell.mjs | **15 passed, 0 failed** (9 prior + 6 new voice-engine tests) |
+| PowerShell AST parse of Verify-LiveVoice.ps1 | parsed successfully |
+
+Test suite: 406 prior + 34 LiveProtocolTests + 14 VoiceSessionTests + 8 VoiceGatewayTests = 462 total.
+
+### Certificate investigation
+
+```
+dotnet dev-certs https --check   → exit 6 (cert exists in CurrentUser/My but NOT in Trusted Root)
+dotnet dev-certs https           → exit 0 (cert created/regenerated, not yet trusted)
+dotnet dev-certs https --check   → exit 6 (still not trusted — requires --trust)
+```
+
+BUG-021: `dotnet dev-certs https --trust` requires administrator elevation. Not executed. No cert trust store modification made. Voice Chrome testing blocked; .NET integration tests use synthetic TLS root with explicit chain validation (not system trust).
+
+### Intermediate test failures
+
+VoiceGatewayTests initially had `CS1061: 'IServiceProvider' does not contain GetRequiredService` → added `using Microsoft.Extensions.DependencyInjection`. Also missing `using Lumos.Brain` for `LiveSessionStatus`. Fixed both. `LiveSessionOptions` null-assignment tests removed (C# `required` properties don't add runtime null guards on `null!` bypass); replaced with round-trip and optional-field tests.
+
+Voice-engine JS test: `instanceof ArrayBuffer` unreliable across vm contexts → used `typeof s !== 'string'` to detect binary frames.
+
+### Security decisions preserved
+
+API key never sent to browser. Microphone only after explicit user tap (security comment preserved in source). No audio persistence in service worker or browser storage. HTTPS enforcement, session cookie auth, origin validation all gated by existing browserPort mechanism.
+
 ## Day09 owner-authorized GitHub publication
 
 After the implementation report, the owner explicitly requested `push to github`, authorizing commit and normal push of the reviewed Task03.02 corrections to origin/main. Rechecked the working tree, diff/whitespace, remote and saved build/test/publish evidence; fetched origin and confirmed no divergence from cf7f6c8. Existing evidence remains build0 warnings/errors,406 passing .NET cases and9 passing JavaScript checks; no new test run is claimed for this publication-only step. No credential or artifact file is included. Trusted Chrome/owner live verification, runtime servicing and Task03.02 exit review remain OPEN; publication does not close them or authorize Task03.03.

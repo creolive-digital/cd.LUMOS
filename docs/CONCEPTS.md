@@ -1,5 +1,18 @@
 # Engineering concepts — living learning notes
 
+## Task03.03 voice and audio concepts (2026-12-28)
+
+| Concept | Implementation and consequence |
+|---|---|
+| **BFF audio proxy** | Cloud is the Backend-For-Frontend between browser WS and Gemini Live WSS. API key stays server-side; browser only gets a loopback WS URL with an HTTPS session cookie. No cross-origin audio proxy or public endpoint. |
+| **AudioWorklet isolation** | `pcm-capture-processor.js` runs in an Audio Worklet global scope isolated from the main thread. It accumulates mic samples and transfers `Float32Array` ownership (zero-copy) to the main thread via `postMessage`. Direct access from Blazor/WASM requires JSInterop bridged through `voice-engine.js`. |
+| **Linear interpolation resampling** | Device sample rate (48 kHz typical) → 16 kHz for Gemini. For each output sample `i`, source index = `i * (fromRate / 16000)`; linear blend between floor and ceil source samples. At 48 kHz input, ratio = 3, `outLen = floor(4096 / 3) = 1365` Int16 samples per chunk. |
+| **Gapless PCM playback** | 24 kHz PCM from Gemini is decoded into `AudioBuffer` and scheduled via `AudioContext.createBufferSource().start(playHead)`. `_playHead` tracks the next scheduling point and advances by `buffer.duration`. If `_playHead` falls behind `currentTime`, it snaps to `currentTime`. This prevents gaps between consecutive audio frames. |
+| **VoicePhase state machine** | Idle → Connecting (WS opened) → Ready (Gemini setupComplete received) → Listening (after `getUserMedia`, mic active) → Thinking (endOfTurn sent, waiting for Gemini) → Speaking (audio received). Error/Unavailable are terminal per-session. Transitions are driven by Cloud control messages and JS → DotNet callbacks. |
+| **Bounded session coordinator** | `VoiceSessionCoordinator` uses a `lock` + `HashSet<Guid>` to enforce concurrency. `TryStart` returns false when count ≥ max or coordinator is disposed. `Release` is idempotent (unknown or double-release is harmless). This prevents unbounded parallel Gemini sessions from exhausting quota or memory. |
+| **Microphone permission gating** | `getUserMedia` is deferred until after the Cloud-side Gemini session is established (Ready phase). The user has already explicitly clicked a voice button to invoke `start()`. No ambient recording, no autoplay, no background access. |
+| **Secret value WS URI** | `SecretValue.BuildWebSocketUri` appends `?key=` with URI-escaped value. The key is pinned in a `SecureString`-equivalent wrapper; the URI is constructed on demand, used immediately for the WS connection, and not stored. The method throws after `Dispose()`. |
+
 ## Day09 trust boundaries
 
 Fail closed means disabling HTTPS removes browser access. A password hash remains a credential; Cloud reads it from a server-only path outside public files. An isolated test trust root validates synthetic TLS without changing Windows trust and cannot substitute for real Chrome verification. Model text is not authoritative execution evidence.

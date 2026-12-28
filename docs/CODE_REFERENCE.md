@@ -1,6 +1,85 @@
 # Code reference
 
-Current Day09 changes: [Task03.02 final API/config/tool catalog](CODE_REFERENCE_TASK_0302_FINAL.md).
+Current Task03.03 changes are listed below. Prior Day09 changes: [Task03.02 final API/config/tool catalog](CODE_REFERENCE_TASK_0302_FINAL.md).
+
+## Task03.03 — Gemini Live voice (2026-12-28)
+
+### New types — `src/Lumos.Brain/Live/`
+
+| Type | Purpose |
+|---|---|
+| `LiveProviderConfiguration` | Nonsecret JSON config record; `Model`, `CredentialReference`, `MaxConcurrentSessions`, `MaxSessionDurationSeconds`, `AllowedVoices`, `DefaultVoice`, `SystemInstruction`; `Validate()` checks all constraints; `[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]` |
+| `LiveSessionOptions` | Per-session request: `Voice` (required), `LanguageCode` (required), `SystemInstruction` (optional) |
+| `LiveSessionStatus` | `Connected`, `AuthenticationFailed`, `ProviderUnavailable`, `InvalidSetup` |
+| `LiveServerEventType` | `Audio`, `TurnComplete`, `Interrupted` |
+| `LiveServerEvent` | `Type`, `AudioData` (ReadOnlyMemory<byte>?) |
+| `IGeminiLiveClientFactory` | `IsConfigured`, `MaxConcurrentSessions`, `CreateSessionAsync(LiveSessionOptions, CancellationToken)` → `(LiveSessionStatus, IGeminiLiveSession?)` |
+| `IGeminiLiveSession` | `SendAudioAsync`, `SendEndOfTurnAsync`, `ReceiveAsync`, `CloseAsync`, `IAsyncDisposable` |
+| `GeminiLiveClientFactory` | Real factory; connects to Gemini Live WSS via `SecretValue.BuildWebSocketUri`; sends setup JSON; receives base64 PCM |
+| `GeminiLiveSession` | Channel-backed; `ParseAndEnqueueEvent` for audio/interrupted/turnComplete; `ReceiveAsync` returns null on close |
+
+### New methods — `src/Lumos.Brain/Credentials.cs`
+
+| Member | Signature |
+|---|---|
+| `SecretValue.BuildWebSocketUri` | `internal Uri BuildWebSocketUri(Uri baseUri)` — appends `?key={Uri.EscapeDataString(value)}`; throws `InvalidOperationException` after `Dispose()` |
+
+### New types — `src/Lumos.Cloud/Voice/`
+
+| Type | Purpose |
+|---|---|
+| `VoiceSessionCoordinator` | `internal sealed class`; `TryStart(out Guid sessionId)`, `Release(Guid)`, `ActiveCount`, `Dispose()`; thread-safe `HashSet<Guid>` + `lock` |
+| `BrowserVoiceEndpoints` | `MapVoiceEndpoints(IEndpointRouteBuilder)` — maps `/api/browser/voice/session`; `RunVoiceProxyAsync`, `VoiceProxy`, `SafeSendTextAsync`, `SafeCloseAsync` |
+
+New parameter on `CloudApplication.Build`:
+
+| Parameter | Type | Purpose |
+|---|---|---|
+| `liveClient` | `IGeminiLiveClientFactory?` | Optional voice factory; when non-null, registers `VoiceSessionCoordinator` and voice endpoint |
+
+### New types — `src/Lumos.Mobile/Voice/`
+
+| Type | Purpose |
+|---|---|
+| `VoicePhase` | `enum` Idle / Connecting / Ready / Listening / Thinking / Speaking / Error / Unavailable |
+| `VoiceState` | Scoped Blazor service; `StartAsync`, `StopAsync`, `Mute`, `Unmute`; `[JSInvokable]` callbacks: `OnVoiceConnecting`, `OnVoiceListening`, `OnVoiceSpeaking`, `OnVoiceSessionEnd` |
+
+### New JS files — `src/Lumos.Mobile/wwwroot/js/`
+
+| File | Purpose |
+|---|---|
+| `voice-engine.js` | `window.lumosVoice` frozen object: `start(wsUrl, voice, language, dotNetRef)`, `stop()`, `mute()`, `unmute()`; `resampleToInt16(floatSamples, fromRate)`; `schedulePcmPlayback(pcmBuffer)` |
+| `pcm-capture-processor.js` | AudioWorklet processor `PcmCaptureProcessor`; `chunkSize=4096`; posts `Float32Array` transferable |
+
+### New test types — `tests/Lumos.Tests/`
+
+| Type | File | Tests |
+|---|---|---|
+| `SyntheticLiveClientFactory` | `LiveTestDoubles.cs` | `IsConfigured=true`; configurable `MaxConcurrentSessions`; `NextStatus` for failure simulation |
+| `SyntheticLiveSession` | `LiveTestDoubles.cs` | Channel-backed; `AudioChunksSent`, `EndOfTurnCount`, `EnqueueEvent`, `CompleteSession` |
+| `LiveProtocolTests` | `LiveProtocolTests.cs` | 34 tests: config validation, JSON, `SecretValue.BuildWebSocketUri`, synthetic factory/session |
+| `VoiceSessionTests` | `VoiceSessionTests.cs` | 14 tests: capacity, concurrent stress (50 workers, max=3) |
+| `VoiceGatewayTests` | `VoiceGatewayTests.cs` | 8 tests: HTTP→403, unauth→401, non-WS→400, no-factory→503, capacity→503, full WS start→ready→end→ended, audio forwarding, failed session→error |
+
+### New config — `config/gemini-live.json`
+
+```json
+{
+  "model": "models/gemini-2.0-flash-live-001",
+  "credentialReference": "LUMOS_GEMINI_KEY_01",
+  "maxConcurrentSessions": 2,
+  "maxSessionDurationSeconds": 900,
+  "allowedVoices": ["Puck", "Charon", "Kore", "Fenrir", "Aoede"],
+  "defaultVoice": "Kore",
+  "systemInstruction": null
+}
+```
+
+### New scripts
+
+| Script | Purpose |
+|---|---|
+| `scripts/Verify-LiveVoice.ps1` | Non-billable: config parse/validate, credential presence, .NET/JS tests, endpoint probe. `-AllowApiCharges`: live Cloud WS probe |
 
 ## Task03.02 security corrections — 2026-12-22
 

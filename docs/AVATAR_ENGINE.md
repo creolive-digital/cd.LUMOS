@@ -1,5 +1,9 @@
 # Avatar engine — static foundation and future boundary
 
+## Task03.03 voice integration note (2026-12-28)
+
+`VoiceState` (Task03.03) manages the voice session lifecycle and exposes `VoicePhase` (Idle/Connecting/Ready/Listening/Thinking/Speaking/Error/Unavailable). The existing `AvatarPortrait` component is a visual seam; it currently renders static PNGs regardless of `VoicePhase`. Future Task03.04/03.05 will route `VoicePhase.Listening/Thinking/Speaking` to the reviewed GLB adapter for animated states and lip synchronization. No avatar code was changed in Task03.03.
+
 ## Implemented now
 
 AvatarPortrait(Choice:AvatarChoice, Size:PortraitSize) is the single portrait-rendering boundary. AvatarSelector emits only Male/Female; PreferenceStore owns nonsecret selection. MainLayout applies reduced motion. The portrait component uses explicit AvatarAssets import flags and exact owner-approved relative filenames; absent assets render a labeled geometric placeholder, and image error falls back without an error/retry loop. The DOM marks data-renderer="static". There is no animation engine, Three.js package, WebGL context, lip sync, eye tracking, audio analysis or microphone access.

@@ -1,5 +1,32 @@
 # Development tracker
 
+## Task03.03 — Gemini Live voice, 2026-12-28
+
+| Acceptance criterion | Verified evidence/status |
+|---|---|
+| Existing baseline | Clean main 1a51e35; isolated restore/build; 406 prior tests pass |
+| Gemini Live BFF architecture | Browser WS ↔ Cloud proxy ↔ Gemini Live WSS; API key server-only; never reaches WASM |
+| LiveProviderConfiguration | models/gemini-* validation; MaxConcurrentSessions 1-10; MaxSessionDurationSeconds 60-900; AllowedVoices letters-only; JsonUnmappedMemberHandling.Disallow |
+| GeminiLiveClient | IGeminiLiveClientFactory / IGeminiLiveSession; PCM base64 I/O; event parse (audio/interrupted/turnComplete); SecretValue.BuildWebSocketUri (key= query string) |
+| VoiceSessionCoordinator | Bounded thread-safe registry; TryStart/Release; Dispose; concurrent stress test (50 workers, max=3) |
+| BrowserVoiceEndpoints | /api/browser/voice/session; HTTPS/auth/WS/factory/capacity gates; RunVoiceProxyAsync; 15s start timeout; ended+close |
+| VoicePhase enum | Idle/Connecting/Ready/Listening/Thinking/Speaking/Error/Unavailable |
+| VoiceState.cs | Scoped Blazor service; JSInvokable callbacks; DotNetObjectReference |
+| pcm-capture-processor.js | AudioWorklet; chunkSize=4096; Float32 transferable |
+| voice-engine.js | start/stop/mute/unmute frozen API; WS lifecycle; resampleToInt16; gapless 24kHz playback; no credentials/storage |
+| config/gemini-live.json | model=gemini-2.0-flash-live-001; credentialReference; 5 voices; defaultVoice=Kore |
+| LUMOS_LIVE_CONFIG env var | Cloud startup reads Live config from this path; missing = no voice (503) |
+| .NET test suite | **462 passed, 0 failed** (406 prior + 34 LiveProtocol + 14 VoiceSession + 8 VoiceGateway) |
+| JavaScript test suite | **15 passed, 0 failed** (9 prior + 6 new voice-engine tests) |
+| Verify-LiveVoice.ps1 | Non-billable: config parse, credential presence, .NET/JS tests, endpoint probe. -AllowApiCharges: live Cloud voice probe |
+| Security gates | API key server-only; mic requires explicit user action; no audio persistence; HTTPS enforcement; session auth; Task02.04 Codex gate remains OPEN |
+| Dev cert blocker | BUG-021 OPEN: exit 6 = cert not trusted; fix requires admin `dotnet dev-certs https --trust`; not modified |
+| Documentation | GEMINI_LIVE.md; VOICE_ENGINE.md; AUDIO_STREAMING.md; VOICE_SECURITY.md; VOICE_API_CONTRACTS.md created; RUNBOOK/PROGRESS/PHASE_03/ARCHITECTURE/DEV_LOG/SECURITY/MOBILE_SECURITY/CODE_REFERENCE updated |
+| Still pending | Owner trusted-cert setup; actual Chrome voice session; Verify-LiveVoice.ps1 -AllowApiCharges owner execution; visual/device acceptance |
+| Do not | Commit, push, start Task03.04 automatically |
+
+462 .NET tests pass. 15 JS tests pass. Task02.04 Codex runtime isolation gate remains OPEN.
+
 ### Actual Day09 verification
 
 Final build:0 warnings/errors (17.23s). .NET:406 passed,0 failed/skipped (396 preserved +10 new rows;50s). JavaScript:9/9 pass. Actual Release WASM publish succeeded; real-TLS published index/hashed boot-file hosting and synthetic fake-Gemini API CRUD verified. Both PowerShell scripts parse;7 invalid-URL probes rejected. Portrait PNG diff empty and integrity regressions pass. See DEV_LOG for commands and unsuccessful intermediate runs.

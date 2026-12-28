@@ -59,6 +59,22 @@ No completion percentage. Conditional avatar placeholders satisfy the explicitly
 | Security gates | Task02.04 Codex gate remains OPEN; production generation disabled |
 | Exit review | Owner visual/exit review pending; Verify-MobileConversation.ps1 owner execution pending |
 
+## Task03.03 acceptance evidence
+
+| Criterion | Evidence/status |
+|---|---|
+| Existing baseline | Clean main 1a51e35; isolated restore/build; 406 prior tests pass |
+| Brain Live layer | IGeminiLiveClientFactory/IGeminiLiveSession; GeminiLiveClientFactory/GeminiLiveSession; LiveProviderConfiguration/LiveSessionOptions in Lumos.Brain |
+| Cloud voice gateway | VoiceSessionCoordinator (1-10 max, thread-safe); BrowserVoiceEndpoints (/api/browser/voice/session); VoiceProxy class |
+| Mobile voice layer | VoicePhase enum; VoiceState scoped service; JSInvokable callbacks; pcm-capture-processor.js; voice-engine.js |
+| Config | config/gemini-live.json; LUMOS_LIVE_CONFIG env var; Verify-LiveVoice.ps1 |
+| Security | API key server-only; mic requires explicit user action; no audio persistence; HTTPS enforcement |
+| .NET tests | 462 passed, 0 failed (34 LiveProtocol + 14 VoiceSession + 8 VoiceGateway + 406 prior) |
+| JS tests | 15 passed, 0 failed (9 prior + 6 voice-engine) |
+| BUG-021 | Trusted cert OPEN; fix requires admin elevation; no bypass made |
+| Documentation | 5 new voice docs + 15 existing docs updated |
+| Exit review | Owner trusted-cert setup, actual Chrome voice session, Verify-LiveVoice.ps1 -AllowApiCharges owner execution pending |
+
 ## Proposed tasks and dependencies
 
 | Task | Scope | Dependencies and acceptance gate |

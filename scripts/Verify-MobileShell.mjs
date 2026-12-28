@@ -152,3 +152,150 @@ test('development worker has no offline fetch interception', async () => {
     assert.doesNotMatch(source, /addEventListener\(['"]fetch/);
     assert.doesNotMatch(source, /caches\./);
 });
+
+// ── Voice engine (voice-engine.js) ────────────────────────────────────────────
+
+const voiceEngineSource = await readFile(new URL('js/voice-engine.js', root), 'utf8');
+
+/** Builds a minimal vm context with controllable WebSocket, getUserMedia and AudioWorklet mocks. */
+function makeVoiceContext() {
+    const sent = [];
+    let wsInstance = null;
+    let workletOnMessage = null;
+
+    class MockWebSocket {
+        constructor() {
+            wsInstance = this;
+            this.readyState = 0;
+            this.binaryType = '';
+            this._L = {};
+        }
+        static get OPEN() { return 1; }
+        static get CONNECTING() { return 0; }
+        get OPEN() { return 1; }
+        get CONNECTING() { return 0; }
+        send(data) { sent.push(data); }
+        close() { this.readyState = 3; }
+        addEventListener(type, fn) { (this._L[type] ??= []).push(fn); }
+        removeEventListener(type, fn) { this._L[type] = (this._L[type] ?? []).filter(f => f !== fn); }
+        dispatch(type, event = {}) { for (const fn of this._L[type] ?? []) fn(event); }
+    }
+
+    class MockAudioContext {
+        constructor() {
+            this.sampleRate = 48000;
+            this.currentTime = 0;
+            this.destination = {};
+            this.audioWorklet = { addModule: async () => {} };
+        }
+        createBuffer(ch, len, rate) { const d = new Float32Array(len); return { getChannelData: () => d, duration: len / rate }; }
+        createBufferSource() { return { buffer: null, connect() {}, start() {} }; }
+        createMediaStreamSource() { return { connect() {} }; }
+        close() {}
+    }
+
+    class MockAudioWorkletNode {
+        constructor() {
+            let _h = null;
+            this.port = {
+                get onmessage() { return _h; },
+                set onmessage(fn) { _h = fn; workletOnMessage = fn; }
+            };
+        }
+        disconnect() {}
+    }
+
+    const fakeStream = { getTracks() { return [{ stop() {} }]; } };
+
+    const context = vm.createContext({
+        window: {},
+        setTimeout, clearTimeout,
+        WebSocket: MockWebSocket,
+        navigator: { mediaDevices: { getUserMedia: async () => fakeStream } },
+        AudioContext: MockAudioContext,
+        AudioWorkletNode: MockAudioWorkletNode,
+    });
+    vm.runInContext(voiceEngineSource, context);
+
+    return {
+        api: context.window.lumosVoice,
+        get ws() { return wsInstance; },
+        get workletOnMessage() { return workletOnMessage; },
+        sent,
+    };
+}
+
+/** Runs the full session-setup sequence (open → start-msg → ready → getUserMedia → worklet). */
+async function setupSession(fix) {
+    const startPromise = fix.api.start('wss://127.0.0.1:5141/api/browser/voice/session', 'Kore', 'en-US', null);
+    fix.ws.dispatch('open');
+    fix.ws.readyState = 1; // OPEN — required for worklet handler's send guard
+    fix.ws.dispatch('message', { data: '{"type":"ready"}' });
+    await startPromise;
+}
+
+test('lumosVoice is frozen with start stop mute unmute methods', () => {
+    const { api } = makeVoiceContext();
+    assert.ok(Object.isFrozen(api), 'lumosVoice must be frozen');
+    assert.equal(typeof api.start, 'function');
+    assert.equal(typeof api.stop, 'function');
+    assert.equal(typeof api.mute, 'function');
+    assert.equal(typeof api.unmute, 'function');
+    assert.equal(Object.keys(api).length, 4, 'API must expose exactly 4 methods');
+});
+
+test('voice engine source enforces security contract and contains no hardcoded credentials', async () => {
+    assert.match(voiceEngineSource, /explicit user action/, 'security contract comment required');
+    assert.doesNotMatch(voiceEngineSource, /LUMOS_GEMINI_KEY/, 'no API key reference');
+    assert.doesNotMatch(voiceEngineSource, /LUMOS_OWNER_TOKEN/, 'no owner token reference');
+    assert.doesNotMatch(voiceEngineSource, /localStorage\.setItem/, 'no persistent audio/session storage');
+    assert.doesNotMatch(voiceEngineSource, /sessionStorage\./, 'no session storage use');
+    assert.doesNotMatch(voiceEngineSource, /getDisplayMedia/, 'no screen capture');
+});
+
+test('stop with no active session is harmless', () => {
+    const { api } = makeVoiceContext();
+    assert.doesNotThrow(() => api.stop());
+});
+
+test('start sends typed start message on WebSocket open and resolves after ready', async () => {
+    const fix = makeVoiceContext();
+    const startPromise = fix.api.start('wss://127.0.0.1:5141/api/browser/voice/session', 'Kore', 'en-US', null);
+    fix.ws.dispatch('open');
+    fix.ws.readyState = 1;
+    fix.ws.dispatch('message', { data: '{"type":"ready"}' });
+    await startPromise;
+
+    // First sent message is the protocol start control message.
+    const startMsg = JSON.parse(fix.sent[0]);
+    assert.equal(startMsg.type, 'start');
+    assert.equal(startMsg.voice, 'Kore');
+    assert.equal(startMsg.language, 'en-US');
+    assert.ok(fix.workletOnMessage, 'AudioWorklet port.onmessage should be assigned after setup');
+});
+
+test('worklet 48kHz Float32 chunks are resampled to 16kHz Int16 binary frames', async () => {
+    const fix = makeVoiceContext();
+    await setupSession(fix);
+
+    // 4096 Float32 samples at 48kHz → ratio 3 → floor(4096/3)=1365 Int16 samples → 2730 bytes.
+    const samples = new Float32Array(4096).fill(0.5);
+    fix.workletOnMessage({ data: samples });
+
+    const binary = fix.sent.filter(s => typeof s !== 'string');
+    assert.equal(binary.length, 1, 'exactly one binary PCM frame expected');
+    assert.equal(binary[0].byteLength, 1365 * 2, 'resampled frame must be 2730 bytes (1365 Int16 samples)');
+});
+
+test('mute prevents binary PCM frames from being forwarded to WebSocket', async () => {
+    const fix = makeVoiceContext();
+    await setupSession(fix);
+
+    fix.api.mute();
+    fix.workletOnMessage({ data: new Float32Array(4096).fill(0.5) });
+    assert.equal(fix.sent.filter(s => typeof s !== 'string').length, 0, 'mute must suppress all binary sends');
+
+    fix.api.unmute();
+    fix.workletOnMessage({ data: new Float32Array(4096).fill(0.5) });
+    assert.equal(fix.sent.filter(s => typeof s !== 'string').length, 1, 'unmute must re-enable binary sends');
+});

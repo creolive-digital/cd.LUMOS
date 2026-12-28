@@ -1,5 +1,23 @@
 # Mobile PWA — Task03.01
 
+## Task03.03 voice integration (2026-12-28)
+
+Task03.03 adds a Blazor voice service and JavaScript voice engine to the existing authenticated browser shell.
+
+New Mobile source files:
+- `src/Lumos.Mobile/Voice/VoicePhase.cs` — `VoicePhase` enum: Idle/Connecting/Ready/Listening/Thinking/Speaking/Error/Unavailable
+- `src/Lumos.Mobile/Voice/VoiceState.cs` — scoped Blazor service; `StartAsync`, `StopAsync`, `Mute`, `Unmute`; JSInvokable callbacks
+- `src/Lumos.Mobile/wwwroot/js/voice-engine.js` — `window.lumosVoice` frozen API; WS lifecycle; PCM resample; gapless playback
+- `src/Lumos.Mobile/wwwroot/js/pcm-capture-processor.js` — AudioWorklet processor; 4096-sample chunks; Float32 transferable
+
+Voice requires:
+- HTTPS (same LUMOS_BROWSER_PORT HTTPS as Task03.02)
+- Valid browser session cookie
+- Cloud running with LUMOS_LIVE_CONFIG set
+- Trusted localhost cert (BUG-021 OPEN — owner must run `dotnet dev-certs https --trust`)
+
+No new project references. Zero Mobile→Cloud static reference maintained. Service worker cache exclusions cover all `/api/browser/voice/*` paths. No audio is cached, stored, or replayed offline.
+
 ## Day09 current boundary
 
 Day09 adds conversation list/open/delete controls and fixes concrete auth-provider DI. The browser surface requires enabled HTTPS and validated server-only credentials. Browser tools remain disabled. Actual Chrome verification is blocked by missing trusted localhost TLS; see RUNBOOK and PROGRESS.

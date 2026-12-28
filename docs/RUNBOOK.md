@@ -1,5 +1,77 @@
 # Setup and operations runbook
 
+## Task03.03 — Gemini Live voice (current)
+
+Voice requires LUMOS_LIVE_CONFIG in addition to all Task03.02 variables. Build and publish before starting, then run Cloud with the extra variable. Voice endpoint: `https://localhost:5141/api/browser/voice/session` (WebSocket, browser session required).
+
+### Non-billable verification
+
+```powershell
+Set-Location F:\My\cd\cd.LUMOS
+dotnet restore Lumos.slnx --artifacts-path artifacts/task0303/build
+dotnet build Lumos.slnx --no-restore --artifacts-path artifacts/task0303/build
+dotnet test Lumos.slnx --no-build --no-restore --artifacts-path artifacts/task0303/build --logger 'trx;LogFileName=live-voice.trx' --results-directory artifacts/task0303
+node --test scripts/Verify-MobileShell.mjs
+./scripts/Verify-LiveVoice.ps1
+```
+
+Expected: 462 .NET passed, 0 failed; 15 JS passed, 0 failed.
+
+### Cloud startup with voice enabled
+
+```powershell
+Set-Location F:\My\cd\cd.LUMOS
+$browserAuthPath = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Lumos/browser-auth.json'
+dotnet publish src/Lumos.Mobile/Lumos.Mobile.csproj -c Release --artifacts-path artifacts/task0303/build -o artifacts/task0303/mobile-publish
+
+$env:LUMOS_BROWSER_AUTH_CONFIG = $browserAuthPath
+$env:LUMOS_BROWSER_PORT = '5141'
+$env:LUMOS_PORT = '5140'
+$env:LUMOS_MOBILE_WWW_ROOT = (Resolve-Path artifacts/task0303/mobile-publish/wwwroot).Path
+$env:LUMOS_OWNER_TOKEN   = [Environment]::GetEnvironmentVariable('LUMOS_OWNER_TOKEN',   'User')
+$env:LUMOS_DEVICE_TOKENS = [Environment]::GetEnvironmentVariable('LUMOS_DEVICE_TOKENS', 'User')
+$env:LUMOS_DEVICE_TOKEN  = $null; $env:LUMOS_DEVICE_ID = $null
+$env:LUMOS_GEMINI_CONFIG       = (Resolve-Path './config/gemini.providers.json').Path
+$env:LUMOS_CONVERSATION_CONFIG = (Resolve-Path './config/conversation.json').Path
+$env:LUMOS_LIVE_CONFIG         = (Resolve-Path './config/gemini-live.json').Path
+dotnet run --project src/Lumos.Cloud/Lumos.Cloud.csproj --no-build --no-restore --no-launch-profile --artifacts-path artifacts/task0303/build
+```
+
+LUMOS_LIVE_CONFIG must resolve to config/gemini-live.json. If the file is missing or its credentialReference is not set, voice endpoint returns 503. All other startup behavior is unchanged from Task03.02.
+
+### Certificate requirement (BUG-021 — OPEN)
+
+Voice sessions require HTTPS and a valid browser session. The locally installed certificate is NOT trusted in the root store:
+
+```text
+dotnet dev-certs https --check   # exit 6 = cert exists but not trusted
+```
+
+Fix requires administrative elevation (run once, then restart browsers):
+
+```powershell
+# Run as Administrator:
+dotnet dev-certs https --trust
+dotnet dev-certs https --check   # expect exit 0 after trust
+```
+
+**BUG-021 is OPEN.** No cert trust modification was made. Actual Chrome voice testing is blocked until the owner runs the trust command in an elevated shell.
+
+### Owner-explicit live voice verification (possible API charges)
+
+After Cloud is running with LUMOS_LIVE_CONFIG set and a trusted certificate:
+
+```powershell
+$env:LUMOS_OWNER_TOKEN = [Environment]::GetEnvironmentVariable('LUMOS_OWNER_TOKEN', 'User')
+./scripts/Verify-LiveVoice.ps1 -AllowApiCharges
+```
+
+The script verifies config parse, credential presence, .NET and JS tests, and then probes the Cloud voice endpoint. Full end-to-end voice (mic + audio) requires the browser login flow at https://localhost:5141/login → Chat → voice button.
+
+### Nonsecret voice config
+
+`config/gemini-live.json` supplies the Live model, credentialReference, maxConcurrentSessions, maxSessionDurationSeconds, allowedVoices and defaultVoice. Unknown/unsafe properties fail closed. Edit and restart Cloud to pick up changes. The credentialReference must name an environment variable (e.g. LUMOS_GEMINI_KEY_01) holding the Gemini API key — never put the key value in this file.
+
 ## Day09 secure owner commands (current Task03.02)
 
 Run in PowerShell7 from the repository. Credential setup defaults to a dedicated private directory outside the repository; do not pass a shared directory because its ACL is restricted. Existing credentials are not overwritten without a prompt. These owner operations have NOT been executed automatically.

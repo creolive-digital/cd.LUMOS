@@ -1,5 +1,32 @@
 # Architecture — implemented foundation and proposed runtime
 
+## Task03.03 — Gemini Live voice gateway (2026-12-28)
+
+Browser WebSocket connects to Cloud at `/api/browser/voice/session` (HTTPS + session cookie required). Cloud acts as a BFF proxy: it authenticates the browser, creates a Gemini Live WSS session on behalf of the client, and bidirectionally relays PCM audio. The Gemini API key never leaves the server.
+
+```mermaid
+flowchart LR
+    Browser[Browser voice-engine.js\nWebSocket client] -->|wss://localhost:5141/api/browser/voice/session\nHTTPS + session cookie| Gateway[BrowserVoiceEndpoints\nCloud BFF gateway]
+    Gateway --> Coordinator[VoiceSessionCoordinator\nbounded 1-10 sessions]
+    Gateway -->|GeminiLiveClientFactory\nresolves API key server-side| GeminiLive[Gemini Live WSS\nwss://generativelanguage.googleapis.com]
+    Gateway -->|binary PCM 16kHz| GeminiLive
+    GeminiLive -->|binary PCM 24kHz + events| Gateway
+    Gateway -->|binary PCM 24kHz| Browser
+    Brain[Lumos.Brain\nLiveSessionConfiguration\nGeminiLiveClient] -.-> Gateway
+    Contracts[Contracts] -.-> Brain
+```
+
+New components:
+- `src/Lumos.Brain/Live/LiveSessionConfiguration.cs` — `LiveProviderConfiguration`, `LiveSessionOptions`
+- `src/Lumos.Brain/Live/GeminiLiveClient.cs` — `IGeminiLiveClientFactory`, `IGeminiLiveSession`, `GeminiLiveClientFactory`, `GeminiLiveSession`
+- `src/Lumos.Cloud/Voice/VoiceSessionCoordinator.cs` — bounded concurrent session registry
+- `src/Lumos.Cloud/Voice/BrowserVoiceEndpoints.cs` — WebSocket proxy endpoint and `VoiceProxy`
+- `src/Lumos.Mobile/Voice/VoicePhase.cs`, `VoiceState.cs` — Blazor voice service with JSInvokable callbacks
+- `src/Lumos.Mobile/wwwroot/js/voice-engine.js` — WebSocket bridge + PCM resample + gapless playback
+- `src/Lumos.Mobile/wwwroot/js/pcm-capture-processor.js` — AudioWorklet mic capture
+
+No new project references. Brain ← Contracts unchanged. Cloud ← Brain ← Contracts unchanged. Mobile remains isolated (zero project references). Tests add LiveTestDoubles, LiveProtocolTests, VoiceSessionTests, VoiceGatewayTests.
+
 ## Day09 Task03.02 final acceptance corrections (2026-12-28)
 
 Supersedes older completion/security claims below. Task03.02 remains owner-acceptance pending; Task03.03 has not started. Clean starting main: cf7f6c8. No commit, push, deployment, runtime installation, owner credential provisioning or real Gemini request.

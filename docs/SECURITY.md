@@ -1,5 +1,20 @@
 # Security requirements
 
+## Task03.03 — voice security (2026-12-28)
+
+Voice adds a bidirectional audio proxy between the browser and Gemini Live. The following invariants are enforced (see [VOICE_SECURITY.md](VOICE_SECURITY.md) for the full control list):
+
+- **API key server-only**: `GeminiLiveClientFactory` resolves the Gemini API key from a named environment variable; the key is never sent to the browser or included in WASM assets.
+- **Explicit user action**: `getUserMedia` is called only inside `voice-engine.js::start()`, which is exposed as `window.lumosVoice.start()` — a function the user must explicitly invoke. No automatic microphone activation occurs.
+- **HTTPS enforcement**: voice endpoint `/api/browser/voice/session` returns 403 on the HTTP port, 401 without a session cookie, 400 without a WebSocket upgrade header, and 503 without a live factory.
+- **No audio persistence**: service worker `precache-excluded` patterns cover `/api/browser/voice/*`; binary PCM frames are never written to `cache.put`, `localStorage`, `sessionStorage`, `IndexedDB`, or service worker fetch handlers.
+- **Bounded sessions**: `VoiceSessionCoordinator` enforces a 1-10 concurrent session limit (configurable per `config/gemini-live.json`). Disconnection releases the slot.
+- **Session duration limit**: `MaxSessionDurationSeconds` defaults to 900s; enforced server-side via cancellation token.
+- **Mute**: binary sends to Cloud WebSocket are suppressed by a local `_muted` flag; the microphone track is not stopped (track.stop() on session end only).
+- **BUG-021**: dev cert is not trusted in root store; full Chrome voice flow blocked until owner runs `dotnet dev-certs https --trust` (admin elevation required). No bypass made.
+
+Task02.04 Codex runtime isolation gate remains OPEN. Production generation is unconditionally disabled.
+
 ## Day09 Task03.02 final acceptance corrections (2026-12-28)
 
 Supersedes older completion/security claims below. Task03.02 remains owner-acceptance pending; Task03.03 has not started. Clean starting main: cf7f6c8. No commit, push, deployment, runtime installation, owner credential provisioning or real Gemini request.

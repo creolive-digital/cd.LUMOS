@@ -1,5 +1,15 @@
 # Project specification — baseline v0.1
 
+## Task03.03 scope — Gemini Live voice (2026-12-28)
+
+Owner-authorized Gemini Live voice integration for the existing authenticated browser session. Bidirectional PCM audio proxied through Cloud; API key server-only; microphone access requires explicit user action. No ambient recording, no audio persistence, no public listener.
+
+Implemented: Brain Live layer (`LiveProviderConfiguration`, `IGeminiLiveClientFactory`, `IGeminiLiveSession`), Cloud voice gateway (`VoiceSessionCoordinator`, `BrowserVoiceEndpoints`, `VoiceProxy`), Mobile voice service (`VoicePhase`, `VoiceState`, `voice-engine.js`, `pcm-capture-processor.js`), nonsecret config (`config/gemini-live.json`, `LUMOS_LIVE_CONFIG`), verification script (`Verify-LiveVoice.ps1`), 5 new documentation files. 462 .NET tests pass; 15 JS tests pass.
+
+Chrome voice testing is blocked by BUG-021 (no trusted cert). Owner must run `dotnet dev-certs https --trust` in an elevated shell, restart browsers, then verify at https://localhost:5141.
+
+Task02.04 production Codex generation remains unconditionally disabled. Do not begin Task03.04 or commit/push automatically.
+
 ## Day09 Task03.02 final acceptance corrections (2026-12-28)
 
 Supersedes older completion/security claims below. Task03.02 remains owner-acceptance pending; Task03.03 has not started. Clean starting main: cf7f6c8. No commit, push, deployment, runtime installation, owner credential provisioning or real Gemini request.

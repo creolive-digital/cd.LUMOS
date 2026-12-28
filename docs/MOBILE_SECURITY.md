@@ -1,5 +1,26 @@
 # Mobile security boundary — Task03.01
 
+## Task03.03 voice security controls (2026-12-28)
+
+Voice adds microphone access and a bidirectional audio WebSocket proxy. All prior Task03.02 controls remain in force.
+
+New voice-specific controls enforced in `voice-engine.js` and `BrowserVoiceEndpoints`:
+
+| Control | Implementation |
+|---|---|
+| Microphone requires explicit user action | `getUserMedia` only inside `start()` — never called at page load or automatically |
+| API key never in browser | `GeminiLiveClientFactory` resolves key server-side; only the BFF WebSocket URL reaches the browser |
+| HTTPS required | Voice endpoint returns 403 on HTTP port; same `browserPort > 0` HTTPS enforcement as conversation |
+| Session cookie required | Voice endpoint returns 401 without valid browser session cookie |
+| No audio persistence | PCM binary frames not written to `localStorage`, `sessionStorage`, `IndexedDB`, `Cache API`, or service worker |
+| Session duration limit | Cloud-enforced 900s max; Cloud closes session and sends `ended` |
+| Concurrent session limit | `VoiceSessionCoordinator` 1-10 slots; 503 at capacity |
+| Mute | Suppresses binary sends to Cloud WebSocket; mic track continues (stop on session end) |
+| Session end cleanup | `stop()` sends `{"type":"end"}`, closes WebSocket, calls `track.stop()`, drops AudioContext |
+| No ambient recording | No background `getUserMedia`; no pcm-capture-processor accumulation outside active session |
+
+See [VOICE_SECURITY.md](VOICE_SECURITY.md) for the complete control list and threat model.
+
 ## Day09 Task03.02 final acceptance corrections (2026-12-28)
 
 Supersedes older completion/security claims below. Task03.02 remains owner-acceptance pending; Task03.03 has not started. Clean starting main: cf7f6c8. No commit, push, deployment, runtime installation, owner credential provisioning or real Gemini request.

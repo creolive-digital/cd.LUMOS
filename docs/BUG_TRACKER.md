@@ -1,5 +1,15 @@
 # Bug tracker
 
+## Task03.03 findings (2026-12-28)
+
+| Finding | Correction / verification | Status |
+|---|---|---|
+| BUG-023 VoiceGatewayTests missing using directives | Added `using Microsoft.Extensions.DependencyInjection` and `using Lumos.Brain` | FIXED |
+| BUG-024 LiveSessionOptions null-assignment tests failed | C# `required` does not add runtime null guard; `null!` bypasses compile check; replaced with round-trip/optional tests | FIXED |
+| BUG-025 JS binary frame detection via instanceof unreliable in vm | Replaced `instanceof ArrayBuffer` with `typeof s !== 'string'` check | FIXED |
+
+BUG-021 (no trusted cert) and BUG-003 (runtime servicing) remain OPEN from prior tasks.
+
 ## Day09 findings (2026-12-28)
 
 Earlier BUG-007/009/010 closure did not cover disabled-gateway/logout cases.
