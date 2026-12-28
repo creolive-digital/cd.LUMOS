@@ -13,7 +13,7 @@
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" type="image/png" href="images/lumos-logo.png" />
     <link rel="apple-touch-icon" href="images/lumos-logo.png" />
-    <script type="importmap"></script>
+    <script type="importmap">{"imports":{"three":"/js/three.module.min.js"}}</script>
 </head>
 <body>
     <div id="app"><div class="startup-splash" role="status"><img src="images/lumos-logo.png" width="144" height="144" alt="LUMOS Personal AI" /><strong>A little brighter.</strong><span>Loading your local preview…</span></div></div>
@@ -21,6 +21,8 @@
     <noscript>LUMOS requires JavaScript and WebAssembly. No authentication or AI request has been made.</noscript>
     <script src="js/preferences.js"></script>
     <script src="js/voice-engine.js"></script>
+    <script src="js/avatar-engine.js"></script>
+    <script src="js/wake-detector.js"></script>
     <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
     <script src="js/register-worker.js"></script>
 </body>

@@ -40,6 +40,17 @@ internal sealed class TaskCoordinator(IHubContext<AgentHub> hub, TimeProvider cl
         lock (_gate) return _agents.Values.Select(value => value.Info).OrderBy(info => info.DeviceId).ToArray();
     }
 
+    internal TaskSnapshot[] RecentTasks(int max)
+    {
+        lock (_gate)
+            return _tasks.Values
+                .OrderByDescending(t => t.Request.CreatedAtUtc)
+                .Take(max)
+                .Select(t => Refresh(t.Request.TaskId)!)
+                .Where(t => t is not null)
+                .ToArray();
+    }
+
     internal TaskSnapshot? Get(Guid taskId)
     {
         lock (_gate) return Refresh(taskId);

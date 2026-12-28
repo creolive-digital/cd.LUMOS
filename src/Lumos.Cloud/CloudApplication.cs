@@ -172,6 +172,7 @@ internal static class CloudApplication
             BrowserEndpoints.Map(app);
             BrowserConversationEndpoints.Map(app);
             BrowserVoiceEndpoints.Map(app);
+            BrowserDeviceEndpoints.Map(app);
         }
         // SPA fallback: unknown routes return index.html for client-side routing (only when WASM is served).
         if (mobileWwwRoot is not null && Directory.Exists(mobileWwwRoot))

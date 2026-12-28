@@ -70,6 +70,22 @@ public sealed class BrowserApiClient(HttpClient http)
 
     private sealed record PreAuthResponse(string? PreAuthToken);
 
+    // --- Device and task API (Task03.08) ---
+
+    /// <summary>Lists connected devices; returns null when unauthorized or unavailable.</summary>
+    public async Task<BrowserDeviceList?> ListDevicesAsync(CancellationToken cancellationToken = default)
+    {
+        try { return await http.GetFromJsonAsync<BrowserDeviceList>("/api/browser/devices", cancellationToken); }
+        catch { return null; }
+    }
+
+    /// <summary>Lists recent tasks; returns null when unauthorized or unavailable.</summary>
+    public async Task<BrowserTaskList?> ListTasksAsync(CancellationToken cancellationToken = default)
+    {
+        try { return await http.GetFromJsonAsync<BrowserTaskList>("/api/browser/tasks", cancellationToken); }
+        catch { return null; }
+    }
+
     // --- Conversation API ---
 
     /// <summary>Lists server conversation summaries; returns null when unauthorized or unavailable.</summary>

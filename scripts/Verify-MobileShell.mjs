@@ -234,14 +234,17 @@ async function setupSession(fix) {
     await startPromise;
 }
 
-test('lumosVoice is frozen with start stop mute unmute methods', () => {
+test('lumosVoice is frozen with start stop mute unmute getAudioTime getAmplitudeAt methods', () => {
     const { api } = makeVoiceContext();
     assert.ok(Object.isFrozen(api), 'lumosVoice must be frozen');
     assert.equal(typeof api.start, 'function');
     assert.equal(typeof api.stop, 'function');
     assert.equal(typeof api.mute, 'function');
     assert.equal(typeof api.unmute, 'function');
-    assert.equal(Object.keys(api).length, 4, 'API must expose exactly 4 methods');
+    // Task03.05: amplitude clock API for avatar jaw animation
+    assert.equal(typeof api.getAudioTime, 'function');
+    assert.equal(typeof api.getAmplitudeAt, 'function');
+    assert.equal(Object.keys(api).length, 6, 'API must expose exactly 6 methods');
 });
 
 test('voice engine source enforces security contract and contains no hardcoded credentials', async () => {

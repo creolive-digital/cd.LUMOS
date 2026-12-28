@@ -26,3 +26,8 @@ appsettings.Local.json
 
 # Browser auth credential (never commit — regenerate with scripts/Setup-BrowserAuth.ps1)
 config/browser-auth.json
+
+# Three.js browser bundle — not included; see scripts/Install-ThreeJs.ps1
+src/Lumos.Mobile/wwwroot/js/three.module.min.js.real
+# Reviewed rigged GLB avatar assets — placed manually by owner after AVATAR_ASSET_SPEC review
+src/Lumos.Mobile/wwwroot/models/avatars/*.glb

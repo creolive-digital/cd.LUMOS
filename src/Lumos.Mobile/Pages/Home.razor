@@ -1,5 +1,7 @@
 @page "/"
+@implements IDisposable
 @inject PreferenceStore Preferences
+@inject WakeDetectorState WakeDetector
 <PageTitle>LUMOS · Your personal AI</PageTitle>
 <section class="home-layout">
     <div class="home-intro">
@@ -18,5 +20,14 @@
         <AvatarPortrait Choice="Preferences.Current.Avatar" />
         <div class="portrait-bottom"><AssistantStateIndicator /><VoiceWaveform /><VoiceControlPanel /></div>
     </section>
-    <div class="wake-word-note"><span>HEY LUMOS</span> A future way to begin. Wake-word listening is not active.</div>
+    <div class="wake-word-note @(WakeDetector.IsActive ? "wake-active" : "")">
+        <span>HEY LUMOS</span>
+        @if (WakeDetector.IsActive) { <span class="wake-status">Listening in foreground</span> }
+        else { <span>A future way to begin. <a href="/settings#audio">Enable in Settings</a></span> }
+    </div>
 </section>
+@code {
+    protected override void OnInitialized() => WakeDetector.Changed += OnWakeChanged;
+    private void OnWakeChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => WakeDetector.Changed -= OnWakeChanged;
+}

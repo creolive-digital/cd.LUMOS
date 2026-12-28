@@ -63,16 +63,36 @@ No completion percentage. Conditional avatar placeholders satisfy the explicitly
 
 Owner authorized phase-based development (see AGENTS.md). Full .NET/JS/regression test suite to run at Task03.09. Task03.04–09 continues without per-subtask acceptance halts. Security controls and existing tests preserved throughout. Deferred testing does not authorize unsafe production execution or deployment.
 
-## Task03.04 implementation notes (2026-12-28)
+## Tasks 03.04–03.08 implementation notes (2026-12-28)
 
-WebGL avatar engine foundation. Build 0 errors; 24/24 AvatarEngineTests + 44/44 MobileFoundationTests pass. Actual WebGL rendering deferred to owner asset placement (Three.js, GLTFLoader, GLB files).
+Tasks 03.04–03.08 implemented in one phase-based development pass. Build 0 errors; 523 tests pass.
+
+### Task03.04 (complete)
+avatar-engine.js fully rewritten: renderer lifecycle fixed (canvas only appended after GLB load succeeds, never replaced by empty WebGL scene), Three.js placeholders created, importmap populated, .gitignore updated for GLB files, Install-ThreeJs.ps1 download script provided. AvatarRenderer.cs race condition fixed (concurrent DisposeAsync during InitializeAsync await). AvatarPortrait.razor: model-change detection and CancellationTokenSource for navigation cancellation.
+
+### Task03.05 — Lip synchronization
+voice-engine.js: amplitude timeline per PCM chunk (RMS), getAudioTime(), getAmplitudeAt(t) exported on lumosVoice. avatar-engine.js render loop: amplitude-based jaw animation (approximation, not phoneme). Phoneme-based viseme pipeline: type=visemes message → OnVoiceVisemes → VoiceVisemeFrame[] → setAudioTimeline. **Not yet verified against a real Gemini Live session.** VoiceVisemeFrame.cs DTO created.
+
+### Task03.06 — Facial animation
+Implemented in avatar-engine.js render loop: auto-blinking (2–7 s, 400 ms cycle), state-based morph targets (browRaise for Listening, browFrown for Thinking, smile for Idle/Speaking), lerp transitions (3 Hz smooth), reducedMotion snaps to target immediately. Unverified pending Three.js/GLB assets.
+
+### Task03.07 — Hey Lumos wake word
+wake-detector.js: opt-in SpeechRecognition (Chrome/Edge only); WAKE_PATTERNS regex; OnWakeWord .NET callback. WakeDetectorState.cs scoped service: CheckSupportAsync, StartDetectionAsync, StopDetectionAsync. Settings.razor: opt-in toggle with privacy notice (browser speech service disclosure). Home.razor: reactive wake word status. **Background listening on locked screen/closed PWA is not supported and not promised.**
+
+### Task03.08 — Device and task management
+BrowserDeviceEndpoints.cs: GET /api/browser/devices (Agents()), GET /api/browser/tasks (RecentTasks(50)). Both require BrowserOwner auth and return Cache-Control: no-store. TaskCoordinator.RecentTasks(int max) added. BrowserApiClient: ListDevicesAsync, ListTasksAsync. Devices.razor and Tasks.razor: real data with loading/empty/error states. Codex gate unchanged.
 
 | Deliverable | Status |
 |---|---|
-| `avatar-engine.js` | Implemented — MODEL_PATHS whitelist; dynamic Three.js import; WebGL scene; viseme playback; context-loss fallback |
-| `AvatarRenderer.cs` | Implemented — ReviewedAvatarModel/VoicePhase/AvatarViseme mappings; IAsyncDisposable; tested via compile-link |
-| `AvatarPortrait.razor` | Updated — WebGL host ref; Phase/ReducedMotion/Model params; static fallback preserved |
-| Owner asset placement | Deferred — `three.module.js`, `three-gltf-loader.module.js`, `lumos-human-*.glb` not included |
+| `avatar-engine.js` | Rewritten — lifecycle fix; amplitude lip sync; facial animation; Three.js placeholders; unverified |
+| `AvatarRenderer.cs` | Race condition fixed |
+| `AvatarPortrait.razor` | Model-change detection + CancellationTokenSource |
+| `voice-engine.js` | Amplitude timeline, getAudioTime, getAmplitudeAt, viseme message |
+| `wake-detector.js` | Opt-in SpeechRecognition; Chrome/Edge only |
+| `WakeDetectorState.cs` | Scoped service; opt-in; OnWakeWord callback |
+| `BrowserDeviceEndpoints.cs` | GET /api/browser/devices + /api/browser/tasks |
+| `Devices.razor`, `Tasks.razor` | Real data from Cloud API |
+| Owner asset placement | Deferred — `three.module.min.js`, `three-gltf-loader.module.js`, `lumos-human-*.glb` |
 | Browser WebGL execution | Implemented but unverified — static PNG fallback active |
 
 ## Task03.03 acceptance evidence (corrected 2026-12-28)

@@ -1,6 +1,80 @@
 @page "/devices"
+@implements IDisposable
+@inject BrowserApiClient Api
+@inject BrowserAuthenticationStateProvider AuthState
 <PageTitle>Connected devices · LUMOS</PageTitle>
 <section class="page-heading"><span class="eyebrow">YOUR WORLD, CONNECTED</span><h1>Connected devices</h1><p>A clear view of the devices you choose to connect.</p></section>
-<EmptyState IconName="devices" Title="No device connection in this preview" Description="The authenticated Cloud and Agent backend exists, but this browser is not connected. Device status is unknown; no device list has been fetched.">
-    <span class="availability-note">Device management integration · Task 03.08</span>
-</EmptyState>
+<AuthorizeView>
+    <Authorized>
+        @if (_loading)
+        {
+            <div class="loading-state" role="status"><span class="state-orbit orbit-pulse" aria-hidden="true"></span> Loading devices…</div>
+        }
+        else if (_devices is null)
+        {
+            <EmptyState IconName="devices" Title="Could not load devices" Description="Check that the Cloud is running and your session is active.">
+                <button class="button secondary" @onclick="LoadAsync">Retry</button>
+            </EmptyState>
+        }
+        else if (_devices.Length == 0)
+        {
+            <EmptyState IconName="devices" Title="No devices connected" Description="Start the LUMOS Agent on a device and it will appear here when connected.">
+                <span class="availability-note">Devices connect to Cloud via the Agent application</span>
+            </EmptyState>
+        }
+        else
+        {
+            <div class="data-list" role="list">
+                @foreach (var device in _devices)
+                {
+                    <div class="data-row" role="listitem">
+                        <div class="data-row-main">
+                            <strong class="data-id">@device.DeviceId</strong>
+                            <span class="data-meta">Protocol v@(device.ProtocolVersion)</span>
+                        </div>
+                        <div class="data-row-side">
+                            <span class="status-badge status-connected">Connected</span>
+                            <span class="data-time">since @device.ConnectedAtUtc.ToLocalTime().ToString("HH:mm")</span>
+                        </div>
+                    </div>
+                }
+            </div>
+            <p class="data-footer muted small">@_devices.Length device@(_devices.Length == 1 ? "" : "s") connected · <button class="text-button" @onclick="LoadAsync">Refresh</button></p>
+        }
+    </Authorized>
+    <NotAuthorized>
+        <EmptyState IconName="devices" Title="Sign in to view devices" Description="Device status is only available after sign-in.">
+            <a class="button secondary" href="/login">Sign in <Icon Name="arrow" /></a>
+        </EmptyState>
+    </NotAuthorized>
+</AuthorizeView>
+@code {
+    private BrowserDeviceInfo[]? _devices;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        AuthState.AuthenticationStateChanged += OnAuthChanged;
+        var state = await AuthState.GetAuthenticationStateAsync();
+        if (state.User.Identity?.IsAuthenticated == true) await LoadAsync();
+        else _loading = false;
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        StateHasChanged();
+        var result = await Api.ListDevicesAsync();
+        _devices = result?.Devices;
+        _loading = false;
+    }
+
+    private async void OnAuthChanged(Task<AuthenticationState> _)
+    {
+        var state = await _;
+        if (state.User.Identity?.IsAuthenticated == true) await InvokeAsync(LoadAsync);
+        else { _devices = null; _loading = false; await InvokeAsync(StateHasChanged); }
+    }
+
+    public void Dispose() => AuthState.AuthenticationStateChanged -= OnAuthChanged;
+}

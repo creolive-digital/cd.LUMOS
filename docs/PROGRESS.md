@@ -1,5 +1,17 @@
 # Development tracker
 
+## Tasks 03.04–03.08 implementation — 2026-12-28
+
+| Task | Deliverables | Tests | Status |
+|---|---|---|---|
+| 03.04 complete | avatar-engine.js rewritten (lifecycle fix + lip sync + facial anim); Three.js placeholder/stub; AvatarRenderer.cs race fix; AvatarPortrait.razor model-change + CTS; importmap populated; .gitignore GLB; Install-ThreeJs.ps1 | 24 AvatarEngineTests pass | Implemented; WebGL unverified pending Three.js/GLB assets |
+| 03.05 | voice-engine.js amplitude timeline; getAudioTime/getAmplitudeAt exported; viseme message protocol; VoiceVisemeFrame.cs; VoiceState.OnVoiceVisemes | 10 VoiceEngineJsTests pass | Implemented; viseme flow unverified (Gemini API not tested) |
+| 03.06 | Blinking (2–7 s, 400 ms cycle), state morphs (browRaise/browFrown/smile), lerp transitions, reducedMotion support — all in avatar-engine.js render loop | Covered by AvatarEngineTests security invariants | Implemented; unverified pending Three.js/GLB assets |
+| 03.07 | wake-detector.js (SpeechRecognition, opt-in, Chrome/Edge only); WakeDetectorState.cs scoped service; Settings.razor toggle + privacy notice; Home.razor wake status; script tag in index.html | 11 WakeDetectorTests pass | Implemented; SpeechRecognition unverified (browser only) |
+| 03.08 | BrowserDeviceEndpoints.cs (GET /api/browser/devices + /api/browser/tasks); TaskCoordinator.RecentTasks(); BrowserApiClient ListDevicesAsync/ListTasksAsync; BrowserApiDtos.cs; Devices.razor real data; Tasks.razor real data | 11 BrowserDeviceTests (auth enforcement + empty-list responses) | Implemented; Cloud endpoints require running server |
+
+**Build:** 0 errors, 0 warnings (1 pre-existing VoiceControlPanel XML doc warning). **Tests:** 523 pass, 0 fail (up from 491).
+
 ## Task03.04 — Realistic 3D Human Avatar Engine — 2026-12-28
 
 | Deliverable | Status |

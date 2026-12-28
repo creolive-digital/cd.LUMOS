@@ -89,6 +89,12 @@ public sealed class AvatarRenderer : IAsyncDisposable
         {
             var handle = await js.InvokeAsync<int>("lumosAvatar.initialize", cancellationToken,
                 host, modelId, reducedMotion, (object?)null);
+            // Check if DisposeAsync ran concurrently during the await above.
+            if (_js is null)
+            {
+                if (handle >= 0) try { await js.InvokeVoidAsync("lumosAvatar.dispose", handle); } catch { }
+                return;
+            }
             _handle = handle;
             IsInitialized = handle >= 0;
             Mode = IsInitialized ? AvatarRenderMode.WebGl : AvatarRenderMode.Static;
@@ -140,11 +146,11 @@ public sealed class AvatarRenderer : IAsyncDisposable
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
-        if (!IsInitialized || _js is null) return;
+        if (_js is null) return;
         IsInitialized = false;
         var js = _js;
         _js = null;
-        try { await js.InvokeVoidAsync("lumosAvatar.dispose", _handle); }
-        catch { }
+        // Only call JS dispose if we have a valid handle (handle >= 0 means JS-side renderer exists).
+        if (_handle >= 0) try { await js.InvokeVoidAsync("lumosAvatar.dispose", _handle); } catch { }
     }
 }

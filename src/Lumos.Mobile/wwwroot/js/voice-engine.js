@@ -11,6 +11,7 @@
 //   Browser → Cloud text:   {"type":"start","voice":"Kore","language":"en-US"}
 //   Cloud → Browser text:   {"type":"ready"} | {"type":"turn_complete"} | {"type":"interrupted"}
 //                           | {"type":"error","code":"..."} | {"type":"ended","reason":"..."}
+//                           | {"type":"visemes","visemes":[...]}  (future phoneme data)
 //   Browser → Cloud binary: raw PCM Int16 LE at 16 kHz (mic audio)
 //   Cloud → Browser binary: raw PCM Int16 LE at 24 kHz (model audio)
 
@@ -22,10 +23,14 @@
     let _dotNet = null;
     let _muted = false;
     let _playHead = 0;
+    // Amplitude timeline: array of {start, end, amplitude} entries, one per PCM chunk scheduled.
+    // Used by avatar-engine.js for amplitude-based jaw animation (approximation, not phoneme lip sync).
+    let _amplitudeTimeline = [];
 
     function cleanup() {
         _muted = false;
         _playHead = 0;
+        _amplitudeTimeline = [];
         if (_workletNode) { try { _workletNode.disconnect(); } catch {} _workletNode = null; }
         if (_micStream) { _micStream.getTracks().forEach(t => { try { t.stop(); } catch {} }); _micStream = null; }
         if (_ws) {
@@ -44,7 +49,15 @@
         }
     }
 
+    function computeRms(floatData) {
+        if (!floatData.length) return 0;
+        let sum = 0;
+        for (let i = 0; i < floatData.length; i++) sum += floatData[i] * floatData[i];
+        return Math.sqrt(sum / floatData.length);
+    }
+
     // Schedules playback of a raw PCM Int16 LE buffer at 24 kHz.
+    // Also records per-chunk amplitude for avatar jaw animation.
     function schedulePcmPlayback(pcmBuffer) {
         if (!_audioCtx || !pcmBuffer || pcmBuffer.byteLength === 0) return;
         const sampleCount = pcmBuffer.byteLength / 2;
@@ -60,7 +73,14 @@
         const now = _audioCtx.currentTime;
         const start = Math.max(now + 0.005, _playHead);
         src.start(start);
-        _playHead = start + audioBuf.duration;
+        const end = start + audioBuf.duration;
+        _playHead = end;
+
+        // Track amplitude for avatar-engine lip animation.
+        const amplitude = computeRms(data);
+        _amplitudeTimeline.push({ start, end, amplitude });
+        // Bounded at 4096 entries; purge oldest when exceeded.
+        if (_amplitudeTimeline.length > 4096) _amplitudeTimeline.splice(0, _amplitudeTimeline.length - 4096);
     }
 
     // Resamples Float32 audio from device rate to 16 kHz using linear interpolation, encodes to Int16 LE.
@@ -102,7 +122,13 @@
                         // Reset playback head so post-interruption audio does not queue behind
                         // already-scheduled samples from the cancelled model turn.
                         _playHead = 0;
+                        _amplitudeTimeline = [];
                         notifyState('OnVoiceListening');
+                    }
+                    else if (msg.type === 'visemes' && Array.isArray(msg.visemes)) {
+                        // Phoneme-based viseme data: forward to .NET for timestamped lip animation.
+                        // Not yet verified against a real Gemini Live session.
+                        notifyState('OnVoiceVisemes', JSON.stringify(msg.visemes));
                     }
                     else if (msg.type === 'ended') {
                         const reason = typeof msg.reason === 'string' ? msg.reason : 'ended';
@@ -217,5 +243,20 @@
     function mute() { _muted = true; }
     function unmute() { _muted = false; }
 
-    window.lumosVoice = Object.freeze({ start, stop, mute, unmute });
+    // Returns the current AudioContext clock position in seconds (0 when no session is active).
+    // Used by avatar-engine.js to synchronize animation with audio playback.
+    function getAudioTime() { return _audioCtx?.currentTime ?? 0; }
+
+    // Returns the RMS amplitude of the audio being played at the given AudioContext clock position.
+    // Returns 0 when no audio is scheduled at that time. Used for amplitude-based jaw animation
+    // (approximation — volume-correlated, not phoneme-based lip sync).
+    function getAmplitudeAt(t) {
+        for (let i = 0; i < _amplitudeTimeline.length; i++) {
+            const e = _amplitudeTimeline[i];
+            if (t >= e.start && t < e.end) return e.amplitude;
+        }
+        return 0;
+    }
+
+    window.lumosVoice = Object.freeze({ start, stop, mute, unmute, getAudioTime, getAmplitudeAt });
 })();

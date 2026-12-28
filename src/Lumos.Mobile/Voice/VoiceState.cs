@@ -104,6 +104,26 @@ public sealed class VoiceState(BrowserApiClient api, IJSRuntime js, HttpClient h
     /// <summary>Session ended cleanly (user stopped, server timeout, or server closed).</summary>
     [JSInvokable] public void OnVoiceSessionEnd(string reason) { Phase = VoicePhase.Idle; ErrorCode = null; Changed?.Invoke(); }
 
+    /// <summary>Receives a JSON array of timestamped viseme frames from the voice gateway.</summary>
+    /// <remarks>
+    /// Not yet verified against a real Gemini Live session. Actual phoneme support
+    /// depends on Gemini Live API availability. Silently drops malformed data.
+    /// </remarks>
+    [JSInvokable]
+    public void OnVoiceVisemes(string json)
+    {
+        if (string.IsNullOrEmpty(json)) return;
+        try
+        {
+            var frames = System.Text.Json.JsonSerializer.Deserialize<VoiceVisemeFrame[]>(json);
+            if (frames is { Length: > 0 }) VisemesReceived?.Invoke(frames);
+        }
+        catch { }
+    }
+
+    /// <summary>Fires when phoneme viseme data arrives for the current audio turn. Not yet verified against real API.</summary>
+    public event Action<IReadOnlyList<VoiceVisemeFrame>>? VisemesReceived;
+
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {

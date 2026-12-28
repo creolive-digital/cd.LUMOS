@@ -1,5 +1,7 @@
 @page "/settings"
+@implements IAsyncDisposable
 @inject PreferenceStore Preferences
+@inject WakeDetectorState WakeDetector
 <PageTitle>Settings · LUMOS</PageTitle>
 <section class="page-heading"><span class="eyebrow">MAKE IT YOURS</span><h1>A personal touch.</h1><p>Small preferences. A space that feels familiar.</p></section>
 <div class="settings-grid">
@@ -14,17 +16,57 @@
             <label class="toggle-row"><span><strong>Reduce motion</strong><small>Also respects your operating system preference</small></span><input type="checkbox" checked="@Preferences.Current.ReducedMotion" @onchange="ChangeMotionAsync" /></label>
             <p class="selection-summary" role="status">@(Preferences.StorageAvailable ? "Preferences saved on this browser." : "Browser storage unavailable. Preferences last only in this tab.")</p>
         </SettingsSection>
-        <section id="audio"><SettingsSection Title="Voice & audio" Description="Voice settings are not available yet." IconName="audio">
+        <section id="audio"><SettingsSection Title="Voice & audio" Description="Microphone voice integration is not available yet." IconName="audio">
             <div class="settings-row"><span>Microphone & voice</span><span class="availability-note">Unavailable</span></div>
-            <div class="settings-row"><span>Hey Lumos wake word</span><span class="availability-note">Not listening</span></div>
-            <p class="muted small">No microphone or camera permission is requested. Voice compatibility, Sinhala/English speech and foreground wake-word behavior require later verification.</p>
+            @if (!WakeDetector.IsSupported)
+            {
+                <div class="settings-row"><span>Hey Lumos wake word</span><span class="availability-note">Not supported in this browser</span></div>
+                <p class="muted small">Wake-word detection requires Chrome or Edge. Firefox and Safari do not support the SpeechRecognition API.</p>
+            }
+            else
+            {
+                <label class="toggle-row">
+                    <span>
+                        <strong>Hey Lumos wake word</strong>
+                        <small>@(WakeDetector.IsActive ? "Listening in foreground" : "Not listening")</small>
+                    </span>
+                    <input type="checkbox" checked="@WakeDetector.IsActive" @onchange="ToggleWakeWordAsync" />
+                </label>
+                <p class="muted small wake-privacy-notice">
+                    <strong>Privacy:</strong> When enabled, your browser continuously listens for "Hey Lumos".
+                    Audio is processed by @(System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows) ? "Microsoft (Edge) or Google (Chrome)" : "Google (Chrome)")
+                    — not by LUMOS servers. This is a foreground-only feature; it stops when you close this tab.
+                    No microphone permission is requested for text chat.
+                </p>
+            }
         </SettingsSection></section>
     </div>
 </div>
 <section class="settings-footer"><InstallAppPrompt /><a class="text-link" href="/login">Sign-in information<Icon Name="arrow" /></a></section>
 @code {
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        WakeDetector.Changed += OnWakeDetectorChanged;
+        await WakeDetector.CheckSupportAsync();
+    }
+
+    private async Task ToggleWakeWordAsync(ChangeEventArgs args)
+    {
+        if (args.Value is true) await WakeDetector.StartDetectionAsync();
+        else await WakeDetector.StopDetectionAsync();
+    }
+
+    private void OnWakeDetectorChanged() => InvokeAsync(StateHasChanged);
+
     private Task SelectAvatarAsync(AvatarChoice choice) => Preferences.UpdateAsync(Preferences.Current with { Avatar = choice });
     private Task ChangeLanguageAsync(ChangeEventArgs args) => Enum.TryParse<DisplayLanguage>(args.Value?.ToString(), out var language) && Enum.IsDefined(language)
         ? Preferences.UpdateAsync(Preferences.Current with { Language = language }) : Task.CompletedTask;
     private Task ChangeMotionAsync(ChangeEventArgs args) => Preferences.UpdateAsync(Preferences.Current with { ReducedMotion = args.Value is true });
+
+    public ValueTask DisposeAsync()
+    {
+        WakeDetector.Changed -= OnWakeDetectorChanged;
+        return ValueTask.CompletedTask;
+    }
 }

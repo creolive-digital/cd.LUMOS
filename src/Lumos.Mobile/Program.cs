@@ -34,4 +34,7 @@ builder.Services.AddScoped<PreferenceStore>();
 // Scoped voice state: audio is never cached, stored, or persisted.
 builder.Services.AddScoped<VoiceState>();
 
+// Scoped wake-word detector: opt-in foreground SpeechRecognition; never starts automatically.
+builder.Services.AddScoped<WakeDetectorState>();
+
 await builder.Build().RunAsync();
