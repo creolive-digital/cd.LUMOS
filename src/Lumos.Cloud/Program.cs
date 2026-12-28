@@ -23,9 +23,11 @@ try
             ?? Path.Combine(AppContext.BaseDirectory, "config", "gemini.providers.json");
         var conversationPath = Environment.GetEnvironmentVariable("LUMOS_CONVERSATION_CONFIG")
             ?? Path.Combine(AppContext.BaseDirectory, "config", "conversation.json");
-        using var brain = await BrainRuntime.LoadAsync(providerPath, conversationPath, stopping.Token);
+        var livePath = Environment.GetEnvironmentVariable("LUMOS_LIVE_CONFIG");
+        using var brain = await BrainRuntime.LoadAsync(providerPath, conversationPath, stopping.Token, livePath: livePath);
         await using var app = CloudApplication.Build(credentials, port, brain: brain,
-            browserCredentials: browserCredentials, browserPort: browserPort, mobileWwwRoot: mobileWwwRoot);
+            browserCredentials: browserCredentials, browserPort: browserPort, mobileWwwRoot: mobileWwwRoot,
+            liveClient: brain.LiveClient);
         await app.RunAsync(stopping.Token);
     }
     catch (OperationCanceledException) when (stopping.IsCancellationRequested) { }

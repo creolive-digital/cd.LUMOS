@@ -190,18 +190,30 @@ public sealed class MobileFoundationTests
     [InlineData("Login", "/login")]
     public void RequiredRouteExists(string page, string route) => Assert.Contains($"@page \"{route}\"", Read($"Pages/{page}.razor"));
 
-    /// <summary>Browser source has no credential resolvers, backend clients, execution tools or media capture.</summary>
+    /// <summary>Browser source has no credential resolvers, backend clients, execution tools or unauthorised media capture.
+    /// getUserMedia is authorised only in voice-engine.js (explicit user action, secure context, no credentials).</summary>
     [Fact]
     public void BrowserSourceCannotAccessBackendSecretsOrTools()
     {
         var folder = Path.Combine(Root(), "src/Lumos.Mobile");
-        var source = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+        var sourceFiles = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
             .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
             .Where(path => new[] { ".cs", ".razor", ".js", ".json", ".html", ".csproj" }.Contains(Path.GetExtension(path)))
-            .Select(File.ReadAllText);
-        foreach (var text in source)
-        foreach (var prohibited in new[] { "LUMOS_OWNER_TOKEN", "LUMOS_DEVICE_TOKEN", "LUMOS_GEMINI_KEY", "GetEnvironmentVariable", "Process.Start", "getUserMedia", "getDisplayMedia", "AddHttpClient", "ProjectReference Include", "AddAuthentication" })
-            Assert.DoesNotContain(prohibited, text);
+            .ToList();
+        // Hard prohibitions: never present in any Mobile source file.
+        foreach (var path in sourceFiles)
+        {
+            var text = File.ReadAllText(path);
+            foreach (var prohibited in new[] { "LUMOS_OWNER_TOKEN", "LUMOS_DEVICE_TOKEN", "LUMOS_GEMINI_KEY", "GetEnvironmentVariable", "Process.Start", "getDisplayMedia", "AddHttpClient", "ProjectReference Include", "AddAuthentication" })
+                Assert.DoesNotContain(prohibited, text);
+            // getUserMedia is authorized only in voice-engine.js with explicit user consent.
+            if (!path.EndsWith("voice-engine.js"))
+                Assert.DoesNotContain("getUserMedia", text);
+        }
+        // voice-engine.js must include the explicit-user-action security gate comment.
+        var voiceEngine = Read("wwwroot/js/voice-engine.js");
+        Assert.Contains("explicit user action", voiceEngine);
+        Assert.Contains("getUserMedia", voiceEngine);
         Assert.Contains("disabled", Read("Components/VoiceControlPanel.razor"));
         Assert.Contains("disabled", Read("Pages/Login.razor"));
         // Real owner password form is present; type must be "password" (not text/email).

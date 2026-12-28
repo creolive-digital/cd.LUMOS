@@ -7,6 +7,7 @@ using System.Net.Sockets;
 using System.Net.Http.Json;
 using System.Threading.Channels;
 using Lumos.Agent;
+using Lumos.Brain;
 using Lumos.Cloud;
 using Lumos.Contracts;
 using Microsoft.AspNetCore.Builder;
@@ -58,7 +59,8 @@ internal sealed class LocalTestHost : IAsyncDisposable
     internal HttpClient Owner { get; private set; } = null!;
 
     internal static async Task<LocalTestHost> StartAsync(int port = 0, TimeProvider? clock = null, BrainRuntime? brain = null,
-        CodexTaskOptions? codexOptions = null, BrowserCredentials? browserCredentials = null, int browserPort = 0, string? mobileWwwRoot = null, bool enableBrowserTls = true)
+        CodexTaskOptions? codexOptions = null, BrowserCredentials? browserCredentials = null, int browserPort = 0, string? mobileWwwRoot = null, bool enableBrowserTls = true,
+        IGeminiLiveClientFactory? liveClient = null)
     {
         var host = new LocalTestHost();
         var credentials = LocalCredentials.Create(OwnerToken, new Dictionary<string, string>
@@ -73,7 +75,8 @@ internal sealed class LocalTestHost : IAsyncDisposable
         // bindHttpsListener=false: test hosts never add an HTTPS listener (no dev-cert is required,
         // no port conflicts between parallel tests). Enforcement middleware still activates when browserPort > 0.
         host.App = CloudApplication.Build(credentials, port, clock, host.Logs, brain, codexOptions,
-            browserCredentials: browserCredentials, browserPort: browserPort, mobileWwwRoot: mobileWwwRoot, bindHttpsListener: host._tls, browserCertificate: host._tls ? Certificate : null);
+            browserCredentials: browserCredentials, browserPort: browserPort, mobileWwwRoot: mobileWwwRoot, bindHttpsListener: host._tls, browserCertificate: host._tls ? Certificate : null,
+            liveClient: liveClient);
         await host.App.StartAsync(host.Deadline.Token);
         host.InitAddress();
         return host;

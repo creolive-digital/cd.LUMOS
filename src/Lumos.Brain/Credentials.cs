@@ -23,6 +23,15 @@ public sealed class SecretValue : IDisposable
         request.Headers.Add("x-goog-api-key", value);
     }
 
+    /// <summary>Builds a WebSocket URI with the credential as the 'key' query parameter.
+    /// The returned URI is sensitive; never log it or store it beyond the connection setup call.</summary>
+    internal Uri BuildWebSocketUri(Uri baseUri)
+    {
+        var value = _value ?? throw new InvalidOperationException("Credential lease expired.");
+        var uriBuilder = new UriBuilder(baseUri) { Query = "key=" + Uri.EscapeDataString(value) };
+        return uriBuilder.Uri;
+    }
+
     internal string Redact(string text) => _value is { } value
         ? text.Replace(value, "[REDACTED]", StringComparison.Ordinal) : "[REDACTED]";
 

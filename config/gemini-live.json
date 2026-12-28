@@ -1,0 +1,9 @@
+{
+  "model": "models/gemini-2.0-flash-live-001",
+  "credentialReference": "LUMOS_GEMINI_KEY_01",
+  "maxConcurrentSessions": 2,
+  "maxSessionDurationSeconds": 900,
+  "allowedVoices": ["Puck", "Charon", "Kore", "Fenrir", "Aoede"],
+  "defaultVoice": "Kore",
+  "systemInstruction": null
+}

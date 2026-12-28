@@ -5,6 +5,7 @@ using Lumos.Mobile;
 using Lumos.Mobile.Auth;
 using Lumos.Mobile.Conversation;
 using Lumos.Mobile.Preferences;
+using Lumos.Mobile.Voice;
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
@@ -29,5 +30,8 @@ builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddScoped<ConversationState>();
 
 builder.Services.AddScoped<PreferenceStore>();
+
+// Scoped voice state: audio is never cached, stored, or persisted.
+builder.Services.AddScoped<VoiceState>();
 
 await builder.Build().RunAsync();

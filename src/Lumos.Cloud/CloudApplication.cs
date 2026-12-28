@@ -14,7 +14,8 @@ internal static class CloudApplication
     internal static WebApplication Build(LocalCredentials credentials, int port = 5140,
         TimeProvider? clock = null, ILoggerProvider? logProvider = null, BrainRuntime? brain = null,
         CodexTaskOptions? codexOptions = null, BrowserCredentials? browserCredentials = null,
-        int browserPort = 0, string? mobileWwwRoot = null, bool bindHttpsListener = true, X509Certificate2? browserCertificate = null)
+        int browserPort = 0, string? mobileWwwRoot = null, bool bindHttpsListener = true,
+        X509Certificate2? browserCertificate = null, IGeminiLiveClientFactory? liveClient = null)
     {
         ArgumentNullException.ThrowIfNull(credentials);
         if (port is < 0 or > 65535) throw new InvalidOperationException("Invalid local port.");
@@ -71,6 +72,12 @@ internal static class CloudApplication
         if (runtime.Providers is { } providers) builder.Services.AddSingleton(providers);
         // BrowserGatewayOptions is always registered; HasBrowserPort = false when browserPort = 0.
         builder.Services.AddSingleton(new BrowserGatewayOptions(browserPort));
+        // Live voice services (optional; registered only when LUMOS_LIVE_CONFIG is loaded successfully).
+        if (liveClient is not null)
+        {
+            builder.Services.AddSingleton<IGeminiLiveClientFactory>(liveClient);
+            builder.Services.AddSingleton(new VoiceSessionCoordinator(liveClient.MaxConcurrentSessions));
+        }
         // Browser authentication services (optional; null browserCredentials disables browser auth).
         if (browserCredentials is not null)
         {
@@ -150,6 +157,7 @@ internal static class CloudApplication
             var provider = new PhysicalFileProvider(mobileWwwRoot);
             app.UseStaticFiles(new StaticFileOptions { FileProvider = provider });
         }
+        app.UseWebSockets();
         app.UseAuthentication();
         app.UseAuthorization();
         CodexEndpoints.Map(app);
@@ -163,6 +171,7 @@ internal static class CloudApplication
         {
             BrowserEndpoints.Map(app);
             BrowserConversationEndpoints.Map(app);
+            BrowserVoiceEndpoints.Map(app);
         }
         // SPA fallback: unknown routes return index.html for client-side routing (only when WASM is served).
         if (mobileWwwRoot is not null && Directory.Exists(mobileWwwRoot))

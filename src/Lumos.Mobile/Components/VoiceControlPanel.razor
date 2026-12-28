@@ -1,5 +1,27 @@
 <div class="voice-controls">
     <a href="/chat" class="round-control" aria-label="Open text conversation preview"><Icon Name="chat" /></a>
-    <div class="microphone-control"><button class="microphone-button" disabled aria-label="Microphone unavailable; voice is not implemented" aria-describedby="voice-unavailable"><Icon Name="mic" /></button><span id="voice-unavailable">Voice coming soon</span></div>
+    <div class="microphone-control @(IsSessionActive ? "microphone-active" : Voice.Phase == VoicePhase.Error ? "microphone-error" : "")">
+        @if (Voice.Phase == VoicePhase.Idle)
+        {
+            <button class="microphone-button" @onclick="StartVoice" aria-label="Start voice session"><Icon Name="mic" /></button>
+        }
+        else if (IsSessionActive)
+        {
+            <button class="microphone-button" @onclick="EndVoice" aria-label="End voice session"><Icon Name="mic" /></button>
+        }
+        else if (Voice.Phase == VoicePhase.Connecting)
+        {
+            <button class="microphone-button" disabled aria-label="Connecting to voice service"><Icon Name="mic" /></button>
+        }
+        else if (Voice.Phase == VoicePhase.Error)
+        {
+            <button class="microphone-button" @onclick="DismissError" aria-label="Dismiss voice error"><Icon Name="mic" /></button>
+        }
+        else
+        {
+            <button class="microphone-button" disabled aria-label="Voice is unavailable" aria-describedby="voice-status"><Icon Name="mic" /></button>
+        }
+        <span id="voice-status">@StatusLabel</span>
+    </div>
     <a href="/settings#audio" class="round-control" aria-label="Open audio settings"><Icon Name="audio" /></a>
 </div>
