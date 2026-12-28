@@ -8,12 +8,12 @@
 - No unrestricted shell, arbitrary remote command, production credentials, destructive action, deployment or git push without explicit owner approval. Do not modify unrelated repositories.
 - Before declaring done: build, run relevant tests, inspect diff, update documentation. Ask owner to review phase exit criteria.
 
-## Phase-based development and testing policy (effective 2026-12-28)
+## Autonomous Full-Phase Development Policy (effective 2026-12-28)
 
-The owner has authorized continuous implementation without running the full automated test suite after every subtask within a phase.
+The owner has authorized complete major-phase development rather than individual subtask execution. The agent completes an entire major phase, then stops and reports.
 
-**Development rules:**
-1. Continue implementation across related subtasks within the current major phase without stopping for subtask acceptance reviews.
+**Execution rules:**
+1. Continue implementation across all subtasks within the current major phase without stopping for per-subtask acceptance reviews or checkpoints.
 2. Do not run the full regression suite after every small implementation change — perform lightweight compilation checks when necessary.
 3. Write and maintain automated tests alongside implementation, even when their execution is deferred.
 4. Run focused tests when necessary for critical security, authentication, audio processing, data integrity or architectural changes.
@@ -22,3 +22,8 @@ The owner has authorized continuous implementation without running the full auto
 7. Record untested functionality as "implemented but unverified" — never as passing.
 8. Preserve all existing tests and security controls; deferred testing does not authorize unsafe production execution or deployment.
 9. Keep unresolved security and environment blockers visible in the documentation (BUG_TRACKER, PROGRESS, PHASE doc).
+10. If the execution context ends before the phase is complete, save a detailed checkpoint in PROGRESS.md and DEV_LOG.md so the next session can resume without repeating completed work.
+
+**Stop conditions:** Only interrupt when a genuinely essential owner decision, missing dependency, licensing issue, or security prerequisite prevents further progress. Stop at the end of each major phase with one consolidated report covering implementation, tests, documentation, unresolved blockers and proposed next-phase architecture. Do not start the next phase automatically.
+
+**Reporting:** Produce one consolidated phase-end report covering: (a) all implemented features with evidence; (b) full test results; (c) documentation status; (d) unresolved blockers; (e) proposed next-phase architecture.

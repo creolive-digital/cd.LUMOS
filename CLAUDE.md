@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Phase-based development policy is now active (see AGENTS.md). Task03.03 voice corrections are applied; Task03.04 onwards continues without stopping for per-subtask acceptance reviews. Full test suite runs at Task03.09. Task03.02 corrections supersede older no-Cloud-traffic Mobile text below. Use docs/RUNBOOK.md current secure commands: explicit server-only LUMOS_BROWSER_AUTH_CONFIG, enabled HTTPS, published WASM; publish before final-acceptance tests. Browser tools are disabled; actual trusted-browser/owner acceptance remains pending. Do not commit or push automatically.
+Autonomous Full-Phase Development Policy is now active (see AGENTS.md). Tasks 03.04–03.08 are complete; Task03.09 is the final Phase 03 acceptance task. Full test suite runs at Task03.09; Task03.03 voice corrections supersede older claims. Task03.02 corrections supersede older no-Cloud-traffic Mobile text below. Use docs/RUNBOOK.md current secure commands: explicit server-only LUMOS_BROWSER_AUTH_CONFIG, enabled HTTPS, published WASM; publish before final-acceptance tests. Browser tools are disabled; actual trusted-browser/owner acceptance remains pending. Do not commit or push automatically.
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 

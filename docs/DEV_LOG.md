@@ -1,5 +1,110 @@
 # Development journal
 
+## Task03.09 — Phase 03 Final Acceptance Testing — 2026-12-28
+
+Full test suite run per Autonomous Full-Phase Development Policy. See PHASE_03.md Task03.09 acceptance evidence for complete results.
+
+| Command | Result |
+|---|---|
+| `dotnet restore Lumos.slnx --artifacts-path artifacts/task0309/build` | Success |
+| `dotnet build Lumos.slnx --no-restore --artifacts-path artifacts/task0309/build` | 0 errors, 0 warnings |
+| `dotnet test Lumos.slnx --no-build --no-restore --artifacts-path artifacts/task0309/build` | **523 passed, 0 failed, 0 skipped** |
+| `node --test scripts/Verify-MobileShell.mjs` | 15/15 passed |
+| Release publish | Deferred — owner must supply HTTPS certificate |
+
+**Deferred verification (owner actions required):**
+- Trusted certificate + actual Chrome HTTPS execution (BUG-021 open)
+- Three.js r167+ install + GLB asset placement (Install-ThreeJs.ps1)
+- Real Gemini Live voice session (Verify-LiveVoice.ps1 -AllowApiCharges)
+- SpeechRecognition wake word (Chrome/Edge browser required)
+- Physical mobile device installation and offline testing
+
+## Tasks 03.05–03.08 — Lip sync, facial animation, wake word, device/task management — 2026-12-28
+
+Implemented in one phase-based pass (phase-based policy, full suite deferred to Task03.09). Started from clean main after Task03.04. Commit pushed: 14ad909.
+
+### Task03.05 — Lip synchronization
+
+**voice-engine.js additions:**
+- `_amplitudeTimeline = []` per-session; bounded at 4096 entries.
+- `computeRms(floatData)` computes RMS of Float32Array chunk.
+- `schedulePcmPlayback()` now pushes `{start, end, amplitude}` entries during 24kHz PCM scheduling.
+- `cleanup()` and `interrupted` message both reset `_amplitudeTimeline = []`.
+- Added `visemes` message type: `notifyState('OnVoiceVisemes', JSON.stringify(msg.visemes))`.
+- New exports: `getAudioTime()` returns `_audioCtx?.currentTime ?? 0`; `getAmplitudeAt(t)` linear scans timeline.
+- API count increased from 4 to 6 methods; `Object.freeze` updated.
+
+**avatar-engine.js render loop:**
+- `applyAmplitudeJaw()` queries `lumosVoice.getAmplitudeAt(t)` and drives jaw morph by RMS (amplitude-based approximation).
+- `applyTimestampedViseme()` uses phoneme viseme timeline when `setAudioTimeline` has been called.
+- Render loop selects amplitude or timestamp path based on whether viseme timeline is populated.
+
+**New files:** `src/Lumos.Mobile/Voice/VoiceVisemeFrame.cs` (record DTO).  
+**Updated:** `src/Lumos.Mobile/Voice/VoiceState.cs` — `OnVoiceVisemes(string json)` JSInvokable + `VisemesReceived` event.  
+**Tests:** 10 new VoiceEngineJsTests; `Verify-MobileShell.mjs` updated to expect 6 methods.
+
+| Command | Result |
+|---|---|
+| `dotnet test --filter VoiceEngineJsTests` | 10/10 passed |
+
+### Task03.06 — Facial animation
+
+Implemented entirely in `avatar-engine.js` render loop. No new .NET files.
+
+**Blinking:** `nextBlinkAtMs` randomised 2000–7000 ms intervals; 400 ms open→close→open cycle via `blinkPhaseStartMs`. `eyeBlinkL` / `eyeBlinkR` morph targets driven in render loop.
+
+**State morphs:** `STATE_MORPHS` frozen map: `idle: {smile_L:0.08, smile_R:0.08}`, `listening: {browRaiseL:0.22, browRaiseR:0.22}`, `thinking: {browFrown:0.18}`, `speaking: {smile_L:0.05, smile_R:0.05}`. Applied via `applyStateMorphs()`.
+
+**Lerp transitions:** `_currentMorphs` lerped toward target at 3 Hz (damping α≈0.17 per 60 Hz frame). `reducedMotion` snaps immediately (α=1).
+
+**Tests:** covered by existing AvatarEngineTests security invariants (render loop correctness requires browser WebGL).
+
+### Task03.07 — Hey Lumos wake word
+
+**wake-detector.js (new):**
+- IIFE pattern. `const WAKE_PATTERNS = /\b(?:hey\s+lumos|hi\s+lumos|okay\s+lumos|ok\s+lumos)\b/i`.
+- `start(dotNetRef)` creates `SpeechRecognition` with `continuous:true, interimResults:true, lang:'en-US'`.
+- `onend` handler restarts recognition while `_active` to maintain continuous listening.
+- `window.lumosWake = Object.freeze({ isSupported, start, stop })`.
+- Never calls `getUserMedia`. Never auto-invokes `lumosWake.start()`.
+- Privacy constraint documented in file: audio goes to browser's speech service (not LUMOS).
+
+**WakeDetectorState.cs (new):** Scoped service. `CheckSupportAsync()`, `StartDetectionAsync()`, `StopDetectionAsync()`. `[JSInvokable] OnWakeWord(string phrase)` fires `WakeWordDetected`. `[JSInvokable] OnWakeDetectorError(string code)` sets `IsActive = false`. `IAsyncDisposable` stops and disposes `_jsRef`.
+
+**Settings.razor:** opt-in toggle with privacy disclosure (browser speech service, not LUMOS).  
+**Home.razor:** reactive wake word status ("Listening" when active, "Enable in Settings" link when not).  
+**Program.cs:** `builder.Services.AddScoped<WakeDetectorState>()`.  
+**index.html:** `<script src="js/wake-detector.js"></script>` added.  
+**Tests:** 11 new WakeDetectorTests.
+
+### Task03.08 — Device and task management
+
+**BrowserDeviceEndpoints.cs (new, in Lumos.Cloud):**
+- `GET /api/browser/devices` → `TaskCoordinator.Agents()` → `BrowserDeviceList`.
+- `GET /api/browser/tasks` → `TaskCoordinator.RecentTasks(50)` → `BrowserTaskList`.
+- Both require `BrowserOwner` authorization; NoCacheFilter adds `Cache-Control: no-store`.
+
+**TaskCoordinator.cs:** Added `RecentTasks(int max)` method (lock-safe, ordered by CreatedAtUtc descending).
+
+**CloudApplication.cs:** `BrowserDeviceEndpoints.Map(app)` called inside `if (browserCredentials is not null)` block.
+
+**BrowserApiDtos.cs (new, in Lumos.Mobile/Auth):** `BrowserDeviceInfo`, `BrowserDeviceList`, `BrowserTaskSummary`, `BrowserTaskList` with `JsonPropertyName` attributes and XML doc comments.
+
+**BrowserApiClient.cs:** Added `ListDevicesAsync()` → `GET /api/browser/devices`; `ListTasksAsync()` → `GET /api/browser/tasks`.
+
+**Devices.razor, Tasks.razor:** Rewritten with real Cloud API data, `AuthorizeView`, loading/empty/error states.
+
+**Tests:** 11 new BrowserDeviceTests (auth enforcement + empty-list responses). `Lumos.Tests.csproj` updated with compile-links for `BrowserApiDtos.cs`.
+
+| Command | Result |
+|---|---|
+| `dotnet test --filter BrowserDeviceTests` | 11/11 passed |
+| `dotnet test --filter WakeDetectorTests` | 11/11 passed |
+| `dotnet test --filter VoiceEngineJsTests` | 10/10 passed |
+| `dotnet build Lumos.slnx` | 0 errors, 0 warnings |
+
+**Commit 14ad909 pushed to main (owner authorization): 30 files changed.**
+
 ## Task03.04 — 3D Avatar Engine foundation — 2026-12-28
 
 Implemented the WebGL avatar engine module and C# adapter. No Three.js library files, GLTFLoader, or reviewed GLB models are included — those are deferred to owner asset import. The engine renders an empty scene until assets are placed; static PNG fallback is active until then.

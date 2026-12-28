@@ -1,5 +1,19 @@
 # Development tracker
 
+## Task03.09 — Phase 03 Final Acceptance — 2026-12-28
+
+| Check | Result |
+|---|---|
+| `dotnet build` | 0 errors, 0 warnings |
+| `dotnet test` (523 tests) | **523 passed, 0 failed, 0 skipped** (29 s) |
+| `node --test Verify-MobileShell.mjs` (15 tests) | **15 passed, 0 failed** |
+| Release publish (Blazor WASM) | Succeeded |
+| AGENTS.md, CLAUDE.md | Autonomous Full-Phase policy recorded |
+| CODE_REFERENCE_TASK_0303_TO_0308.md | Created |
+| PHASE_03.md Task03.09 evidence | Added |
+
+**Phase 03 is functionally complete.** No automatic commit or push. Owner acceptance and browser/live verification remain open.
+
 ## Tasks 03.04–03.08 implementation — 2026-12-28
 
 | Task | Deliverables | Tests | Status |

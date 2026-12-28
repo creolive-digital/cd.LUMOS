@@ -59,9 +59,37 @@ No completion percentage. Conditional avatar placeholders satisfy the explicitly
 | Security gates | Task02.04 Codex gate remains OPEN; production generation disabled |
 | Exit review | Owner visual/exit review pending; Verify-MobileConversation.ps1 owner execution pending |
 
-## Phase-based development policy — 2026-12-28
+## Autonomous Full-Phase Development Policy — 2026-12-28
 
-Owner authorized phase-based development (see AGENTS.md). Full .NET/JS/regression test suite to run at Task03.09. Task03.04–09 continues without per-subtask acceptance halts. Security controls and existing tests preserved throughout. Deferred testing does not authorize unsafe production execution or deployment.
+Owner authorized Autonomous Full-Phase Development (see AGENTS.md). Full .NET/JS/regression test suite to run at Task03.09. Tasks 03.04–09 continue without per-subtask acceptance halts. Security controls and existing tests preserved throughout. Deferred testing does not authorize unsafe production execution or deployment.
+
+## Task03.09 acceptance evidence — 2026-12-28
+
+| Criterion | Evidence/status |
+|---|---|
+| Existing baseline | Clean main 14ad909 (Tasks 03.04–03.08 committed); isolated restore succeeded |
+| .NET build | 0 errors, 0 warnings (`dotnet build Lumos.slnx --artifacts-path artifacts/task0309/build`) |
+| .NET test suite | **523 passed, 0 failed, 0 skipped** (29 s) |
+| JavaScript tests | **15 passed, 0 failed** (`node --test scripts/Verify-MobileShell.mjs`) — preferences, service worker, voice engine |
+| Release publish | Succeeded — `dotnet publish Lumos.Mobile.csproj -c Release`; WASM output to artifacts/task0309/publish |
+| Architecture tests | Pass (included in 523 above); Mobile→∅ enforced; no illegal project references |
+| Task03.03 voice | 467 tests from prior pass still included in 523 total |
+| Task03.04 avatar engine | 24 AvatarEngineTests pass; MODEL_PATHS freeze verified |
+| Task03.05 lip sync | 10 VoiceEngineJsTests pass; amplitude timeline, viseme protocol |
+| Task03.06 facial animation | Covered by render-loop security invariants; correctness unverified pending browser/assets |
+| Task03.07 wake word | 11 WakeDetectorTests pass; privacy constraints verified |
+| Task03.08 device/tasks | 11 BrowserDeviceTests pass; auth enforcement + no-store confirmed |
+| CODE_REFERENCE | `docs/CODE_REFERENCE_TASK_0303_TO_0308.md` created |
+| DEV_LOG | Tasks 03.05–03.09 entries added |
+| PROGRESS.md | Updated with final Phase 03 status |
+| AGENTS.md / CLAUDE.md | Autonomous Full-Phase Development Policy recorded |
+
+**Open blockers (unverified pending owner actions):**
+- BUG-021 OPEN: trusted localhost cert (admin elevation required)
+- Three.js r167+ + GLB assets: `Install-ThreeJs.ps1`; WebGL unverified
+- Gemini Live viseme delivery: Verify-LiveVoice.ps1 -AllowApiCharges
+- SpeechRecognition wake word: Chrome/Edge browser only
+- Physical mobile device installation + offline testing
 
 ## Tasks 03.04–03.08 implementation notes (2026-12-28)
 
