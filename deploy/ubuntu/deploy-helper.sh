@@ -8,7 +8,7 @@
 #     --version 1.0.0 \
 #     --artifact /tmp/lumos-deploy/lumos-cloud-1.0.0-linux-x64.tar.gz \
 #     --checksum /tmp/lumos-deploy/lumos-cloud-1.0.0-linux-x64.tar.gz.sha256 \
-#     --public-url https://207-180-224-129.sslip.io:5150
+#     --public-url http://207.180.224.129:5150
 #
 # Security model:
 #   - Runs as root (via sudo); lumos-deploy user has no other root access.
@@ -21,8 +21,8 @@
 #     hardlinks (h), device files (c/b), and FIFOs (p) are all rejected.
 #   - Release directories are owned root:lumos (not writable by the runtime account).
 #   - Deployment lock uses a stable /run/lumos/deploy.lock inode; not deleted on exit.
-#   - Nginx is NOT reloaded from this script (Nginx config is static; no reload needed).
-#   - Rollback activates the previous release on health/db/version/HTTPS failure.
+#   - Docker nginx container (lumos-nginx) is NOT restarted from this script (nginx config is static).
+#   - Rollback activates the previous release on health/db/version/public-endpoint failure.
 #   - Owner token is read from /etc/lumos/cloud.env (root-readable) for authenticated
 #     health endpoints; deployment fails if the token is unavailable.
 set -euo pipefail
@@ -302,8 +302,9 @@ if [ "$DEPLOYED_VERSION" != "$VERSION" ]; then
 fi
 info "Deployed version: $DEPLOYED_VERSION — OK."
 
-# ---- Public HTTPS check with rollback ----
+# ---- Public endpoint check with rollback ----
 # Prefer --public-url parameter; fall back to publicOrigin from production.json.
+# Works for both HTTP and HTTPS public origins.
 EFFECTIVE_PUBLIC_URL="$PUBLIC_URL"
 if [ -z "$EFFECTIVE_PUBLIC_URL" ] && [ -f /etc/lumos/production.json ]; then
     EFFECTIVE_PUBLIC_URL=$(python3 -c "
@@ -317,16 +318,16 @@ except Exception:
 fi
 
 if [ -n "$EFFECTIVE_PUBLIC_URL" ]; then
-    info "Verifying public HTTPS endpoint ($EFFECTIVE_PUBLIC_URL/health/live)..."
-    HTTPS_CODE=$(curl -sSo /dev/null -w "%{http_code}" --max-time 20 \
+    info "Verifying public endpoint ($EFFECTIVE_PUBLIC_URL/health/live)..."
+    ENDPOINT_CODE=$(curl -sSo /dev/null -w "%{http_code}" --max-time 20 \
         "$EFFECTIVE_PUBLIC_URL/health/live" 2>/dev/null || echo "000")
-    if [ "$HTTPS_CODE" != "200" ]; then
+    if [ "$ENDPOINT_CODE" != "200" ]; then
         _rollback "$PREVIOUS_LINK"
-        fail "Public HTTPS health check failed (HTTP $HTTPS_CODE at $EFFECTIVE_PUBLIC_URL/health/live)."
+        fail "Public endpoint health check failed (HTTP $ENDPOINT_CODE at $EFFECTIVE_PUBLIC_URL/health/live)."
     fi
-    info "Public HTTPS OK."
+    info "Public endpoint OK."
 else
-    info "No publicOrigin configured — skipping public HTTPS check."
+    info "No publicOrigin configured — skipping public endpoint check."
 fi
 
 # ---- Prune old releases ----

@@ -216,12 +216,15 @@ internal static class CloudApplication
             }
             await next(context);
         });
-        // HTTPS-only browser surface: block /api/browser/* and WASM static paths on the HTTP port.
-        // In production behind Nginx, IsHttps is set via X-Forwarded-Proto. BrowserPort=0 disables TLS listener
-        // but the scheme enforcement still checks the forwarded scheme.
+        // Browser surface access control.
+        // Production + requireHttps=true:  enforce HTTPS (IsHttps set via X-Forwarded-Proto from nginx).
+        // Production + requireHttps=false: allow HTTP (initial HTTP-only deployment mode).
+        // Development + browserPort>0:     enforce HTTPS on the explicit TLS port.
+        // Development + browserPort=0:     browser surface disabled.
         {
             var localBrowserPort = browserPort;
             var isProduction = productionConfig is not null;
+            var prodRequireHttps = productionConfig?.RequireHttps ?? true;
             app.Use(async (context, next) =>
             {
                 var isBrowserSurface = context.Request.Path.StartsWithSegments("/api/browser") ||
@@ -233,12 +236,20 @@ internal static class CloudApplication
                     context.Response.Headers.CacheControl = "no-store";
                     context.Response.Headers.Pragma = "no-cache";
                 }
-                // In production, TLS is terminated at Nginx; IsHttps is set via X-Forwarded-Proto.
-                // In development, check the actual TLS port.
-                var httpsOk = isProduction
-                    ? context.Request.IsHttps
-                    : (localBrowserPort > 0 && context.Request.IsHttps && context.Connection.LocalPort == localBrowserPort);
-                if (isBrowserSurface && (localBrowserPort == 0 && !isProduction || !httpsOk))
+                bool allowBrowserSurface;
+                if (isProduction)
+                {
+                    // In production: allow HTTP when requireHttps=false; enforce HTTPS otherwise.
+                    // IsHttps is set via X-Forwarded-Proto from the trusted reverse proxy (nginx).
+                    allowBrowserSurface = !prodRequireHttps || context.Request.IsHttps;
+                }
+                else
+                {
+                    // In development: require the explicit TLS browser port.
+                    allowBrowserSurface = localBrowserPort > 0 && context.Request.IsHttps
+                        && context.Connection.LocalPort == localBrowserPort;
+                }
+                if (isBrowserSurface && !allowBrowserSurface)
                 {
                     context.Response.StatusCode = 403;
                     return;

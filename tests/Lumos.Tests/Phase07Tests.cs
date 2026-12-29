@@ -294,4 +294,50 @@ public sealed class Phase07Tests
         var ex = Record.Exception(() => config.ValidateForProduction());
         Assert.Null(ex);
     }
+
+    [Fact]
+    public void ProductionConfiguration_ValidateForProduction_AcceptsHttpOriginWhenRequireHttpsFalse()
+    {
+        // HTTP-only initial deployment — http://IP:PORT accepted when requireHttps=false.
+        var config = new ProductionConfiguration
+        {
+            PublicOrigin = "http://207.180.224.129:5150",
+            TrustedProxies = "127.0.0.1",
+            InternalPort = 5140,
+            RequireHttps = false
+        };
+        var ex = Record.Exception(() => config.ValidateForProduction());
+        Assert.Null(ex);
+    }
+
+    [Fact]
+    public async Task ProductionConfiguration_HttpDeployment_LoadsCorrectly()
+    {
+        var json = """
+            {
+              "publicOrigin": "http://207.180.224.129:5150",
+              "trustedProxies": "127.0.0.1",
+              "internalPort": 5140,
+              "browserPort": 0,
+              "requireHttps": false,
+              "sessionIdleTimeoutMinutes": 120,
+              "sessionAbsoluteLifetimeHours": 24,
+              "logLevel": "Information",
+              "deploymentVersion": "1.0.0",
+              "healthDetailPublic": false,
+              "schedulerEnabled": true
+            }
+            """;
+        var tmpPath = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(tmpPath, json);
+            var config = await ProductionConfiguration.LoadAsync(tmpPath, CancellationToken.None);
+            Assert.Equal("http://207.180.224.129:5150", config.PublicOrigin);
+            Assert.False(config.RequireHttps);
+            var ex = Record.Exception(() => config.ValidateForProduction());
+            Assert.Null(ex);
+        }
+        finally { File.Delete(tmpPath); }
+    }
 }

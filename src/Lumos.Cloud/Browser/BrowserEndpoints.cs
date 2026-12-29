@@ -150,7 +150,7 @@ internal static class BrowserEndpoints
         response.Cookies.Append(SessionCookieName, session.SessionId, new CookieOptions
         {
             HttpOnly = true,
-            Secure = true,
+            Secure = response.HttpContext.Request.IsHttps,
             SameSite = SameSiteMode.Strict,
             Path = "/",
             Expires = session.ExpiresAtUtc.UtcDateTime,
@@ -163,7 +163,7 @@ internal static class BrowserEndpoints
         response.Cookies.Append(SessionCookieName, "", new CookieOptions
         {
             HttpOnly = true,
-            Secure = true,
+            Secure = response.HttpContext.Request.IsHttps,
             SameSite = SameSiteMode.Strict,
             Path = "/",
             Expires = DateTimeOffset.UnixEpoch.UtcDateTime

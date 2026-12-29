@@ -36,9 +36,47 @@ public sealed class ProductionConfigurationTests
     }
 
     [Fact]
-    public void HttpPublicOrigin_Throws()
+    public void HttpPublicOrigin_ThrowsWhenRequireHttpsTrue()
     {
+        // HTTP rejected when requireHttps=true (default).
         var config = new ProductionConfiguration { PublicOrigin = "http://lumos.example.com" };
+        Assert.Throws<InvalidOperationException>(() => config.ValidateForProduction());
+    }
+
+    [Fact]
+    public void HttpPublicOrigin_AcceptedWhenRequireHttpsFalse()
+    {
+        // HTTP-only initial deployment: http:// allowed when requireHttps=false.
+        var config = new ProductionConfiguration
+        {
+            PublicOrigin = "http://207.180.224.129:5150",
+            RequireHttps = false
+        };
+        var ex = Record.Exception(() => config.ValidateForProduction());
+        Assert.Null(ex);
+    }
+
+    [Fact]
+    public void HttpsPublicOrigin_AcceptedEvenWhenRequireHttpsFalse()
+    {
+        // HTTPS is always accepted regardless of requireHttps.
+        var config = new ProductionConfiguration
+        {
+            PublicOrigin = "https://207.180.224.129:5150",
+            RequireHttps = false
+        };
+        var ex = Record.Exception(() => config.ValidateForProduction());
+        Assert.Null(ex);
+    }
+
+    [Fact]
+    public void FtpPublicOrigin_ThrowsRegardlessOfRequireHttps()
+    {
+        var config = new ProductionConfiguration
+        {
+            PublicOrigin = "ftp://207.180.224.129:5150",
+            RequireHttps = false
+        };
         Assert.Throws<InvalidOperationException>(() => config.ValidateForProduction());
     }
 

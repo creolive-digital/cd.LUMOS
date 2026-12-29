@@ -88,9 +88,12 @@ public sealed record ProductionConfiguration
         if (string.IsNullOrWhiteSpace(PublicOrigin))
             throw new InvalidOperationException("Production mode requires 'publicOrigin' to be configured.");
         if (!Uri.TryCreate(PublicOrigin, UriKind.Absolute, out var origin)
-            || origin.Scheme != "https"
             || string.IsNullOrEmpty(origin.Host))
-            throw new InvalidOperationException($"'publicOrigin' must be an absolute HTTPS URI, got: '{PublicOrigin}'.");
+            throw new InvalidOperationException($"'publicOrigin' must be an absolute URI with a host, got: '{PublicOrigin}'.");
+        if (origin.Scheme is not ("https" or "http"))
+            throw new InvalidOperationException($"'publicOrigin' scheme must be 'https' or 'http', got: '{origin.Scheme}'.");
+        if (RequireHttps && origin.Scheme != "https")
+            throw new InvalidOperationException($"'publicOrigin' must use HTTPS when requireHttps is true, got: '{PublicOrigin}'. Set requireHttps=false for HTTP-only deployment.");
         if (InternalPort is < 1 or > 65535)
             throw new InvalidOperationException($"'internalPort' must be 1-65535, got: {InternalPort}.");
         if (BrowserPort is < 0 or > 65535)

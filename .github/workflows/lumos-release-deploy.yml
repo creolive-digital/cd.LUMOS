@@ -245,7 +245,7 @@ jobs:
 
       - name: Activate release on VPS via deploy-helper
         # deploy-helper performs liveness, readiness, /health/db, version verification,
-        # and public HTTPS check (--public-url) with automatic rollback on any failure.
+        # and public endpoint check (--public-url) with automatic rollback on any failure.
         run: |
           ssh -i ~/.ssh/deploy_key \
             -o StrictHostKeyChecking=yes \

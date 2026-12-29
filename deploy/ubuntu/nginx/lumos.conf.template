@@ -1,52 +1,46 @@
 # LUMOS Cloud — Nginx reverse proxy configuration template
 # Placeholders replaced by bootstrap.sh:
-#   PLACEHOLDER_DOMAIN   → actual hostname or bare IP (e.g. 207.180.224.129)
 #   LUMOS_INTERNAL_PORT  → Kestrel loopback port (e.g. 5140)
-#   LUMOS_PUBLIC_PORT    → public TLS port (e.g. 5150)
+#   LUMOS_PUBLIC_PORT    → public HTTP port (e.g. 5150)
 #
-# This config listens ONLY on LUMOS_PUBLIC_PORT (HTTPS).
-# It does NOT define a port-80 server block. Port 80 is reserved for other
-# services on this VPS. ACME challenge is served by the existing port-80 service.
+# HTTP-only initial deployment:
+#   This config listens on LUMOS_PUBLIC_PORT (plain HTTP).
+#   TLS is not configured here. The existing Let's Encrypt cert at
+#   /etc/letsencrypt/live/207.180.224.129/ is preserved for future use.
+#   See HTTPS upgrade path below.
 #
 # NEVER expose the internal Kestrel port (LUMOS_INTERNAL_PORT) directly.
 # NEVER open SQL Server port 1433 to the internet.
+# This config does NOT define a port-80 or port-443 server block.
 #
-# WebSocket upgrade map (bootstrap.sh installs to /etc/nginx/conf.d/lumos-upgrade.conf):
+# network_mode: host — this container shares the host network stack.
+# nginx connects to Kestrel at 127.0.0.1:LUMOS_INTERNAL_PORT (host loopback).
+# X-Forwarded-For uses $remote_addr (real client IP via host network).
+#
+# WebSocket upgrade map is in /etc/nginx/conf.d/lumos-upgrade.conf:
 #   map $http_upgrade $connection_upgrade {
 #       default upgrade;
 #       ''      close;
 #   }
+#
+# HTTPS upgrade path (no port changes needed):
+#   1. Add ssl_certificate/ssl_certificate_key/ssl_trusted_certificate directives below
+#   2. Change "listen LUMOS_PUBLIC_PORT" to "listen LUMOS_PUBLIC_PORT ssl"
+#   3. Add TLS settings (ssl_protocols, ssl_ciphers, ssl_session_cache, etc.)
+#   4. Add "add_header Strict-Transport-Security ..." (HSTS)
+#   5. Set requireHttps=true and publicOrigin=https://... in /etc/lumos/production.json
+#   6. docker compose -p lumos restart lumos-nginx
 
-# HTTPS listener on LUMOS_PUBLIC_PORT (not 443 — avoids conflicts with existing services)
 server {
-    listen LUMOS_PUBLIC_PORT ssl;
-    listen [::]:LUMOS_PUBLIC_PORT ssl;
-    server_name PLACEHOLDER_DOMAIN;
-
-    # TLS certificate (from Let's Encrypt via certbot webroot renewal)
-    ssl_certificate     /etc/letsencrypt/live/PLACEHOLDER_DOMAIN/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/PLACEHOLDER_DOMAIN/privkey.pem;
-    ssl_trusted_certificate /etc/letsencrypt/live/PLACEHOLDER_DOMAIN/chain.pem;
-
-    # TLS settings (Mozilla Intermediate compatibility)
-    ssl_protocols TLSv1.2 TLSv1.3;
-    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:DHE-RSA-AES128-GCM-SHA256;
-    ssl_prefer_server_ciphers off;
-    ssl_session_timeout 1d;
-    ssl_session_cache shared:MozSSL:10m;
-    ssl_stapling on;
-    ssl_stapling_verify on;
-    resolver 8.8.8.8 8.8.4.4 valid=300s;
-    resolver_timeout 5s;
+    listen LUMOS_PUBLIC_PORT;
+    server_name _;
 
     # Security headers (defense-in-depth; Cloud application also adds these)
-    add_header Strict-Transport-Security "max-age=63072000" always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Frame-Options "DENY" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-    # CSP: 'wasm-unsafe-eval' required for Blazor WASM; connect-src allows WebSocket.
-    # For bare-IP origin the wss:// entry uses the IP directly.
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' wss://PLACEHOLDER_DOMAIN:LUMOS_PUBLIC_PORT; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';" always;
+    # Permissions-Policy: allow microphone only from same origin (Gemini Live voice)
+    add_header Permissions-Policy "microphone=(self), camera=(), geolocation=()" always;
 
     # Request limits
     client_max_body_size 64k;
@@ -58,18 +52,20 @@ server {
         proxy_pass http://127.0.0.1:LUMOS_INTERNAL_PORT;
         proxy_http_version 1.1;
 
-        # Forwarded headers — required for Kestrel to set Request.IsHttps and Request.Host
-        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header X-Forwarded-Host  $host;
-        proxy_set_header Host              $host;
-        proxy_set_header Connection        "";
-
         # WebSocket upgrade (SignalR Agent hub + Gemini Live browser voice)
         proxy_set_header Upgrade    $http_upgrade;
         proxy_set_header Connection $connection_upgrade;
-        proxy_read_timeout 86400s;
-        proxy_send_timeout 60s;
+
+        # Forwarded headers — required for Kestrel Request.Host and ForwardedHeaders middleware
+        proxy_set_header Host               $host;
+        proxy_set_header X-Real-IP          $remote_addr;
+        proxy_set_header X-Forwarded-For    $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto  $scheme;
+        proxy_set_header X-Forwarded-Host   $host;
+
+        proxy_read_timeout    90s;
+        proxy_send_timeout    90s;
+        proxy_connect_timeout 10s;
         proxy_buffering off;
 
         proxy_hide_header X-Powered-By;
@@ -86,13 +82,3 @@ server {
         proxy_read_timeout 10s;
     }
 }
-
-# ============================================================
-# ACME challenge renewal note
-# ============================================================
-# Port 80 is NOT managed by LUMOS nginx. Certificate renewal uses the
-# existing port-80 service (a Docker container whose nginx mounts the
-# ACME webroot at /opt/cd-player-api/services/backend/acme-webroot).
-# The host symlink /var/www/certbot -> /opt/cd-player-api/services/backend/acme-webroot
-# allows certbot's webroot authenticator to write challenge files there.
-# bootstrap.sh creates this symlink and installs a renewal systemd timer.

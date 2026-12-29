@@ -1,15 +1,15 @@
 {
-  "publicOrigin": "https://207.180.224.129:5150",
+  "publicOrigin": "http://207.180.224.129:5150",
   "trustedProxies": "127.0.0.1",
   "internalPort": 5140,
   "browserPort": 0,
-  "requireHttps": true,
+  "requireHttps": false,
   "sessionIdleTimeoutMinutes": 120,
   "sessionAbsoluteLifetimeHours": 24,
   "apiRateLimitPerMinute": 300,
   "maxRequestBodyBytes": 65536,
   "logLevel": "Information",
-  "deploymentVersion": "7.0.0",
+  "deploymentVersion": "1.0.0",
   "healthDetailPublic": false,
   "schedulerEnabled": true
 }

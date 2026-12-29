@@ -1,0 +1,33 @@
+# LUMOS Docker Compose project — managed by bootstrap.sh (provisioning) and deploy-helper.sh (deploy).
+#
+# Installed to /etc/lumos/docker-compose.yml by bootstrap.sh.
+# Start: docker compose -p lumos -f /etc/lumos/docker-compose.yml up -d
+# Stop:  docker compose -p lumos down
+# Logs:  docker compose -p lumos logs -f
+#
+# network_mode: host — the container shares the host's network stack.
+# This allows lumos-nginx to reach Kestrel on 127.0.0.1:5140 (host loopback)
+# without bridge networking complexity. Port 5150 is opened in UFW normally.
+# No "ports:" mapping is needed; nginx listens on host port 5150 directly via
+# "listen 5150;" in /etc/lumos/nginx/lumos.conf.
+#
+# HTTPS upgrade path (no port changes needed):
+#   1. Add ssl_certificate/ssl_certificate_key to /etc/lumos/nginx/lumos.conf
+#   2. Change "listen 5150" to "listen 5150 ssl" in that file
+#   3. Set requireHttps=true and publicOrigin=https://... in /etc/lumos/production.json
+#   4. docker compose -p lumos restart lumos-nginx
+name: lumos
+
+services:
+  lumos-nginx:
+    image: nginx:stable-alpine
+    container_name: lumos-nginx
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - /etc/lumos/nginx/lumos.conf:/etc/nginx/conf.d/default.conf:ro
+      - /etc/lumos/nginx/lumos-upgrade.conf:/etc/nginx/conf.d/lumos-upgrade.conf:ro
+    logging:
+      driver: journald
+      options:
+        tag: "lumos-nginx"

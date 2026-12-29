@@ -7,26 +7,31 @@
 #
 # What this script does (one-time only):
 #   1. Checks port availability for the selected public and internal ports
-#   2. Creates lumos service account and directory structure
-#   3. Installs nginx (if not present); configures LUMOS site on --public-port only;
-#      disables the default nginx site (port 80) to avoid conflicts with Docker
-#   4. Installs certbot (if not present); creates /var/www/certbot symlink to the
-#      existing ACME webroot served by the Docker container on port 80; installs
-#      a systemd timer for automated certificate renewal
-#   5. Opens the selected public port in the host firewall (UFW or firewalld)
-#   6. Installs systemd service from template; enables it (not started until first deploy)
-#   7. Installs deploy-helper.sh with restricted permissions and sudoers rule
-#   8. Provisions the SSH authorized key for the GitHub Actions deploy account
-#      (with no-port-forwarding restriction)
-#   9. Prints SQL Server provisioning instructions (does NOT modify the DB)
-#  10. Writes /etc/lumos/deploy-state.json (prevents double-provisioning)
+#   2. Verifies Docker and docker compose plugin are installed
+#   3. Creates lumos service account and directory structure
+#   4. Writes Docker nginx config to /etc/lumos/nginx/ (HTTP-only; HTTPS path documented below)
+#   5. Writes docker-compose.yml to /etc/lumos/
+#   6. Opens the selected public port in the host firewall (UFW or firewalld)
+#   7. Installs systemd service from template; enables it (not started until first deploy)
+#   8. Installs deploy-helper.sh with restricted permissions and sudoers rule
+#   9. Provisions the SSH authorized key for the GitHub Actions deploy account
+#  10. Prints SQL Server provisioning instructions (does NOT modify the DB)
+#  11. Writes /etc/lumos/deploy-state.json (prevents double-provisioning)
+#  12. Starts the lumos-nginx Docker Compose container
 #
-# TLS notes:
-#   Let's Encrypt issues TLS certificates for bare IP addresses via http-01 challenge
-#   (confirmed support as of 2025 — see RFC 8738 / ACME IP identifier validation).
-#   The cert at /etc/letsencrypt/live/207.180.224.129/ was issued by Let's Encrypt
-#   using a webroot challenge served by the existing Docker container on port 80.
-#   Short-lived (7-day) certs require automated renewal — bootstrap installs the timer.
+# HTTP-only initial deployment:
+#   LUMOS starts over plain HTTP on port 5150. This is intentional for initial deployment.
+#   The existing Let's Encrypt cert for 207.180.224.129 is preserved for future use.
+#   To enable HTTPS later (no port changes needed):
+#     1. Add ssl_certificate/ssl_certificate_key to /etc/lumos/nginx/lumos.conf
+#     2. Change "listen LUMOS_PUBLIC_PORT" to "listen LUMOS_PUBLIC_PORT ssl" in that file
+#     3. Set requireHttps=true and publicOrigin=https://... in /etc/lumos/production.json
+#     4. docker compose -p lumos restart lumos-nginx
+#
+# Docker networking:
+#   lumos-nginx uses network_mode: host so it can reach Kestrel on 127.0.0.1:5140 directly.
+#   This avoids Docker bridge networking complexity while keeping port 5140 loopback-only.
+#   Port 5150 is opened in UFW normally (INPUT chain); no Docker port mapping is needed.
 #
 # SSH key model:
 #   This script does NOT generate SSH key pairs and does NOT print private keys.
@@ -46,7 +51,6 @@
 #        --hostname 207.180.224.129 \
 #        [--deploy-pubkey "ssh-ed25519 AAAA... lumos-deploy"] \
 #        [--deploy-pubkey-file /path/to/key.pub] \
-#        [--acme-webroot /opt/cd-player-api/services/backend/acme-webroot] \
 #        [--dry-run]
 set -euo pipefail
 
@@ -56,10 +60,6 @@ INTERNAL_PORT=5140
 HOSTNAME_FQDN=""
 DEPLOY_PUBKEY=""
 DEPLOY_PUBKEY_FILE=""
-# Host path actually served by the Docker container's nginx on port 80.
-# The Docker container mounts this path as /var/www/certbot (read-only).
-# bootstrap.sh creates a host-side symlink /var/www/certbot -> ACME_WEBROOT.
-ACME_WEBROOT="/opt/cd-player-api/services/backend/acme-webroot"
 LUMOS_USER="lumos"
 DEPLOY_USER="lumos-deploy"
 RELEASES_DIR="/opt/lumos/releases"
@@ -74,6 +74,7 @@ LOCK_DIR="/run/lumos"
 SCRIPT_DIR="$(dirname "$(realpath "$0")")"
 SERVICE_TEMPLATE="$SCRIPT_DIR/systemd/lumos-cloud.service.template"
 NGINX_TEMPLATE="$SCRIPT_DIR/nginx/lumos.conf.template"
+COMPOSE_TEMPLATE="$SCRIPT_DIR/docker-compose.yml"
 DRY_RUN=0
 
 while [ $# -gt 0 ]; do
@@ -83,7 +84,6 @@ while [ $# -gt 0 ]; do
         --hostname)           HOSTNAME_FQDN="$2"; shift 2 ;;
         --deploy-pubkey)      DEPLOY_PUBKEY="$2"; shift 2 ;;
         --deploy-pubkey-file) DEPLOY_PUBKEY_FILE="$2"; shift 2 ;;
-        --acme-webroot)       ACME_WEBROOT="$2"; shift 2 ;;
         --dry-run)            DRY_RUN=1; shift ;;
         *) echo "Unknown argument: $1"; exit 1 ;;
     esac
@@ -114,16 +114,18 @@ write_file() {
 [ "$(id -u)" -ne 0 ] && fail "Bootstrap must run as root (sudo bash bootstrap.sh)."
 [ -z "$HOSTNAME_FQDN" ] && fail "--hostname is required (e.g. --hostname 207.180.224.129)"
 
+PUBLIC_ORIGIN="http://${HOSTNAME_FQDN}:${PUBLIC_PORT}"
+
 echo ""
 echo "============================================================"
 echo "  LUMOS Bootstrap — One-Time Initial VPS Provisioning"
 echo "============================================================"
-echo "  Public port  : $PUBLIC_PORT"
-echo "  Internal port: $INTERNAL_PORT"
-echo "  Hostname     : $HOSTNAME_FQDN"
-echo "  Service user : $LUMOS_USER"
-echo "  Deploy user  : $DEPLOY_USER"
-echo "  ACME webroot : $ACME_WEBROOT"
+echo "  Public port   : $PUBLIC_PORT (HTTP)"
+echo "  Internal port : $INTERNAL_PORT (loopback)"
+echo "  Hostname      : $HOSTNAME_FQDN"
+echo "  Public origin : $PUBLIC_ORIGIN"
+echo "  Service user  : $LUMOS_USER"
+echo "  Deploy user   : $DEPLOY_USER"
 [ "$DRY_RUN" -eq 1 ] && echo "  *** DRY RUN — no changes will be made ***"
 echo ""
 
@@ -142,18 +144,14 @@ if ss -tlnp 2>/dev/null | awk '{print $4}' | grep -qoP ":${INTERNAL_PORT}$"; the
 fi
 info "Ports $PUBLIC_PORT and $INTERNAL_PORT are available."
 
-# ---- 2. Validate TLS certificate path ----
-CERT_PATH="/etc/letsencrypt/live/$HOSTNAME_FQDN/fullchain.pem"
-PUBLIC_ORIGIN="https://${HOSTNAME_FQDN}:${PUBLIC_PORT}"
-if [ -f "$CERT_PATH" ]; then
-    CERT_EXPIRY=$(openssl x509 -noout -enddate -in "$CERT_PATH" 2>/dev/null | cut -d= -f2 || echo "unknown")
-    info "TLS certificate found for $HOSTNAME_FQDN (expires: $CERT_EXPIRY)"
-else
-    warn "TLS certificate not found at $CERT_PATH."
-    warn "Obtain a certificate before the service goes live:"
-    warn "  certbot certonly --webroot -w $ACME_WEBROOT -d $HOSTNAME_FQDN"
-    warn "  (Port 80 must be serving the ACME webroot — verify Docker container is running)"
-fi
+# ---- 2. Verify Docker and docker compose plugin ----
+info "Checking Docker installation..."
+command -v docker &>/dev/null \
+    || fail "Docker is not installed. Install Docker before running bootstrap: https://docs.docker.com/engine/install/ubuntu/"
+docker compose version &>/dev/null 2>&1 \
+    || fail "Docker Compose plugin not found. Install it: apt-get install docker-compose-plugin"
+info "Docker: $(docker --version 2>/dev/null)"
+info "Docker Compose: $(docker compose version 2>/dev/null)"
 
 # ---- 3. Create service account and deploy account ----
 info "Creating service account ($LUMOS_USER)..."
@@ -177,136 +175,82 @@ info "Creating directories..."
 run install -d -m 0755 -o root        -g root           "/opt/lumos"
 run install -d -m 0755 -o root        -g root           "$RELEASES_DIR"
 run install -d -m 0750 -o root        -g "$LUMOS_USER"  "$CONFIG_DIR"
+run install -d -m 0750 -o root        -g "$LUMOS_USER"  "$CONFIG_DIR/nginx"
 run install -d -m 0750 -o "$LUMOS_USER" -g "$LUMOS_USER" "$DATA_DIR"
 run install -d -m 0750 -o "$LUMOS_USER" -g "$LUMOS_USER" "$BACKUP_DIR"
 run install -d -m 0750 -o "$LUMOS_USER" -g "$LUMOS_USER" "$LOG_DIR"
 run install -d -m 0700 -o root        -g root           "$LOCK_DIR"
 
-# ---- 5. Install nginx (if not present); configure LUMOS site ----
-info "Installing nginx..."
-if ! command -v nginx &>/dev/null; then
-    if [ "$DRY_RUN" -eq 1 ]; then
-        echo "[DRY]  apt-get install -y nginx"
-    else
-        DEBIAN_FRONTEND=noninteractive apt-get install -y nginx
-    fi
-else
-    info "nginx already installed: $(nginx -v 2>&1)"
-fi
+# ---- 5. Write Docker nginx configuration to /etc/lumos/nginx/ ----
+info "Writing Docker nginx configuration to $CONFIG_DIR/nginx/..."
 
-info "Configuring nginx for LUMOS (port $PUBLIC_PORT only)..."
-if [ "$DRY_RUN" -ne 1 ]; then
-    # Stop nginx before configuring — it must not try to bind port 80 (taken by Docker).
-    systemctl stop nginx 2>/dev/null || true
-    # Disable the default site (listens on port 80, conflicts with Docker containers).
-    rm -f /etc/nginx/sites-enabled/default
-    # Install WebSocket upgrade map (nginx requires this in the http block).
-    cat > /etc/nginx/conf.d/lumos-upgrade.conf <<'UPGEOF'
+# WebSocket upgrade map (must be in nginx http block; conf.d/ files are in http context).
+UPGRADE_MAP_DEST="$CONFIG_DIR/nginx/lumos-upgrade.conf"
+if [ -f "$UPGRADE_MAP_DEST" ]; then
+    warn "Nginx upgrade map already exists — not overwriting."
+else
+    if [ "$DRY_RUN" -eq 1 ]; then
+        echo "[DRY]  write $UPGRADE_MAP_DEST"
+    else
+        cat > "$UPGRADE_MAP_DEST" <<'UPGEOF'
 # WebSocket connection upgrade map — required for SignalR and Gemini Live voice.
 map $http_upgrade $connection_upgrade {
     default upgrade;
     ''      close;
 }
 UPGEOF
+        chmod 0640 "$UPGRADE_MAP_DEST"
+        chown root:"$LUMOS_USER" "$UPGRADE_MAP_DEST"
+        info "Wrote $UPGRADE_MAP_DEST"
+    fi
 fi
 
-NGINX_CONF="/etc/nginx/sites-available/lumos"
-if [ -f "$NGINX_CONF" ]; then
-    warn "Nginx config already exists: $NGINX_CONF — not overwriting."
+# Main nginx server config (HTTP-only; substitutes port placeholders from template).
+NGINX_CONF_DEST="$CONFIG_DIR/nginx/lumos.conf"
+if [ -f "$NGINX_CONF_DEST" ]; then
+    warn "Nginx config already exists: $NGINX_CONF_DEST — not overwriting."
 else
     if [ -f "$NGINX_TEMPLATE" ]; then
-        PLACEHOLDER="${HOSTNAME_FQDN:-PLACEHOLDER_DOMAIN}"
         if [ "$DRY_RUN" -eq 1 ]; then
-            echo "[DRY]  install Nginx config from template: hostname=$PLACEHOLDER port=$PUBLIC_PORT internal=$INTERNAL_PORT"
+            echo "[DRY]  write $NGINX_CONF_DEST from template (port=$PUBLIC_PORT internal=$INTERNAL_PORT)"
         else
             sed \
-                -e "s|PLACEHOLDER_DOMAIN|${PLACEHOLDER}|g" \
                 -e "s|LUMOS_INTERNAL_PORT|${INTERNAL_PORT}|g" \
                 -e "s|LUMOS_PUBLIC_PORT|${PUBLIC_PORT}|g" \
-                "$NGINX_TEMPLATE" > "$NGINX_CONF"
-            ln -sf "$NGINX_CONF" /etc/nginx/sites-enabled/lumos
-            nginx -t && info "Nginx config test passed." || warn "Nginx config test failed — fix before starting."
+                "$NGINX_TEMPLATE" > "$NGINX_CONF_DEST"
+            chmod 0640 "$NGINX_CONF_DEST"
+            chown root:"$LUMOS_USER" "$NGINX_CONF_DEST"
+            info "Wrote $NGINX_CONF_DEST"
         fi
     else
-        warn "Nginx template not found: $NGINX_TEMPLATE"
+        warn "Nginx template not found: $NGINX_TEMPLATE — skipping nginx config."
     fi
 fi
 
-# ---- 6. Set up certbot and automated renewal ----
-info "Setting up certbot and certificate renewal..."
-if ! command -v certbot &>/dev/null; then
-    if [ "$DRY_RUN" -eq 1 ]; then
-        echo "[DRY]  apt-get install -y certbot"
-    else
-        DEBIAN_FRONTEND=noninteractive apt-get install -y certbot
-    fi
+# ---- 6. Write Docker Compose project file to /etc/lumos/ ----
+info "Writing Docker Compose project file..."
+COMPOSE_DEST="$CONFIG_DIR/docker-compose.yml"
+if [ -f "$COMPOSE_DEST" ]; then
+    warn "docker-compose.yml already exists: $COMPOSE_DEST — not overwriting."
 else
-    info "certbot already installed: $(certbot --version 2>&1)"
-fi
-
-# Create host-side symlink so certbot's webroot path (/var/www/certbot) resolves
-# to the actual directory served by the Docker container on port 80.
-if [ ! -L "/var/www/certbot" ] && [ ! -d "/var/www/certbot" ]; then
-    if [ -d "$ACME_WEBROOT" ]; then
+    if [ -f "$COMPOSE_TEMPLATE" ]; then
         if [ "$DRY_RUN" -eq 1 ]; then
-            echo "[DRY]  ln -s $ACME_WEBROOT /var/www/certbot"
+            echo "[DRY]  write $COMPOSE_DEST from template"
         else
-            mkdir -p /var/www
-            ln -s "$ACME_WEBROOT" /var/www/certbot
-            info "Created /var/www/certbot -> $ACME_WEBROOT"
+            cp "$COMPOSE_TEMPLATE" "$COMPOSE_DEST"
+            chmod 0640 "$COMPOSE_DEST"
+            chown root:"$LUMOS_USER" "$COMPOSE_DEST"
+            info "Wrote $COMPOSE_DEST"
         fi
     else
-        warn "ACME webroot not found: $ACME_WEBROOT"
-        warn "Create it and re-run, or use --acme-webroot to override."
+        warn "Docker Compose template not found: $COMPOSE_TEMPLATE — skipping."
     fi
-else
-    info "/var/www/certbot already exists — not overwriting."
-fi
-
-# Install systemd timer for automated renewal (every 12 hours; short-lived certs renew
-# when <1/3 of lifetime remains, i.e. after ~5 days for a 7-day cert).
-# Post-hook reloads nginx if running so the new cert takes effect immediately.
-if [ "$DRY_RUN" -ne 1 ]; then
-    # Restrict renewal to the LUMOS cert only (--cert-name).
-    # This timer owns only /etc/letsencrypt/live/$HOSTNAME_FQDN/ and does not
-    # affect any other certificate or existing service on this VPS.
-    cat > /etc/systemd/system/lumos-certbot-renew.service <<SVCEOF
-[Unit]
-Description=LUMOS certbot renewal for ${HOSTNAME_FQDN}
-After=network-online.target
-
-[Service]
-Type=oneshot
-ExecStart=/usr/bin/certbot renew --quiet --cert-name ${HOSTNAME_FQDN} \
-    --post-hook "systemctl is-active --quiet nginx && nginx -s reload || true"
-SVCEOF
-
-    cat > /etc/systemd/system/lumos-certbot-renew.timer <<'TIMEREOF'
-[Unit]
-Description=LUMOS certbot renewal check (twice daily)
-
-[Timer]
-OnCalendar=*-*-* 03:00:00
-OnCalendar=*-*-* 15:00:00
-RandomizedDelaySec=3600
-Persistent=true
-
-[Install]
-WantedBy=timers.target
-TIMEREOF
-
-    systemctl daemon-reload
-    systemctl enable lumos-certbot-renew.timer
-    systemctl start  lumos-certbot-renew.timer
-    info "Certbot renewal timer installed and enabled."
-else
-    echo "[DRY]  install lumos-certbot-renew.service + .timer"
 fi
 
 # ---- 7. Firewall: open public port ----
 info "Opening public port $PUBLIC_PORT in firewall..."
 if command -v ufw &>/dev/null && ufw status | grep -q "^Status: active"; then
-    run ufw allow "$PUBLIC_PORT/tcp" comment "LUMOS public application port"
+    run ufw allow "$PUBLIC_PORT/tcp" comment "LUMOS public application port (HTTP)"
     info "ufw: allowed $PUBLIC_PORT/tcp"
 elif command -v firewall-cmd &>/dev/null; then
     run firewall-cmd --permanent --add-port="${PUBLIC_PORT}/tcp" --zone=public
@@ -466,18 +410,19 @@ JSON
     chown root:root "$STATE_FILE"
 fi
 
-# ---- 14. Start nginx on port 5150 (cert already present) ----
-# nginx is configured to listen only on LUMOS_PUBLIC_PORT (not 80 or 443).
-# Start it now; it will return 502 until the first LUMOS Cloud deployment activates
-# /opt/lumos/current. That is expected and does not affect existing services.
-if [ "$DRY_RUN" -ne 1 ]; then
-    if nginx -t 2>/dev/null; then
-        systemctl enable nginx
-        systemctl start nginx && info "nginx started on port $PUBLIC_PORT." \
-            || warn "nginx failed to start — check: journalctl -u nginx"
-    else
-        warn "nginx config test failed — not starting. Fix the config before starting nginx."
-    fi
+# ---- 14. Start lumos-nginx Docker Compose container ----
+# nginx uses network_mode: host and listens on port $PUBLIC_PORT directly.
+# It will serve HTTP 502 until the first LUMOS Cloud deployment activates the backend.
+# That is expected and does not affect other services on this server.
+info "Starting lumos-nginx Docker Compose container..."
+if [ "$DRY_RUN" -eq 1 ]; then
+    echo "[DRY]  docker compose -p lumos -f $COMPOSE_DEST up -d"
+elif [ -f "$COMPOSE_DEST" ]; then
+    docker compose -p lumos -f "$COMPOSE_DEST" up -d \
+        && info "lumos-nginx container started on port $PUBLIC_PORT." \
+        || warn "Docker Compose start failed — check: docker compose -p lumos logs"
+else
+    warn "docker-compose.yml not found at $COMPOSE_DEST — skipping container start."
 fi
 
 echo ""
@@ -486,9 +431,8 @@ echo "  Bootstrap complete."
 [ "$DRY_RUN" -eq 1 ] && echo "  *** DRY RUN — no changes were made ***"
 echo ""
 echo "  NEXT STEPS:"
-echo "  1. Verify TLS certificate is valid and renewal timer is active:"
-echo "       systemctl status lumos-certbot-renew.timer"
-echo "       openssl x509 -noout -enddate -in /etc/letsencrypt/live/$HOSTNAME_FQDN/cert.pem"
+echo "  1. Verify lumos-nginx container is running:"
+echo "       docker ps --filter name=lumos-nginx"
 echo "  2. Run SQL Server provisioning commands (see above)"
 echo "  3. Apply EF Core migrations (see above)"
 echo "  4. Create /etc/lumos/cloud.env from deploy/ubuntu/config/cloud.env.example"
@@ -498,5 +442,9 @@ echo "  7. Run scripts/Setup-BrowserAuth.sh to create /etc/lumos/browser-auth.js
 echo "  8. Add GitHub Actions secrets: VPS_SSH_PRIVATE_KEY, VPS_SSH_KNOWN_HOSTS"
 echo "  9. Add GitHub Actions variables: VPS_HOST, VPS_SSH_PORT, VPS_DEPLOY_USER, LUMOS_PUBLIC_URL"
 echo " 10. Push first release tag: git tag v1.0.0 && git push origin v1.0.0"
-echo "     (nginx will start serving once deploy-helper.sh activates the first release)"
+echo "     (lumos-nginx returns 502 until deploy-helper.sh activates the first release)"
+echo " 11. To enable HTTPS later (no port changes needed):"
+echo "       Edit /etc/lumos/nginx/lumos.conf — add ssl_certificate, change listen to ssl"
+echo "       Edit /etc/lumos/production.json — set requireHttps=true, publicOrigin=https://..."
+echo "       docker compose -p lumos restart lumos-nginx"
 echo "============================================================"

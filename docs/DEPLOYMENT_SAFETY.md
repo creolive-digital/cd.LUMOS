@@ -15,12 +15,12 @@ The pipeline (`lumos-release-deploy.yml`) only:
 
 | Concern | Who | How |
 |---|---|---|
-| One-time provisioning | Owner | bootstrap.sh (run once — installs nginx, certbot, users, units) |
+| One-time provisioning | Owner | bootstrap.sh (run once — Docker Compose nginx, users, systemd unit) |
 | Recurring deployment | GitHub Actions | lumos-release-deploy.yml → deploy-helper.sh |
 | SQL Server provisioning | Owner | sqlcmd scripts (manual) |
 | EF Core migrations | Owner | dotnet ef (manual or conditional in helper) |
-| TLS certificate issuance | bootstrap.sh | certbot --webroot (uses existing Docker ACME webroot on port 80) |
-| TLS certificate renewal | systemd timer | lumos-certbot-renew.timer (twice daily, scoped to LUMOS cert only) |
+| HTTP proxy | bootstrap.sh | docker compose -p lumos up -d (starts lumos-nginx container) |
+| HTTPS upgrade path | Owner (future) | Add ssl_certificate to /etc/lumos/nginx/lumos.conf and restart container |
 | Secret creation | Owner | /etc/lumos/ files (manual) |
 
 ## Safe deploy-helper.sh design
@@ -40,7 +40,7 @@ The VPS-side deployment helper (`/opt/lumos/deploy-helper.sh`) is scoped to:
 11. **Readiness check** — waits up to 90s for `/health/ready` to return 200; rollback on failure
 12. **Database check** — explicit `GET /health/db` with owner auth; rollback on failure
 13. **Version verification** — `GET /health/status` with owner auth; fails and rolls back if endpoint unreachable, body empty, version unparseable, or version mismatches expected; never silently skips
-14. **Public HTTPS check** — `GET publicOrigin/health/live` from `--public-url` parameter or `production.json`; rollback on failure
+14. **Public endpoint check** — `GET publicOrigin/health/live` from `--public-url` parameter or `production.json`; rollback on failure (works for HTTP or HTTPS)
 15. **Prune old releases** — keeps last 5 releases; removes older versioned directories
 
 ## Fail-safe behavior
@@ -54,7 +54,7 @@ The VPS-side deployment helper (`/opt/lumos/deploy-helper.sh`) is scoped to:
 | `/health/db` returns non-200 | Automatic rollback to previous release |
 | `/health/status` unreachable or empty | Automatic rollback; never silently skips |
 | Version mismatch (`/health/status` ≠ expected) | Automatic rollback |
-| Public HTTPS check fails | Automatic rollback |
+| Public endpoint check fails | Automatic rollback |
 | Health check fails after deploy | Automatic rollback to previous release |
 | Concurrent deployment attempt | flock blocks; second attempt waits then runs |
 | cancel-in-progress: false in GH Actions | In-flight deployment finishes; next queued after |
@@ -67,9 +67,10 @@ The VPS-side deployment helper (`/opt/lumos/deploy-helper.sh`) is scoped to:
 | `/etc/lumos/production.json` | Never touched by pipeline | Config file |
 | `/etc/lumos/persistence.json` | Never touched by pipeline | DB config |
 | `/etc/lumos/browser-auth.json` | Never touched by pipeline | Browser credentials |
+| `/etc/lumos/nginx/` | Never touched by pipeline | Nginx container config (static) |
 | `/opt/lumos/releases/` | Newest 5 kept | Prune after each deployment |
 | SQL Server container | Never touched by pipeline | Owner manages separately |
-| Nginx configuration | Never touched by pipeline | Owner manages separately |
+| `lumos-nginx` Docker container | Never touched by pipeline | Managed by bootstrap / docker compose |
 | Firewall rules | Never touched by pipeline | Owner manages separately |
 
 ## Manual rollback
@@ -116,8 +117,14 @@ Adding a UFW deny rule for port 1433 does NOT protect it from Docker-forwarded t
 blocking at the Contabo network-layer firewall (customer portal) or removing the Docker port mapping
 would restrict external access. This is acknowledged as an infra security risk outside LUMOS scope.
 
-**LUMOS is unaffected:** LUMOS Kestrel binds `127.0.0.1:5140` (loopback only — not Docker-mapped).
-Nginx listens on `0.0.0.0:5150` (protected by UFW rule `ufw allow 5150/tcp` added by bootstrap).
+**LUMOS nginx uses `network_mode: host`** — the `lumos-nginx` container shares the host's network
+namespace entirely. It is NOT subject to Docker bridge networking or Docker port-mapping. It listens
+directly on the host's port 5150 (opened via `ufw allow 5150/tcp`) and proxies to Kestrel via
+`127.0.0.1:5140` on the host loopback — identical behaviour to a systemd nginx. The Docker/UFW
+bypass does not apply to LUMOS nginx; UFW INPUT rules govern port 5150 normally.
+
+**LUMOS Kestrel binds `127.0.0.1:5140`** (loopback only — not Docker-mapped, not externally
+reachable). The loopback security check in the application enforces this boundary at the app layer.
 
 ## Resource limits rationale
 
@@ -140,3 +147,31 @@ systemctl stop lumos-cloud
 # Verify stopped
 systemctl status lumos-cloud
 ```
+
+## HTTP-only initial deployment — known limitations
+
+The initial production deployment uses plain HTTP (`http://207.180.224.129:5150`). The following
+browser capabilities require a **secure context** (HTTPS or localhost) and are **unavailable** until
+HTTPS is enabled:
+
+| Feature | Status | Reason |
+|---|---|---|
+| Browser microphone (voice input) | Disabled | Requires secure context — `MediaDevices.getUserMedia` blocked on HTTP |
+| Wake-word detection | Disabled | Requires microphone access — same restriction |
+| PWA install prompt | Disabled | `beforeinstallprompt` does not fire over HTTP |
+| Service worker / offline caching | Disabled | Service workers require HTTPS or localhost |
+| `SameSite=None; Secure` cookies | Not applicable | Session cookies use `SameSite=Strict; Secure=false` over HTTP |
+
+**Security notice — session cookies over HTTP:**
+Session tokens are transmitted unencrypted over public HTTP. Do not transmit real credentials,
+private conversations, or sensitive data over the public endpoint until HTTPS is enabled. Use
+only for integration testing with non-sensitive data.
+
+**Path to HTTPS (no host port changes needed):**
+1. Obtain a TLS certificate (existing Let's Encrypt cert at `/etc/letsencrypt/live/207.180.224.129/` can be reused after renewal)
+2. Update `/etc/lumos/nginx/lumos.conf`: change `listen 5150;` to `listen 5150 ssl;` and add `ssl_certificate` / `ssl_certificate_key` directives
+3. Restart the container: `docker compose -p lumos restart lumos-nginx`
+4. Update `/etc/lumos/production.json`: change `publicOrigin` to `https://207.180.224.129:5150` and `requireHttps` to `true`
+5. Restart Kestrel: `systemctl restart lumos-cloud`
+
+Ports 5150 and 5140 do not change.
