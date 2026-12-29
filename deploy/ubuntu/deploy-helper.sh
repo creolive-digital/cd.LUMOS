@@ -175,8 +175,47 @@ find "$RELEASE_DIR" -type f -exec chmod 0640 {} +
 # Binary needs execute bit for the runtime user.
 [ -f "$RELEASE_DIR/Lumos.Cloud" ] && chmod 0750 "$RELEASE_DIR/Lumos.Cloud"
 
+# ---- Create un-fingerprinted dotnet.js alias ----
+# blazor.webassembly.{fingerprint}.js dynamically imports './dotnet.js' (without fingerprint).
+# The publish pipeline only produces dotnet.{fingerprint}.js; without this alias the WASM
+# platform fails to start with "Failed to fetch dynamically imported module: dotnet.js".
+FW_DIR="$RELEASE_DIR/wwwroot/_framework"
+if [ -d "$FW_DIR" ]; then
+    DOTNET_FP=$(find "$FW_DIR" -maxdepth 1 -name 'dotnet.*.js' ! -name '*.br' ! -name '*.gz' \
+        | grep -v native | grep -v runtime | sort | head -1)
+    if [ -n "$DOTNET_FP" ]; then
+        cp "$DOTNET_FP"       "$FW_DIR/dotnet.js"
+        cp "${DOTNET_FP}.br"  "$FW_DIR/dotnet.js.br"  2>/dev/null || true
+        cp "${DOTNET_FP}.gz"  "$FW_DIR/dotnet.js.gz"  2>/dev/null || true
+        info "Created dotnet.js alias from $(basename "$DOTNET_FP")"
+    else
+        info "Warning: could not find dotnet.{fingerprint}.js to alias"
+    fi
+fi
+
+# ---- Write a systemd drop-in with the real release-specific paths ----
+# The service unit uses /opt/lumos/current (a symlink) for config paths. BrowserCredentials.LoadFile
+# rejects paths that pass through a symlink ancestor, so LUMOS_MOBILE_WWW_ROOT must reference the
+# real release directory (not the symlink). A drop-in overrides just this variable per deployment.
+DROPIN_DIR="/etc/systemd/system/${SERVICE_NAME}.service.d"
+mkdir -p "$DROPIN_DIR"
+cat > "$DROPIN_DIR/release-paths.conf" << EOF
+[Service]
+# Real path to this release's wwwroot (avoids symlink-rejection in BrowserCredentials.LoadFile).
+Environment="LUMOS_MOBILE_WWW_ROOT=$RELEASE_DIR/wwwroot"
+EOF
+chmod 0644 "$DROPIN_DIR/release-paths.conf"
+info "Wrote systemd drop-in: LUMOS_MOBILE_WWW_ROOT=$RELEASE_DIR/wwwroot"
+
 # ---- Stop service and record previous release ----
-PREVIOUS_LINK=$(readlink -f "$CURRENT_LINK" 2>/dev/null || echo "")
+# Use [ -L ] to check whether the symlink EXISTS before calling readlink.
+# readlink -f on a non-existent path returns the path itself (exit 0 on GNU coreutils),
+# which would cause the rollback function to try ln -sfn current → current (circular).
+if [ -L "$CURRENT_LINK" ]; then
+    PREVIOUS_LINK=$(readlink -f "$CURRENT_LINK" 2>/dev/null || echo "")
+else
+    PREVIOUS_LINK=""
+fi
 
 if systemctl is-active --quiet "$SERVICE_NAME" 2>/dev/null; then
     info "Stopping $SERVICE_NAME..."
@@ -189,7 +228,7 @@ _rollback() {
     info "Rolling back..."
     systemctl stop "$SERVICE_NAME" 2>/dev/null || true
     if [ -n "$prev" ] && [ -d "$prev" ]; then
-        ln -Tfn "$prev" "$CURRENT_LINK" 2>/dev/null || ln -sfn "$prev" "$CURRENT_LINK"
+        ln -sfn "$prev" "$CURRENT_LINK"
         systemctl start "$SERVICE_NAME" || true
         info "Rollback complete: $(basename "$prev") is active."
     else
@@ -199,8 +238,10 @@ _rollback() {
 
 # ---- Activate release (atomic symlink update) ----
 info "Activating release $VERSION..."
-ln -Tfn "$RELEASE_DIR" "$CURRENT_LINK" \
-    || { ln -sfn "$RELEASE_DIR" "$CURRENT_LINK"; }
+# ln -sfn: -s=symlink -f=remove-existing -n=no-dereference (treats dest as normal file).
+# GNU ln also supports -T (treat dest as normal file always), but it is not portable;
+# -sfn achieves the same atomic-swap semantics and works on all Linux distributions.
+ln -sfn "$RELEASE_DIR" "$CURRENT_LINK"
 
 # ---- Start service ----
 info "Starting $SERVICE_NAME..."

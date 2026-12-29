@@ -20,4 +20,24 @@
     <ServiceWorker Include="wwwroot\service-worker.js" PublishedContent="wwwroot\service-worker.published.js" />
   </ItemGroup>
 
+  <!--
+    blazor.webassembly.{fingerprint}.js dynamically imports './dotnet.js' (without fingerprint).
+    The SDK fingerprints dotnet.js → dotnet.{fingerprint}.js but does not add an importmap entry,
+    so the boot fails unless we also publish an un-fingerprinted alias.
+  -->
+  <Target Name="CreateDotnetJsAlias" AfterTargets="Publish">
+    <ItemGroup>
+      <_DotnetFpJs Include="$(PublishDir)wwwroot/_framework/dotnet.*.js"
+                   Exclude="$(PublishDir)wwwroot/_framework/dotnet.native.*.js;$(PublishDir)wwwroot/_framework/dotnet.runtime.*.js;$(PublishDir)wwwroot/_framework/dotnet.js" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_DotnetFpJs)"
+          DestinationFiles="$(PublishDir)wwwroot/_framework/dotnet.js"
+          Condition="'@(_DotnetFpJs)' != ''"
+          OverwriteReadOnlyFiles="true" />
+    <Copy SourceFiles="@(_DotnetFpJs->'%(Identity).br')"
+          DestinationFiles="$(PublishDir)wwwroot/_framework/dotnet.js.br"
+          Condition="Exists('@(_DotnetFpJs-&gt;'%(Identity).br')')"
+          OverwriteReadOnlyFiles="true" />
+  </Target>
+
 </Project>

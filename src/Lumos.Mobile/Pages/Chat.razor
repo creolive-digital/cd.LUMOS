@@ -81,15 +81,6 @@
             </div>
 
             <div class="chat-composer-wrap">
-                @if (_enableTools)
-                {
-                    <div class="tool-opt-in">
-                        <label class="toggle-row">
-                            <span><strong>Device tools</strong><small>list_connected_devices, system_ping</small></span>
-                            <input type="checkbox" @bind="_enableTools" disabled="@(Conversation.Phase == ConversationPhase.Sending)" />
-                        </label>
-                    </div>
-                }
                 <div class="chat-composer">
                     <label class="sr-only" for="message-input">Message to LUMOS</label>
                     <textarea id="message-input" rows="1"
@@ -111,9 +102,9 @@
                 <div class="composer-hint">
                     <label class="tool-toggle-label">
                         <input type="checkbox" @bind="_enableTools"
-                               disabled="true"
+                               disabled="@(Conversation.Phase == ConversationPhase.Sending)"
                                aria-label="Enable device tools (list_connected_devices, system_ping)" />
-                        Device tools unavailable pending execution evidence
+                        Enable device tools <small>(system_ping, list_connected_devices)</small>
                     </label>
                 </div>
             </div>

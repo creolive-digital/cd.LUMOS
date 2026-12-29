@@ -46,10 +46,14 @@ internal sealed class BrowserCredentials
             if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path)) return null;
             var full = Path.GetFullPath(path);
             if (Path.GetFileName(full) != "browser-auth.json") return null;
-            if (publicRoot is not null && (full.Equals(Path.GetFullPath(publicRoot), StringComparison.OrdinalIgnoreCase)
-                || full.StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(publicRoot)) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))) return null;
-            if (publicRoot is not null)
-                for (var dir = new DirectoryInfo(Path.GetFullPath(publicRoot)); dir is not null; dir = dir.Parent)
+            // Resolve the real path of publicRoot before comparison and symlink checks.
+            // Deployment symlinks (e.g. /opt/lumos/current → /opt/lumos/releases/X.Y.Z)
+            // appear as ReparsePoint ancestors and would otherwise cause false rejections.
+            var realPublicRoot = publicRoot is not null ? ResolveRealPath(publicRoot) : null;
+            if (realPublicRoot is not null && (full.Equals(Path.GetFullPath(realPublicRoot), StringComparison.OrdinalIgnoreCase)
+                || full.StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(realPublicRoot)) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))) return null;
+            if (realPublicRoot is not null)
+                for (var dir = new DirectoryInfo(Path.GetFullPath(realPublicRoot)); dir is not null; dir = dir.Parent)
                     if ((dir.Attributes & FileAttributes.ReparsePoint) != 0) return null;
             for (var dir = new DirectoryInfo(Path.GetDirectoryName(full)!); dir is not null; dir = dir.Parent)
                 if ((dir.Attributes & FileAttributes.ReparsePoint) != 0) return null;
@@ -57,6 +61,39 @@ internal sealed class BrowserCredentials
             return Load(Path.GetDirectoryName(full)!);
         }
         catch { return null; }
+    }
+
+    /// <summary>
+    /// Resolves each path component through one level of symlink so that system-managed
+    /// deployment symlinks (e.g. /opt/lumos/current → /opt/lumos/releases/X.Y.Z) are
+    /// followed before the symlink-in-ancestry security check runs.
+    /// </summary>
+    private static string ResolveRealPath(string path)
+    {
+        try
+        {
+            var full = Path.GetFullPath(path);
+            var root = Path.GetPathRoot(full) ?? string.Empty;
+            var current = root;
+            foreach (var part in full[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+            {
+                current = Path.Combine(current, part);
+                // Resolve one level of symlink for each component (directory or file).
+                var di = new DirectoryInfo(current);
+                if (di.Exists && di.LinkTarget is { } dirTarget)
+                    current = Path.IsPathRooted(dirTarget) ? dirTarget
+                        : Path.GetFullPath(dirTarget, Path.GetDirectoryName(current)!);
+                else
+                {
+                    var fi = new FileInfo(current);
+                    if (fi.Exists && fi.LinkTarget is { } fileTarget)
+                        current = Path.IsPathRooted(fileTarget) ? fileTarget
+                            : Path.GetFullPath(fileTarget, Path.GetDirectoryName(current)!);
+                }
+            }
+            return current;
+        }
+        catch { return path; }
     }
 
     /// <summary>Hashes a password for saving. Caller writes the JSON config file.</summary>

@@ -37,6 +37,14 @@ public sealed record PersistenceConfiguration
     [JsonPropertyName("backupDirectory")]
     public string BackupDirectory { get; init; } = "{userDataDir}/backups";
 
+    /// <summary>
+    /// Whether to automatically apply pending EF Core migrations on startup.
+    /// The app always migrates when persistence is configured; this field exists
+    /// for compatibility with deployment configs that set it explicitly.
+    /// </summary>
+    [JsonPropertyName("autoMigrate")]
+    public bool AutoMigrate { get; init; } = true;
+
     /// <summary>Resolves {userDataDir} to the LUMOS application data directory outside the repository.</summary>
     public static string ResolveUserDataDir()
         => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LUMOS");

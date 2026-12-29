@@ -13,7 +13,11 @@
             <a class="feature-note" href="/avatars"><span class="section-icon"><Icon Name="user" /></span><div><strong>Make it feel like you</strong><p>Choose your LUMOS avatar</p></div><Icon Name="arrow" /></a>
             <a class="feature-note" href="/approvals"><span class="section-icon"><Icon Name="shield" /></span><div><strong>Always in your control</strong><p>Approvals stay with the owner</p></div><Icon Name="arrow" /></a>
         </div>
-        <div class="local-note"><span class="status-dot"></span><p>You're exploring the local interface.<br />Secure sign-in and live features are not connected.</p></div>
+        <AuthorizeView>
+            <NotAuthorized>
+                <div class="local-note"><span class="status-dot"></span><p>You're exploring the local interface.<br /><a href="/login">Sign in</a> to connect to your personal AI.</p></div>
+            </NotAuthorized>
+        </AuthorizeView>
     </div>
     <section class="assistant-panel panel" aria-label="LUMOS assistant portrait preview">
         <div class="portrait-topline"><span class="eyebrow">LUMOS</span><a href="/avatars" class="portrait-change">Change avatar <Icon Name="user" /></a></div>

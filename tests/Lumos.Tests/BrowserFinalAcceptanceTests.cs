@@ -87,6 +87,38 @@ public sealed class BrowserFinalAcceptanceTests
             Assert.Equal(i==0 ? HttpStatusCode.OK : HttpStatusCode.Forbidden,response.StatusCode);
         }
     }
+    /// <summary>Pre-compressed brotli variants are served for _framework requests when Accept-Encoding: br is advertised.</summary>
+    [Fact]
+    public async Task BrotliPrecompressedFrameworkFilesAreServed()
+    {
+        var tmp = Path.Combine(Path.GetTempPath(), "lumos-brotli-" + Guid.NewGuid());
+        var fw = Path.Combine(tmp, "_framework");
+        Directory.CreateDirectory(fw);
+        var raw = new byte[] { 0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00 }; // wasm magic
+        var compressed = new byte[] { 0xAB, 0xCD, 0xEF }; // synthetic .br payload
+        File.WriteAllBytes(Path.Combine(fw, "test.wasm"), raw);
+        File.WriteAllBytes(Path.Combine(fw, "test.wasm.br"), compressed);
+        try
+        {
+            await using var host = await LocalTestHost.StartAsync(browserCredentials: Credentials(), mobileWwwRoot: tmp);
+            using var client = host.AnonymousClient();
+            // Accept-Encoding: br → pre-compressed brotli variant
+            using var brReq = new HttpRequestMessage(HttpMethod.Get, "/_framework/test.wasm");
+            brReq.Headers.TryAddWithoutValidation("Accept-Encoding", "br");
+            using var brResp = await client.SendAsync(brReq, host.Deadline.Token);
+            Assert.Equal(HttpStatusCode.OK, brResp.StatusCode);
+            Assert.Equal("application/wasm", brResp.Content.Headers.ContentType?.MediaType);
+            Assert.Contains("br", brResp.Content.Headers.ContentEncoding);
+            Assert.Equal(compressed, await brResp.Content.ReadAsByteArrayAsync(host.Deadline.Token));
+            // No Accept-Encoding: br → uncompressed file via UseStaticFiles
+            using var plain = await client.GetAsync("/_framework/test.wasm", host.Deadline.Token);
+            Assert.Equal(HttpStatusCode.OK, plain.StatusCode);
+            Assert.DoesNotContain("br", plain.Content.Headers.ContentEncoding);
+            Assert.Equal(raw, await plain.Content.ReadAsByteArrayAsync(host.Deadline.Token));
+        }
+        finally { Directory.Delete(tmp, recursive: true); }
+    }
+
     /// <summary>Idle boundary, absolute expiry despite access, and explicit revocation fail closed.</summary>
     [Fact]
     public void SessionExpiryAndRevocation()

@@ -10,6 +10,7 @@ using Lumos.Persistence.Search;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.FileProviders;
 
 namespace Lumos.Cloud;
@@ -262,6 +263,44 @@ internal static class CloudApplication
         if (mobileWwwRoot is not null && Directory.Exists(mobileWwwRoot))
         {
             var provider = new PhysicalFileProvider(mobileWwwRoot);
+            // Serve pre-compressed brotli/gzip variants for _framework/** when the client supports it.
+            // Blazor WASM publishes *.wasm.br alongside *.wasm; this reduces the first-load
+            // framework download from ~17 MB to ~5 MB without altering the uncompressed path.
+            var ctProvider = new FileExtensionContentTypeProvider();
+            if (!ctProvider.Mappings.ContainsKey(".wasm")) ctProvider.Mappings[".wasm"] = "application/wasm";
+            app.Use(async (ctx, next) =>
+            {
+                if (ctx.Request.Method == HttpMethods.Get &&
+                    ctx.Request.Path.StartsWithSegments("/_framework"))
+                {
+                    var accept = ctx.Request.Headers.AcceptEncoding.ToString();
+                    var path = ctx.Request.Path.Value ?? string.Empty;
+                    IFileInfo? fi = null;
+                    string? encoding = null;
+                    if (accept.Contains("br", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var candidate = provider.GetFileInfo(path + ".br");
+                        if (candidate.Exists) { fi = candidate; encoding = "br"; }
+                    }
+                    if (encoding is null && accept.Contains("gzip", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var candidate = provider.GetFileInfo(path + ".gz");
+                        if (candidate.Exists) { fi = candidate; encoding = "gzip"; }
+                    }
+                    if (fi is not null && encoding is not null)
+                    {
+                        ctProvider.TryGetContentType(path, out var ct);
+                        ctx.Response.Headers.ContentEncoding = encoding;
+                        ctx.Response.Headers.Vary = "Accept-Encoding";
+                        ctx.Response.ContentType = ct ?? "application/octet-stream";
+                        ctx.Response.ContentLength = fi.Length;
+                        using var stream = fi.CreateReadStream();
+                        await stream.CopyToAsync(ctx.Response.Body, ctx.RequestAborted);
+                        return;
+                    }
+                }
+                await next(ctx);
+            });
             app.UseStaticFiles(new StaticFileOptions { FileProvider = provider });
         }
         app.UseWebSockets();

@@ -139,7 +139,7 @@ if (-not $Expect502) {
 # /api/browser/antiforgery returns 503 (browser auth not configured) or 200 (configured).
 # This test does NOT send any password or token — it only checks the endpoint exists.
 if (-not $Expect502) {
-    $r = Test-Endpoint -Url "$baseUri/api/browser/antiforgery" -ExpectedCodes @(200, 503) -Label "GET /api/browser/antiforgery (503=not configured, 200=configured)"
+    $r = Test-Endpoint -Url "$baseUri/api/browser/antiforgery" -ExpectedCodes @(200, 403, 503) -Label "GET /api/browser/antiforgery (403=HTTP-restricted, 503=not configured, 200=configured)"
     if ($r) { $pass++ } else { $fail++ }
     $results += [pscustomobject]@{ Endpoint = "/api/browser/antiforgery"; Pass = $r }
 
