@@ -1,51 +1,29 @@
 # LUMOS Cloud — Nginx reverse proxy configuration template
 # Placeholders replaced by bootstrap.sh:
-#   PLACEHOLDER_DOMAIN   → actual hostname (e.g. 207-180-224-129.sslip.io)
+#   PLACEHOLDER_DOMAIN   → actual hostname or bare IP (e.g. 207.180.224.129)
 #   LUMOS_INTERNAL_PORT  → Kestrel loopback port (e.g. 5140)
 #   LUMOS_PUBLIC_PORT    → public TLS port (e.g. 5150)
 #
-# Two variants:
-#   Variant A: Custom-port HTTPS (IP-based sslip.io or domain — recommended)
-#   Variant B: HTTP-only staging (SSH tunnel only; NOT for real data)
+# This config listens ONLY on LUMOS_PUBLIC_PORT (HTTPS).
+# It does NOT define a port-80 server block. Port 80 is reserved for other
+# services on this VPS. ACME challenge is served by the existing port-80 service.
 #
 # NEVER expose the internal Kestrel port (LUMOS_INTERNAL_PORT) directly.
 # NEVER open SQL Server port 1433 to the internet.
+#
+# WebSocket upgrade map (bootstrap.sh installs to /etc/nginx/conf.d/lumos-upgrade.conf):
+#   map $http_upgrade $connection_upgrade {
+#       default upgrade;
+#       ''      close;
+#   }
 
-# ============================================================
-# VARIANT A: HTTPS on custom public port (IP-based or domain)
-# Works with sslip.io hostname: 207-180-224-129.sslip.io
-# ============================================================
-
-# WebSocket upgrade map — add to nginx.conf http block if not present:
-# map $http_upgrade $connection_upgrade {
-#     default upgrade;
-#     ''      close;
-# }
-
-# HTTP → HTTPS redirect on port 80 (preserves Let's Encrypt ACME challenge)
-server {
-    listen 80;
-    listen [::]:80;
-    server_name PLACEHOLDER_DOMAIN;
-
-    # Let's Encrypt ACME challenge (must be reachable on port 80)
-    location /.well-known/acme-challenge/ {
-        root /var/www/certbot;
-        default_type "text/plain";
-    }
-
-    location / {
-        return 301 https://$host:LUMOS_PUBLIC_PORT$request_uri;
-    }
-}
-
-# HTTPS listener on LUMOS_PUBLIC_PORT (not 443, to avoid conflicts with existing sites)
+# HTTPS listener on LUMOS_PUBLIC_PORT (not 443 — avoids conflicts with existing services)
 server {
     listen LUMOS_PUBLIC_PORT ssl;
     listen [::]:LUMOS_PUBLIC_PORT ssl;
     server_name PLACEHOLDER_DOMAIN;
 
-    # TLS certificate (from Let's Encrypt via certbot --nginx -d PLACEHOLDER_DOMAIN)
+    # TLS certificate (from Let's Encrypt via certbot webroot renewal)
     ssl_certificate     /etc/letsencrypt/live/PLACEHOLDER_DOMAIN/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/PLACEHOLDER_DOMAIN/privkey.pem;
     ssl_trusted_certificate /etc/letsencrypt/live/PLACEHOLDER_DOMAIN/chain.pem;
@@ -66,7 +44,8 @@ server {
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Frame-Options "DENY" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-    # CSP: 'wasm-unsafe-eval' required for Blazor WASM; connect-src allows WebSocket
+    # CSP: 'wasm-unsafe-eval' required for Blazor WASM; connect-src allows WebSocket.
+    # For bare-IP origin the wss:// entry uses the IP directly.
     add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' wss://PLACEHOLDER_DOMAIN:LUMOS_PUBLIC_PORT; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';" always;
 
     # Request limits
@@ -108,24 +87,12 @@ server {
     }
 }
 
-
 # ============================================================
-# VARIANT B: HTTP-only staging (SSH tunnel; NOT for real data)
+# ACME challenge renewal note
 # ============================================================
-# Access only via: ssh -L 8081:127.0.0.1:8081 user@vps
-# Then: http://127.0.0.1:8081
-# NEVER expose to the public internet.
-#
-# server {
-#     listen 8081;
-#     server_name 127.0.0.1 localhost;
-#
-#     location / {
-#         proxy_pass http://127.0.0.1:LUMOS_INTERNAL_PORT;
-#         proxy_http_version 1.1;
-#         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-#         proxy_set_header Host $host;
-#         proxy_set_header Upgrade $http_upgrade;
-#         proxy_set_header Connection $connection_upgrade;
-#     }
-# }
+# Port 80 is NOT managed by LUMOS nginx. Certificate renewal uses the
+# existing port-80 service (a Docker container whose nginx mounts the
+# ACME webroot at /opt/cd-player-api/services/backend/acme-webroot).
+# The host symlink /var/www/certbot -> /opt/cd-player-api/services/backend/acme-webroot
+# allows certbot's webroot authenticator to write challenge files there.
+# bootstrap.sh creates this symlink and installs a renewal systemd timer.

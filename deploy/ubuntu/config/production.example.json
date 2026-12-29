@@ -1,5 +1,5 @@
 {
-  "publicOrigin": "https://207-180-224-129.sslip.io:5150",
+  "publicOrigin": "https://207.180.224.129:5150",
   "trustedProxies": "127.0.0.1",
   "internalPort": 5140,
   "browserPort": 0,

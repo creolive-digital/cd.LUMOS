@@ -77,14 +77,25 @@ Existing Let's Encrypt certificates on this server:
 | `chemtrack.lk` | 2027-03-12 17:23:26 UTC |
 
 **Key finding:** A TLS certificate for the bare IP `207.180.224.129` already exists at
-`/etc/letsencrypt/live/207.180.224.129/`. This was obtained via ZeroSSL ACME
-(Let's Encrypt does not issue bare-IP certs; this directory is certbot-managed, but
-was obtained against the ZeroSSL ACME server).
+`/etc/letsencrypt/live/207.180.224.129/`. Issuer confirmed as **Let's Encrypt** (`C=US, O=Let's Encrypt, CN=YE1`).
+Let's Encrypt supports bare-IP certificates via http-01 + webroot (RFC 8738). No ZeroSSL account is needed.
+
+The certificate uses the Let's Encrypt **short-lived profile** (7-day cert, `preferred_profile = shortlived`).
 
 **This certificate expires in 5 days (2027-01-03).** It must be renewed before LUMOS
 deployment, or the HTTPS check will fail on day 1.
 
-sslip.io DNS resolves correctly: `207-180-224-129.sslip.io → 207.180.224.129` ✓
+**Certbot is NOT installed** on the VPS host — `certbot --version` fails. Renewal is not automated
+(no cron job or systemd timer exists for this cert). **Bootstrap installs certbot and sets up an automated
+renewal timer scoped to the LUMOS cert only.**
+
+**Renewal mechanism (no blockers):** The Docker container `cd-player-apk-download` already serves
+`/.well-known/acme-challenge/` on port 80 from host path
+`/opt/cd-player-api/services/backend/acme-webroot`. Bootstrap creates a symlink
+`/var/www/certbot → /opt/cd-player-api/services/backend/acme-webroot` so certbot can write challenge
+files there. This reuses the existing Docker infrastructure with zero modifications to containers or port 80.
+
+sslip.io DNS resolves correctly: `207-180-224-129.sslip.io → 207.180.224.129` ✓ (not needed for Option A)
 
 ---
 
@@ -136,27 +147,32 @@ Nginx is **not installed** as a system service.
 
 ## Security Warnings
 
-### 1. SQL Server Port 1433 is Publicly Exposed
+### 1. SQL Server Port 1433 is Publicly Exposed (acknowledged — outside LUMOS scope)
 
-The ufw firewall has `1433/tcp ALLOW IN Anywhere` — SQL Server is reachable from the
-public internet. This contradicts the LUMOS security constraint that SQL Server must
-remain private (loopback/internal only).
+The ufw firewall has `1433/tcp ALLOW IN Anywhere`, and Docker bypasses UFW entirely for
+forwarded connections: the `DOCKER-USER` iptables chain is empty, and Docker uses DNAT
+(`tcp dpt:1433 → 172.20.0.2:1433`) in the NAT table, which bypasses UFW INPUT rules.
+Port 1433 is effectively publicly reachable regardless of UFW rules.
 
-**This must be fixed before LUMOS deployment.** The rule to remove or restrict:
-```
-1433/tcp ALLOW IN Anywhere  # SQL Server - public
-```
-Only the IP-restricted rule `1433/tcp ALLOW IN 124.43.28.193` should remain
-(or no public 1433 rule at all — Docker exposes it on 0.0.0.0, but ufw should block it).
+**Owner decision (2026-12-29):** Keep port 1433 and all existing firewall rules unchanged.
+Do not restart or reconfigure `creolive-sql2025`. Acknowledged as an infrastructure security
+risk outside the LUMOS deployment scope. LUMOS will provision only a separate database on the
+existing instance; bootstrap.sh does not modify SQL Server or firewall rules.
 
-**Action required:** Owner must decide whether to remove the public 1433 rule.
-Bootstrap.sh will not modify existing firewall rules; the owner must handle this manually.
+LUMOS uses `Encrypt=true;TrustServerCertificate=true` (Docker SQL Server uses a self-signed cert).
 
 ### 2. TLS Certificate Expires in 5 Days
 
 The existing `/etc/letsencrypt/live/207.180.224.129/` certificate expires 2027-01-03.
-Bootstrap must renew it (or obtain a new cert for sslip.io) before LUMOS
-deployment so the public HTTPS check in deploy-helper.sh passes.
+Bootstrap installs certbot and sets up an automated renewal timer restricted to this cert
+(`--cert-name 207.180.224.129`). The timer will renew it via the existing Docker webroot.
+No changes to Docker containers, port 80, or existing nginx configs are needed.
+
+### 3. Certbot Not Installed — Renewal Not Automated Until Bootstrap
+
+Certbot is not installed on the VPS host, and no cron/timer exists for the cert at
+`/etc/letsencrypt/live/207.180.224.129/`. **Bootstrap.sh installs certbot and creates the renewal
+timer.** Until bootstrap runs, the cert will expire without automated renewal.
 
 ---
 
@@ -164,119 +180,91 @@ deployment so the public HTTPS check in deploy-helper.sh passes.
 
 ### Prerequisites (owner action before bootstrap)
 
-1. **Fix SQL Server firewall exposure** (strongly recommended before any deployment):
-   ```bash
-   # On VPS as root — remove the public 1433 rule:
-   ufw delete allow 1433/tcp
-   # OR restrict to specific IP only:
-   # ufw allow from 124.43.28.193 to any port 1433 proto tcp
-   ufw status verbose  # verify 1433 is no longer world-accessible
-   ```
-   The LUMOS bootstrap will not touch existing firewall rules.
-
-2. **Choose TLS approach**:
-
-   **Option A — Reuse and renew existing bare-IP cert** (simplest — cert already issued):
-   ```bash
-   # On VPS as root:
-   certbot renew --cert-name 207.180.224.129
-   ```
-   - Cert path: `/etc/letsencrypt/live/207.180.224.129/fullchain.pem`
-   - Use `--hostname 207.180.224.129` in bootstrap
-   - Set `publicOrigin: https://207.180.224.129:5150` in production.json
-
-   **Option B — Use sslip.io** (new cert, DNS-based, no renewal needed immediately):
-   - sslip.io DNS resolves correctly ✓
-   - After Nginx is installed: `certbot --nginx -d 207-180-224-129.sslip.io`
-   - Use `--hostname 207-180-224-129.sslip.io` in bootstrap
-   - Set `publicOrigin: https://207-180-224-129.sslip.io:5150` in production.json
-
-3. **Generate the GitHub Actions deploy SSH keypair** (outside the server):
+1. **Generate the GitHub Actions deploy SSH keypair** (outside the server, one-time):
    ```powershell
    # On your Windows machine — generates ED25519 keypair for GitHub Actions
    ssh-keygen -t ed25519 -C "lumos-github-deploy" `
      -f "$env:USERPROFILE\.ssh\lumos_deploy_key" -N ""
-   # Print the public key to pass to bootstrap:
+   # Print the public key — pass it to bootstrap via --deploy-pubkey:
    Get-Content "$env:USERPROFILE\.ssh\lumos_deploy_key.pub"
-   # Add the private key content to GitHub Actions secret VPS_SSH_PRIVATE_KEY
-   # (do not print it here — copy it via the file manager or clipboard)
+   # Keep the private key file for adding to GitHub Actions secrets (do not print it)
    ```
 
 ### Bootstrap Invocation (one-time, run as root on VPS)
 
+Bootstrap handles: nginx install and isolation, certbot install and renewal timer, users, directory
+structure, systemd unit, deploy-state, and nginx configuration. No manual nginx/certbot steps needed.
+
 ```bash
 # Upload bootstrap.sh to VPS first (from Windows):
-scp deploy/ubuntu/bootstrap.sh creolive-srv:/tmp/
+scp -i F:\My\sssh\id_rsa deploy/ubuntu/bootstrap.sh root@207.180.224.129:/tmp/
 
-# Then on VPS as root — replace placeholders with actual values:
+# On VPS as root — replace the deploy pubkey placeholder:
 bash /tmp/bootstrap.sh \
   --hostname 207.180.224.129 \
-  --public-port 5150 \
-  --internal-port 5140 \
-  --deploy-pubkey "ssh-ed25519 AAAA...your-key-here... lumos-github-deploy" \
-  --db-name LUMOS \
-  --db-user lumos_app
+  --acme-webroot /opt/cd-player-api/services/backend/acme-webroot \
+  --deploy-pubkey "ssh-ed25519 AAAA...your-key-here... lumos-github-deploy"
 ```
 
-This will:
-- Create `lumos` and `lumos-deploy` users
-- Create `/opt/lumos/releases`, `/opt/lumos/current` symlink structure
+Bootstrap will:
+- Install nginx (stop immediately, remove default site, add WebSocket map, configure LUMOS site on 5150 only)
+- Install certbot, symlink `/var/www/certbot → $ACME_WEBROOT`, install renewal systemd timer
+- Create `lumos` and `lumos-deploy` users; add `lumos-deploy`'s authorized key with `restrict` prefix
+- Create `/opt/lumos/{releases,shared,current}` structure
 - Install `deploy-helper.sh` at `/opt/lumos/deploy-helper.sh` (root:root 0750)
-- Create the sudoers rule for `lumos-deploy`
-- Write `/etc/lumos/production.json` and `/etc/lumos/cloud.env` (templates — owner fills in tokens)
-- Write the systemd `lumos-cloud.service` unit
+- Create sudoers rule for `lumos-deploy` → `deploy-helper.sh`
+- Write `/etc/lumos/production.json` and `/etc/lumos/cloud.env` templates (owner fills in tokens)
+- Write systemd `lumos-cloud.service` with correct resource limits (MemoryMax=750M)
+- Run `ufw allow 5150/tcp` and open the Nginx HTTPS port
+- Run `certbot renew --cert-name 207.180.224.129` to refresh the near-expiry cert
 - Record port allocation in `/etc/lumos/deploy-state.json`
-- **Not** open firewall rules, install Nginx, provision the database, or run the service
+- Start nginx (after `nginx -t`)
+
+Does NOT: modify Docker containers, touch ports 80/443/1433, restart existing services, or provision the database.
 
 ### After Bootstrap (owner actions)
 
-1. **Install and configure Nginx** for port 5150:
-   ```bash
-   apt-get install nginx
-   # Configure using deploy/ubuntu/nginx/lumos-cloud.nginx.conf.template
-   # (replace PLACEHOLDER_DOMAIN and LUMOS_PUBLIC_PORT)
-   nginx -t && systemctl enable nginx && systemctl start nginx
-   ```
-
-2. **Obtain / renew TLS cert** (choose Option A or B above)
-
-3. **Configure cloud.env** — fill in actual token values in `/etc/lumos/cloud.env`:
+1. **Configure cloud.env** — fill in actual token values in `/etc/lumos/cloud.env`:
    - `LUMOS_OWNER_TOKEN`
    - `LUMOS_DEVICE_TOKENS`
    - `LUMOS_GEMINI_CONFIG`
    - `LUMOS_CONVERSATION_CONFIG`
 
-4. **Apply EF Core migrations** to the SQL Server database:
-   ```bash
-   # Requires .NET SDK on the build machine, not the VPS
-   # Run from development machine with connection string to VPS SQL Server:
-   LUMOS_EF_PROVIDER=sqlserver \
-   LUMOS_DB_CONFIG=/path/to/db.json \
-   dotnet ef database update --project src/Lumos.Persistence --startup-project src/Lumos.Cloud
+2. **Provision the LUMOS database** in SQL Server (`creolive-sql2025`):
+   ```sql
+   -- Run once as SQL Server sa (from dev machine via sqlcmd or SSMS)
+   CREATE DATABASE LUMOS;
+   CREATE LOGIN lumos_app WITH PASSWORD='<strong-password>';
+   USE LUMOS;
+   CREATE USER lumos_app FOR LOGIN lumos_app;
+   ALTER ROLE db_owner ADD MEMBER lumos_app;
    ```
 
-5. **Open firewall port 5150**:
-   ```bash
-   ufw allow 5150/tcp  # LUMOS public HTTPS
-   ufw status verbose   # confirm
+3. **Apply EF Core migrations** (from dev machine, not VPS):
+   ```powershell
+   # dev machine — requires .NET SDK
+   dotnet ef database update `
+     --project src/Lumos.Persistence `
+     --startup-project src/Lumos.Cloud
    ```
 
-6. **Add GitHub Actions secrets and variables**:
+4. **Add GitHub Actions secrets and variables**:
 
    | Key | Type | Value |
    |---|---|---|
-   | `VPS_SSH_PRIVATE_KEY` | Secret | Contents of `lumos_deploy_key` (private) |
+   | `VPS_SSH_PRIVATE_KEY` | Secret | Contents of `lumos_deploy_key` (private key file) |
    | `VPS_SSH_KNOWN_HOSTS` | Secret | Output of `ssh-keyscan -H 207.180.224.129` |
    | `VPS_HOST` | Variable | `207.180.224.129` |
    | `VPS_SSH_PORT` | Variable | `22` |
    | `VPS_DEPLOY_USER` | Variable | `lumos-deploy` |
    | `LUMOS_PUBLIC_URL` | Variable | `https://207.180.224.129:5150` |
 
-7. **First deployment** — push a stable version tag:
+5. **First deployment** — push a stable version tag:
    ```bash
    git tag v1.0.0
    git push origin v1.0.0
    ```
+   GitHub Actions CI/CD pipeline triggers on version tags, builds, deploys via deploy-helper.sh.
 
 ---
 
@@ -300,10 +288,12 @@ This will:
 | Port 5140 available | ✓ |
 | Docker 29.1.3 running | ✓ |
 | SQL Server 2025 container running | ✓ (8 weeks uptime) |
-| Nginx | ✗ Not installed — must install |
-| TLS cert for 207.180.224.129 | ⚠ Exists but expires 2027-01-03 — renew first |
-| SQL Server port 1433 | ⚠ Publicly exposed — owner must restrict |
+| Nginx | ✗ Not installed — bootstrap installs and isolates it |
+| TLS cert for 207.180.224.129 (Let's Encrypt) | ⚠ Exists, expires 2027-01-03 — bootstrap renews |
+| Certbot installed | ✗ Not installed — bootstrap installs |
+| Certbot renewal timer | ✗ None — bootstrap creates systemd timer |
+| ACME webroot | ✓ Docker container serves /.well-known/acme-challenge/ on port 80 |
+| SQL Server port 1433 | ⚠ Publicly exposed — acknowledged as infra risk, outside LUMOS scope |
 | LUMOS prior installation | None — clean slate |
 | `lumos` user | Does not exist — bootstrap will create |
-| sslip.io DNS | ✓ Resolves correctly |
 | bootstrap.sh run | Not yet |

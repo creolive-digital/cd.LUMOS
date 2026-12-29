@@ -69,8 +69,15 @@ TimeoutStopSec=30s
 TimeoutStartSec=60s
 
 # Resource limits
+# MemoryHigh: soft limit — triggers GC pressure before hard cap.
+# MemoryMax:  hard cap — OOM kills the service before the kernel kills other apps.
+# SQL Server on this VPS uses ~4.8 GB; only ~1.4 GB is available for all other services.
+# Keep LUMOS within 750 MB to leave headroom for the kernel, journald and other apps.
 LimitNOFILE=65536
-MemoryMax=1G
+MemoryHigh=512M
+MemoryMax=750M
+MemorySwapMax=0
+CPUQuota=200%
 
 [Install]
 WantedBy=multi-user.target

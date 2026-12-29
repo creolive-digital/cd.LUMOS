@@ -15,11 +15,12 @@ The pipeline (`lumos-release-deploy.yml`) only:
 
 | Concern | Who | How |
 |---|---|---|
-| One-time provisioning | Owner | bootstrap.sh (run once) |
+| One-time provisioning | Owner | bootstrap.sh (run once — installs nginx, certbot, users, units) |
 | Recurring deployment | GitHub Actions | lumos-release-deploy.yml → deploy-helper.sh |
 | SQL Server provisioning | Owner | sqlcmd scripts (manual) |
 | EF Core migrations | Owner | dotnet ef (manual or conditional in helper) |
-| TLS certificate issuance | Owner | certbot (manual) |
+| TLS certificate issuance | bootstrap.sh | certbot --webroot (uses existing Docker ACME webroot on port 80) |
+| TLS certificate renewal | systemd timer | lumos-certbot-renew.timer (twice daily, scoped to LUMOS cert only) |
 | Secret creation | Owner | /etc/lumos/ files (manual) |
 
 ## Safe deploy-helper.sh design
@@ -103,6 +104,32 @@ Rotating any credential in `/etc/lumos/cloud.env` requires:
 1. Update the credential file on the VPS
 2. `systemctl restart lumos-cloud`
 3. No deployment tag needed — this is a configuration change, not a code change
+
+## Docker and UFW firewall interaction
+
+Docker uses iptables DNAT (NAT table) to forward ports to containers. This bypasses UFW INPUT rules
+entirely — the `DOCKER-USER` chain on this VPS is empty. Any port mapped by Docker (`0.0.0.0:PORT`)
+is effectively publicly accessible regardless of UFW.
+
+**Implication for port 1433:** SQL Server (`creolive-sql2025`) maps `0.0.0.0:1433 → container:1433`.
+Adding a UFW deny rule for port 1433 does NOT protect it from Docker-forwarded traffic. Only
+blocking at the Contabo network-layer firewall (customer portal) or removing the Docker port mapping
+would restrict external access. This is acknowledged as an infra security risk outside LUMOS scope.
+
+**LUMOS is unaffected:** LUMOS Kestrel binds `127.0.0.1:5140` (loopback only — not Docker-mapped).
+Nginx listens on `0.0.0.0:5150` (protected by UFW rule `ufw allow 5150/tcp` added by bootstrap).
+
+## Resource limits rationale
+
+The VPS has 7.8 GB total RAM. SQL Server (`creolive-sql2025`) consumes approximately 4.8 GB.
+Available for all other processes (kernel, journald, other apps, LUMOS): ~1.4 GB.
+
+LUMOS systemd unit uses:
+- `MemoryHigh=512M` — soft limit, triggers GC pressure before hard cap
+- `MemoryMax=750M` — hard limit, OOM kills LUMOS before kernel kills SQL Server or other apps
+- `MemorySwapMax=0` — prevents swap thrashing under memory pressure
+
+Do not raise `MemoryMax` above 750M without first reviewing current SQL Server memory consumption.
 
 ## Emergency stop
 
