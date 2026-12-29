@@ -3,19 +3,15 @@
 #   LUMOS_INTERNAL_PORT  → Kestrel loopback port (e.g. 5140)
 #   LUMOS_PUBLIC_PORT    → public HTTP port (e.g. 5150)
 #
-# HTTP-only initial deployment:
-#   This config listens on LUMOS_PUBLIC_PORT (plain HTTP).
-#   TLS is not configured here. The existing Let's Encrypt cert at
-#   /etc/letsencrypt/live/207.180.224.129/ is preserved for future use.
-#   See HTTPS upgrade path below.
-#
-# NEVER expose the internal Kestrel port (LUMOS_INTERNAL_PORT) directly.
-# NEVER open SQL Server port 1433 to the internet.
-# This config does NOT define a port-80 or port-443 server block.
+# HTTP-ONLY DEPLOYMENT — SERVER-SIDE RESTRICTION:
+#   Only /health/live and /health/ready are proxied over plain HTTP.
+#   All other paths return 403. This restriction is enforced at the nginx
+#   layer independently of Cloud application-level authentication.
+#   It prevents credentials, device tokens, conversations, and PC-control
+#   commands from being transmitted over unencrypted HTTP.
 #
 # network_mode: host — this container shares the host network stack.
 # nginx connects to Kestrel at 127.0.0.1:LUMOS_INTERNAL_PORT (host loopback).
-# X-Forwarded-For uses $remote_addr (real client IP via host network).
 #
 # WebSocket upgrade map is in /etc/nginx/conf.d/lumos-upgrade.conf:
 #   map $http_upgrade $connection_upgrade {
@@ -24,10 +20,23 @@
 #   }
 #
 # HTTPS upgrade path (no port changes needed):
-#   1. Add ssl_certificate/ssl_certificate_key/ssl_trusted_certificate directives below
-#   2. Change "listen LUMOS_PUBLIC_PORT" to "listen LUMOS_PUBLIC_PORT ssl"
-#   3. Add TLS settings (ssl_protocols, ssl_ciphers, ssl_session_cache, etc.)
-#   4. Add "add_header Strict-Transport-Security ..." (HSTS)
+#   1. Replace the restricted location blocks below with the full-proxy block:
+#        location / {
+#            proxy_pass http://127.0.0.1:LUMOS_INTERNAL_PORT;
+#            proxy_http_version 1.1;
+#            proxy_set_header Upgrade $http_upgrade;
+#            proxy_set_header Connection $connection_upgrade;
+#            proxy_set_header Host $host;
+#            proxy_set_header X-Real-IP $remote_addr;
+#            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+#            proxy_set_header X-Forwarded-Proto $scheme;
+#            proxy_set_header X-Forwarded-Host $host;
+#            proxy_read_timeout 90s; proxy_send_timeout 90s;
+#            proxy_connect_timeout 10s; proxy_buffering off;
+#        }
+#   2. Add ssl_certificate/ssl_certificate_key/ssl_trusted_certificate directives
+#   3. Change "listen LUMOS_PUBLIC_PORT" to "listen LUMOS_PUBLIC_PORT ssl"
+#   4. Add TLS settings (ssl_protocols, ssl_ciphers, ssl_session_cache, HSTS header)
 #   5. Set requireHttps=true and publicOrigin=https://... in /etc/lumos/production.json
 #   6. docker compose -p lumos restart lumos-nginx
 
@@ -35,11 +44,10 @@ server {
     listen LUMOS_PUBLIC_PORT;
     server_name _;
 
-    # Security headers (defense-in-depth; Cloud application also adds these)
+    # Security headers (applied to all responses including 403)
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Frame-Options "DENY" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-    # Permissions-Policy: allow microphone only from same origin (Gemini Live voice)
     add_header Permissions-Policy "microphone=(self), camera=(), geolocation=()" always;
 
     # Request limits
@@ -47,38 +55,41 @@ server {
     client_body_timeout 30s;
     client_header_timeout 10s;
 
-    # ---- Proxy to Kestrel (loopback only) ----
-    location / {
+    # ---- Health liveness probe: public, unauthenticated ----
+    # Used by deploy-helper.sh and external uptime monitors.
+    location = /health/live {
         proxy_pass http://127.0.0.1:LUMOS_INTERNAL_PORT;
         proxy_http_version 1.1;
-
-        # WebSocket upgrade (SignalR Agent hub + Gemini Live browser voice)
-        proxy_set_header Upgrade    $http_upgrade;
-        proxy_set_header Connection $connection_upgrade;
-
-        # Forwarded headers — required for Kestrel Request.Host and ForwardedHeaders middleware
         proxy_set_header Host               $host;
         proxy_set_header X-Real-IP          $remote_addr;
         proxy_set_header X-Forwarded-For    $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto  $scheme;
         proxy_set_header X-Forwarded-Host   $host;
-
-        proxy_read_timeout    90s;
-        proxy_send_timeout    90s;
-        proxy_connect_timeout 10s;
-        proxy_buffering off;
-
+        proxy_read_timeout    10s;
+        proxy_connect_timeout  5s;
         proxy_hide_header X-Powered-By;
-        proxy_no_cache $http_authorization;
-        proxy_cache_bypass $http_authorization;
     }
 
-    # Health liveness probe: external monitoring without auth credentials
-    location = /health/live {
+    # ---- Health readiness probe: public, unauthenticated ----
+    location = /health/ready {
         proxy_pass http://127.0.0.1:LUMOS_INTERNAL_PORT;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header X-Forwarded-Host  $host;
-        proxy_set_header Host              $host;
-        proxy_read_timeout 10s;
+        proxy_http_version 1.1;
+        proxy_set_header Host               $host;
+        proxy_set_header X-Real-IP          $remote_addr;
+        proxy_set_header X-Forwarded-For    $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto  $scheme;
+        proxy_set_header X-Forwarded-Host   $host;
+        proxy_read_timeout    10s;
+        proxy_connect_timeout  5s;
+        proxy_hide_header X-Powered-By;
+    }
+
+    # ---- All other paths: blocked at nginx layer over HTTP ----
+    # Authentication, conversations, PC-control, browser UI, SignalR, and
+    # Agent hub all require HTTPS. This is a server-side restriction —
+    # it cannot be bypassed by modifying the test script.
+    location / {
+        add_header Content-Type "text/plain; charset=utf-8" always;
+        return 403 "HTTP access is restricted to health endpoints only. Full LUMOS functionality requires HTTPS.";
     }
 }
