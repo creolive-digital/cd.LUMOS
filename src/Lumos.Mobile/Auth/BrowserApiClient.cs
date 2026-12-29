@@ -88,12 +88,6 @@ public sealed class BrowserApiClient(HttpClient http)
 
     // --- Conversation API ---
 
-    /// <summary>Lists server conversation summaries; returns null when unauthorized or unavailable.</summary>
-    public async Task<BrowserConversationList?> ListConversationsAsync(CancellationToken cancellationToken = default)
-    {
-        try { return await http.GetFromJsonAsync<BrowserConversationList>("/api/browser/conversations", cancellationToken); }
-        catch { return null; }
-    }
     /// <summary>Opens a server conversation by ID; returns null on failure.</summary>
     public async Task<BrowserConversationOutcome?> OpenConversationAsync(Guid id, CancellationToken cancellationToken = default)
     {
@@ -129,19 +123,6 @@ public sealed class BrowserApiClient(HttpClient http)
         catch { return null; }
     }
 
-    /// <summary>Deletes a conversation session.</summary>
-    public async Task<bool> DeleteConversationAsync(Guid conversationId, CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            using var request = new HttpRequestMessage(HttpMethod.Delete,
-                $"/api/browser/conversations/{conversationId}");
-            AddAntiforgery(request);
-            var response = await http.SendAsync(request, cancellationToken);
-            return response.IsSuccessStatusCode;
-        }
-        catch { return false; }
-    }
 
     /// <summary>Returns provider health for the status view.</summary>
     public async Task<BrowserProviderHealthResponse?> GetProviderHealthAsync(CancellationToken cancellationToken = default)
