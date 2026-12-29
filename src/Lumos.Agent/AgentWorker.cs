@@ -1,10 +1,11 @@
+using Lumos.Windows.Capabilities;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace Lumos.Agent;
 
 /// <summary>IHostedService wrapper for AgentRuntime — enables both console and Windows Service hosting.</summary>
-internal sealed class AgentWorker(ILoggerFactory loggerFactory) : BackgroundService
+internal sealed class AgentWorker(ILoggerFactory loggerFactory, ICapabilityExecutor capabilityExecutor) : BackgroundService
 {
     private readonly ILogger _logger = loggerFactory.CreateLogger<AgentWorker>();
 
@@ -19,7 +20,8 @@ internal sealed class AgentWorker(ILoggerFactory loggerFactory) : BackgroundServ
                 stoppingToken);
             var runtimeLogger = loggerFactory.CreateLogger<AgentRuntime>();
             var runtime = new AgentRuntime(settings, runtimeLogger,
-                codex: new CodexRuntimeManager(settings.DeviceId, codexOptions));
+                codex: new CodexRuntimeManager(settings.DeviceId, codexOptions),
+                capabilityExecutor: capabilityExecutor);
             await runtime.RunAsync(stoppingToken);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }

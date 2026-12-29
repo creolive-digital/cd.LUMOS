@@ -5,6 +5,7 @@ using System.Runtime.Versioning;
 using System.Text.Json;
 using Lumos.Contracts;
 using Lumos.Windows.Capabilities;
+using Lumos.Windows.SessionBridge;
 using ImagingEncoder = global::System.Drawing.Imaging.Encoder;
 using SB = global::System.Text.StringBuilder;
 
@@ -13,10 +14,16 @@ namespace Lumos.Windows.Screen;
 /// <summary>
 /// Screen capture capability (L3). Requires explicit owner approval for each capture.
 /// Never stores screenshots persistently. Never captures authentication screens or protected desktop.
+/// When running as a Windows Service (no interactive desktop), routes via ISessionBridge to the
+/// Desktop app running in the user session.
 /// </summary>
 [SupportedOSPlatform("windows")]
 public sealed class ScreenCaptureCapability : IWindowsCapability
 {
+    private readonly ISessionBridge _bridge;
+
+    public ScreenCaptureCapability(ISessionBridge bridge) => _bridge = bridge;
+
     /// <summary>Maximum screenshot dimension in pixels (either width or height).</summary>
     public const int MaxDimension = 2560;
     /// <summary>Maximum output JPEG size in bytes (5 MB).</summary>
@@ -56,6 +63,25 @@ public sealed class ScreenCaptureCapability : IWindowsCapability
         var quality = 70;
         if (!string.IsNullOrEmpty(qualityStr) && int.TryParse(qualityStr, out var q))
             quality = Math.Clamp(q, 20, 95);
+
+        // When running as a Windows Service (no interactive desktop), route via the session bridge
+        // to the Desktop app executing in the user's interactive session.
+        if (!Environment.UserInteractive && _bridge.IsAvailable)
+        {
+            var jpegBytes = await _bridge.CaptureScreenAsync(displayIndex, maxWidth, quality, cancellationToken);
+            return JsonSerializer.Serialize(new
+            {
+                captured = true,
+                format = "jpeg",
+                imageBase64 = Convert.ToBase64String(jpegBytes),
+                metadata = new { displayIndex, bridged = true, sizeBytes = jpegBytes.Length }
+            });
+        }
+
+        if (!Environment.UserInteractive)
+            throw new CapabilityException(CapabilityErrorCode.HardwareUnavailable,
+                "Screen capture requires the LUMOS Desktop app to be running. " +
+                "The agent is running as a background service with no display access.");
 
         // Capture runs synchronously on Windows GDI+; wrap in Task.Run to avoid blocking.
         var (imageBase64, metadata) = await Task.Run(() => CaptureScreen(displayIndex, maxWidth, quality), cancellationToken);

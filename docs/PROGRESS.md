@@ -1,5 +1,29 @@
 # Development tracker
 
+## Product Stabilization — 2026-12-29
+
+| Check | Result |
+|---|---|
+| `dotnet build` | **0 errors** |
+| `dotnet test` (816 tests) | **816 passed, 0 failed, 0 skipped** |
+| Windows capabilities in Agent | `Program.cs` calls `AddWindowsCapabilities`; `AgentWorker` injects `ICapabilityExecutor` and passes it to `AgentRuntime` — capabilities were previously non-functional (capabilityExecutor always null) |
+| Agent config links | `applications.json` and `workspaces.json` now linked/published with the Agent binary |
+| Service auto-start | Installer changed from `start=demand` to `start=auto` — service restarts after every reboot once config is written |
+| Service failure recovery | `sc failure` configures auto-restart: 5 s / 10 s / 30 s intervals, 24 h reset |
+| Service user permissions | `sc sdset` SDDL grants Interactive Users start+stop+query without elevation |
+| Service config ACLs | Replaced Authenticated Users FC with: `SYSTEM:(OI)(CI)F`, `Administrators:(OI)(CI)F`, `NetworkService:(OI)(CI)RX`, `{userdomain}\{username}:(OI)(CI)F` |
+| Session bridge — interface | `ISessionBridge` + `NullSessionBridge` added to `Lumos.Windows/SessionBridge/` |
+| Session bridge — Agent client | `PipeSessionBridgeClient.cs` in Lumos.Agent: named pipe client, registered via `services.Replace` in service mode |
+| Session bridge — Desktop server | `SessionBridgeServer.cs` in Lumos.Desktop: named pipe server started at Desktop launch, handles `screen.capture` and `apps.launch` requests from the Agent service |
+| Session bridge — ScreenCapture | `ScreenCaptureCapability` accepts `ISessionBridge`; routes via bridge in service mode; raises descriptive error when bridge unavailable |
+| Session bridge — LaunchApp | `LaunchApplicationCapability` accepts `ISessionBridge`; routes via bridge in service mode |
+| WebView2 navigation restriction | `NavigationStarting` handler blocks URLs outside the LUMOS server origin; external links open in default browser |
+| WebView2 microphone scoping | `OnPermissionRequested` checks `e.Uri` against server origin; only grants microphone for the LUMOS server — not for any external origin |
+| HTTPS enforcement | `EnrollmentWindow.ValidateInputs` rejects `http://` for non-localhost addresses with a clear error |
+| UpdateChecker download URL | `UpdateChecker` stores `html_url` from GitHub release; `OnBalloonClicked` opens URL in default browser; `App.xaml.cs` wires balloon click handler |
+
+**Product Stabilization complete.** 816 .NET tests pass. Changes uncommitted — owner authorization required.
+
 ## Phase 08 — Product Hardening — 2026-12-29
 
 | Check | Result |

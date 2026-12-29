@@ -3,6 +3,7 @@ using Lumos.Windows.Applications;
 using Lumos.Windows.Capabilities;
 using Lumos.Windows.Files;
 using Lumos.Windows.Screen;
+using Lumos.Windows.SessionBridge;
 using Lumos.Windows.System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -13,19 +14,21 @@ namespace Lumos.Windows;
 public static class WindowsServiceExtensions
 {
     /// <summary>
-    /// Registers the Windows capability engine, all built-in capabilities, and supporting registries.
+    /// Registers the Windows capability engine, all built-in capabilities, and supporting services.
+    /// Callers may override the <see cref="ISessionBridge"/> registration before or after this call;
+    /// by default <see cref="NullSessionBridge"/> is used (direct execution in the interactive session).
     /// </summary>
-    /// <param name="services">The DI container.</param>
-    /// <param name="appRegistryConfigPath">Optional path to applications.json config file.</param>
-    /// <param name="workspaceRegistryConfigPath">Optional path to workspaces.json config file.</param>
     [SupportedOSPlatform("windows")]
     public static IServiceCollection AddWindowsCapabilities(
         this IServiceCollection services,
         string? appRegistryConfigPath = null,
         string? workspaceRegistryConfigPath = null)
     {
-        // Registries — loaded synchronously at startup via blocking calls.
-        // The DI container is built before the host starts, so async loading uses GetResult here.
+        // Session bridge — NullSessionBridge for interactive/child-process mode.
+        // The Agent overrides this with PipeSessionBridgeClient when running as a Windows Service.
+        services.AddSingleton<ISessionBridge>(NullSessionBridge.Instance);
+
+        // Registries
         services.AddSingleton(sp =>
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -37,7 +40,7 @@ public static class WindowsServiceExtensions
             return WorkspaceRegistry.LoadAsync(workspaceRegistryConfigPath, cts.Token).GetAwaiter().GetResult();
         });
 
-        // System capabilities (all L1 read-only)
+        // System capabilities (L1 read-only — no session bridge needed)
         services.AddSingleton<IWindowsCapability, SystemInfoCapability>();
         services.AddSingleton<IWindowsCapability, CpuCapability>();
         services.AddSingleton<IWindowsCapability, MemoryCapability>();
@@ -46,17 +49,19 @@ public static class WindowsServiceExtensions
         services.AddSingleton<IWindowsCapability, BatteryCapability>();
         services.AddSingleton<IWindowsCapability, AgentHealthCapability>();
 
-        // Application capabilities (L1/L2/L3)
+        // Application capabilities — LaunchApplicationCapability routes via bridge in service mode
         services.AddSingleton<IWindowsCapability>(sp =>
             new ListApplicationsCapability(sp.GetRequiredService<ApplicationRegistry>()));
         services.AddSingleton<IWindowsCapability>(sp =>
             new ApplicationStatusCapability(sp.GetRequiredService<ApplicationRegistry>()));
         services.AddSingleton<IWindowsCapability>(sp =>
-            new LaunchApplicationCapability(sp.GetRequiredService<ApplicationRegistry>()));
+            new LaunchApplicationCapability(
+                sp.GetRequiredService<ApplicationRegistry>(),
+                sp.GetRequiredService<ISessionBridge>()));
         services.AddSingleton<IWindowsCapability>(sp =>
             new CloseApplicationCapability(sp.GetRequiredService<ApplicationRegistry>()));
 
-        // File capabilities (L1/L2)
+        // File capabilities (L1/L2 — no session bridge needed)
         services.AddSingleton<IWindowsCapability>(sp =>
             new ListWorkspacesCapability(sp.GetRequiredService<WorkspaceRegistry>()));
         services.AddSingleton<IWindowsCapability>(sp =>
@@ -68,8 +73,9 @@ public static class WindowsServiceExtensions
         services.AddSingleton<IWindowsCapability>(sp =>
             new SearchFilesCapability(sp.GetRequiredService<WorkspaceRegistry>()));
 
-        // Screen capture (L3)
-        services.AddSingleton<IWindowsCapability, ScreenCaptureCapability>();
+        // Screen capture (L3) — routes via bridge in service mode
+        services.AddSingleton<IWindowsCapability>(sp =>
+            new ScreenCaptureCapability(sp.GetRequiredService<ISessionBridge>()));
 
         // Registry, policy, executor
         services.AddSingleton<ICapabilityRegistry>(sp =>

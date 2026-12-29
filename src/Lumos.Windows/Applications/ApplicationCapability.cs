@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using Lumos.Contracts;
 using Lumos.Windows.Capabilities;
+using Lumos.Windows.SessionBridge;
 
 namespace Lumos.Windows.Applications;
 
@@ -92,7 +93,7 @@ public sealed class ApplicationStatusCapability(ApplicationRegistry registry) : 
 }
 
 /// <summary>Launches an approved application by registry ID (L2). No arbitrary paths or arguments.</summary>
-public sealed class LaunchApplicationCapability(ApplicationRegistry registry) : IWindowsCapability
+public sealed class LaunchApplicationCapability(ApplicationRegistry registry, ISessionBridge bridge) : IWindowsCapability
 {
     /// <inheritdoc/>
     public string CapabilityId => "apps.launch";
@@ -108,7 +109,7 @@ public sealed class LaunchApplicationCapability(ApplicationRegistry registry) : 
     public string? UnavailableReason => null;
 
     /// <inheritdoc/>
-    public Task<string> ExecuteAsync(IReadOnlyDictionary<string, string> arguments, CapabilityExecutionContext context, CancellationToken cancellationToken)
+    public async Task<string> ExecuteAsync(IReadOnlyDictionary<string, string> arguments, CapabilityExecutionContext context, CancellationToken cancellationToken)
     {
         if (!arguments.TryGetValue("appId", out var appId) || string.IsNullOrWhiteSpace(appId))
             throw new CapabilityException(CapabilityErrorCode.InvalidArguments, "appId argument required.");
@@ -132,22 +133,31 @@ public sealed class LaunchApplicationCapability(ApplicationRegistry registry) : 
             resolvedArgs = argTemplate;
         }
 
+        // When running as a Windows Service (no interactive session), route via the session bridge.
+        if (!Environment.UserInteractive && bridge.IsAvailable)
+            return await bridge.LaunchApplicationAsync(exe, resolvedArgs ?? string.Empty, cancellationToken);
+
+        if (!Environment.UserInteractive)
+            throw new CapabilityException(CapabilityErrorCode.HardwareUnavailable,
+                "Application launch requires the LUMOS Desktop app to be running. " +
+                "The agent is running as a background service with no interactive session.");
+
         var psi = new ProcessStartInfo(exe)
         {
-            UseShellExecute = false,
+            UseShellExecute = true,
             CreateNoWindow = false,
             WorkingDirectory = app.WorkingDirectory ?? Path.GetDirectoryName(exe) ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
         };
         if (!string.IsNullOrWhiteSpace(resolvedArgs)) psi.Arguments = resolvedArgs;
 
         var proc = Process.Start(psi);
-        return Task.FromResult(JsonSerializer.Serialize(new
+        return JsonSerializer.Serialize(new
         {
             appId,
             displayName = app.DisplayName,
             launched = proc is not null,
             pid = proc?.Id
-        }));
+        });
     }
 }
 

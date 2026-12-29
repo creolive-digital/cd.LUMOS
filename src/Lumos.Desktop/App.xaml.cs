@@ -8,19 +8,30 @@ public partial class App : Application
     private AgentProcess? _agent;
     private TrayManager? _tray;
     private UpdateChecker? _updater;
+    private SessionBridgeServer? _bridge;
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
+        // Start the session bridge server so the Windows Service Agent can request screen
+        // captures and application launches from this interactive user session.
+        _bridge = new SessionBridgeServer();
+        _bridge.Start();
+
         var settings = LumosSettings.Load();
         _agent = new AgentProcess(settings);
         _tray = new TrayManager(_agent, settings, ShowEnrollment);
 
         // Start a non-blocking update check; result shown as a tray balloon.
-        _updater = new UpdateChecker((title, msg) =>
-            Dispatcher.Invoke(() => _tray?.ShowBalloon(title, msg)));
+        _updater = new UpdateChecker(
+            (title, msg, url) => Dispatcher.Invoke(() => _tray?.ShowBalloon(title, msg)),
+            url => Dispatcher.Invoke(() =>
+            {
+                if (!string.IsNullOrEmpty(url))
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+            }));
         _updater.CheckInBackground();
 
         if (settings.IsConfigured)
@@ -61,6 +72,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _bridge?.Dispose();
         _tray?.Dispose();
         _agent?.Dispose();
         base.OnExit(e);

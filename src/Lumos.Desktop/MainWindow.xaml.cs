@@ -8,12 +8,15 @@ namespace Lumos.Desktop;
 public partial class MainWindow : Window
 {
     private readonly string _serverUrl;
+    private Uri? _serverOrigin;
 
     public MainWindow(string serverUrl)
     {
         InitializeComponent();
         _serverUrl = serverUrl.TrimEnd('/');
         Title = "LUMOS Personal AI";
+        if (Uri.TryCreate(_serverUrl, UriKind.Absolute, out var u))
+            _serverOrigin = new Uri($"{u.Scheme}://{u.Authority}");
         Loaded += OnLoaded;
     }
 
@@ -31,13 +34,18 @@ public partial class MainWindow : Window
             var env = await CoreWebView2Environment.CreateAsync(userDataFolder: dataDir);
             await WebView.EnsureCoreWebView2Async(env);
 
-            WebView.CoreWebView2.Settings.IsStatusBarEnabled         = false;
-            WebView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
-            WebView.CoreWebView2.Settings.AreDevToolsEnabled         = false;
-            WebView.CoreWebView2.Settings.IsZoomControlEnabled       = false;
+            WebView.CoreWebView2.Settings.IsStatusBarEnabled             = false;
+            WebView.CoreWebView2.Settings.AreDefaultContextMenusEnabled  = false;
+            WebView.CoreWebView2.Settings.AreDevToolsEnabled             = false;
+            WebView.CoreWebView2.Settings.IsZoomControlEnabled           = false;
 
-            // Grant microphone (and camera if ever needed) permissions automatically for the
-            // server origin so the voice features work without a browser permission prompt.
+            // Block navigation away from the LUMOS server origin; open external URLs in the
+            // default browser instead. Prevents the embedded WebView2 from being used as a
+            // general browser and limits the attack surface for redirect/phishing attacks.
+            WebView.CoreWebView2.NavigationStarting += OnNavigationStarting;
+
+            // Auto-grant microphone permission only for the trusted LUMOS server origin.
+            // Camera and all other permissions are denied by default.
             WebView.CoreWebView2.PermissionRequested += OnPermissionRequested;
 
             // Hide the loading overlay once the first navigation completes.
@@ -63,12 +71,40 @@ public partial class MainWindow : Window
         }
     }
 
-    private static void OnPermissionRequested(object? sender, CoreWebView2PermissionRequestedEventArgs e)
+    private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
     {
-        // Auto-grant microphone for LUMOS voice features.
-        // Camera and all other permissions remain at their defaults (not granted).
-        if (e.PermissionKind == CoreWebView2PermissionKind.Microphone)
+        // Allow any navigation to the LUMOS server origin (all paths and query strings).
+        // Block everything else; open external links in the default browser.
+        if (_serverOrigin is null) return;
+        if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var target)) return;
+
+        var targetOrigin = new Uri($"{target.Scheme}://{target.Authority}");
+        if (string.Equals(targetOrigin.ToString().TrimEnd('/'),
+                          _serverOrigin.ToString().TrimEnd('/'),
+                          StringComparison.OrdinalIgnoreCase))
+            return; // same origin — allow
+
+        // External URL: cancel navigation and open in default browser.
+        e.Cancel = true;
+        System.Diagnostics.Process.Start(
+            new System.Diagnostics.ProcessStartInfo(e.Uri) { UseShellExecute = true });
+    }
+
+    private void OnPermissionRequested(object? sender, CoreWebView2PermissionRequestedEventArgs e)
+    {
+        // Grant microphone only when the request comes from the trusted LUMOS server origin.
+        if (e.PermissionKind != CoreWebView2PermissionKind.Microphone) return;
+        if (_serverOrigin is null) return;
+
+        if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var requestOrigin)
+            && string.Equals(
+                new Uri($"{requestOrigin.Scheme}://{requestOrigin.Authority}").ToString().TrimEnd('/'),
+                _serverOrigin.ToString().TrimEnd('/'),
+                StringComparison.OrdinalIgnoreCase))
+        {
             e.State = CoreWebView2PermissionState.Allow;
+        }
+        // All other origins and permission types are left at the default (prompt/deny).
     }
 
     private void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)

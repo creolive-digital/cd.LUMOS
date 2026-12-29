@@ -119,11 +119,25 @@ public partial class EnrollmentWindow : Window
 
     private bool ValidateInputs(string serverUrl, string pairingCode, string deviceName)
     {
-        if (string.IsNullOrEmpty(serverUrl) || !Uri.TryCreate(serverUrl, UriKind.Absolute, out _))
+        if (string.IsNullOrEmpty(serverUrl) || !Uri.TryCreate(serverUrl, UriKind.Absolute, out var parsedUrl))
         {
             ShowError("Please enter a valid server URL (e.g. https://your-server.example.com).");
             return false;
         }
+
+        // Require HTTPS for any non-loopback address. Device tokens and pairing codes must
+        // never be transmitted in plaintext over a network connection.
+        var host = parsedUrl.Host;
+        var isLocal = host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+            || host.StartsWith("127.", StringComparison.Ordinal)
+            || host.Equals("::1", StringComparison.Ordinal);
+
+        if (!isLocal && parsedUrl.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase))
+        {
+            ShowError("HTTPS is required for remote servers. Use https:// to protect your pairing credentials.");
+            return false;
+        }
+
         if (pairingCode.Length != 8)
         {
             ShowError("Pairing code must be 8 characters (e.g. ABCD-EFGH).");

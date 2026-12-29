@@ -1,5 +1,9 @@
 using Lumos.Agent;
+using Lumos.Windows;
+using Lumos.Windows.Capabilities;
+using Lumos.Windows.SessionBridge;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -13,6 +17,24 @@ var host = Host.CreateDefaultBuilder(args)
     })
     .ConfigureServices(services =>
     {
+        // Windows capabilities — config paths resolve relative to the agent exe.
+        var baseDir = AppContext.BaseDirectory;
+        services.AddWindowsCapabilities(
+            appRegistryConfigPath:       Path.Combine(baseDir, "config", "applications.json"),
+            workspaceRegistryConfigPath: Path.Combine(baseDir, "config", "workspaces.json"));
+
+        // When running as a Windows Service (non-interactive), replace the NullSessionBridge
+        // with the named-pipe client that routes desktop operations to the LUMOS Desktop app.
+        if (!Environment.UserInteractive)
+        {
+            services.Replace(ServiceDescriptor.Singleton<ISessionBridge>(sp =>
+            {
+                var bridge = new PipeSessionBridgeClient();
+                _ = bridge.ProbeAsync(CancellationToken.None); // fire-and-forget probe
+                return bridge;
+            }));
+        }
+
         services.AddHostedService<AgentWorker>();
     })
     .Build();

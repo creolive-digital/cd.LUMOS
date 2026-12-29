@@ -22,7 +22,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Content Include="..\..\config\codex.runtime.json" Link="config\codex.runtime.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\config\codex.runtime.json"   Link="config\codex.runtime.json"   CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\config\applications.json"    Link="config\applications.json"    CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\config\workspaces.json"      Link="config\workspaces.json"      CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

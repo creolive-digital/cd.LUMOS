@@ -9,6 +9,8 @@ namespace Lumos.Desktop;
 /// <summary>
 /// Checks the GitHub releases API for a newer LUMOS version on startup.
 /// Non-critical: failures are silently swallowed. Checks at most once per day.
+/// When a newer version is found, calls notifyCallback with title + message,
+/// and balloonClickedCallback with the GitHub release URL so the user can download.
 /// </summary>
 internal sealed class UpdateChecker
 {
@@ -17,11 +19,15 @@ internal sealed class UpdateChecker
         "LUMOS", "Desktop");
     private static readonly string StatePath = Path.Combine(StateDir, "update-check.txt");
 
-    private readonly Action<string, string> _notifyCallback;
+    private readonly Action<string, string, string?> _notifyCallback;
+    private readonly Action<string?> _balloonClickedCallback;
 
-    public UpdateChecker(Action<string, string> notifyCallback)
+    private string? _pendingReleaseUrl;
+
+    public UpdateChecker(Action<string, string, string?> notifyCallback, Action<string?> balloonClickedCallback)
     {
         _notifyCallback = notifyCallback;
+        _balloonClickedCallback = balloonClickedCallback;
     }
 
     /// <summary>Runs the update check in the background. Does not block startup.</summary>
@@ -31,6 +37,9 @@ internal sealed class UpdateChecker
             try { await CheckAsync(); }
             catch { /* non-critical */ }
         });
+
+    /// <summary>Called when the user clicks the balloon tip — opens the release URL.</summary>
+    public void OnBalloonClicked() => _balloonClickedCallback(_pendingReleaseUrl);
 
     private async Task CheckAsync()
     {
@@ -60,9 +69,11 @@ internal sealed class UpdateChecker
 
         if (IsNewer(latestTag, current))
         {
+            _pendingReleaseUrl = release.HtmlUrl;
             _notifyCallback(
                 "LUMOS update available",
-                $"Version {latestTag} is available. Download from GitHub to update.");
+                $"Version {latestTag} is available. Click to download.",
+                release.HtmlUrl);
         }
     }
 
