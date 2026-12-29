@@ -9,6 +9,7 @@
   <ItemGroup>
     <Content Include="..\..\config\gemini.providers.json" Link="config\gemini.providers.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\config\conversation.json" Link="config\conversation.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\config\gemini-live.json" Link="config\gemini-live.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <PropertyGroup>

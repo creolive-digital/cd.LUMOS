@@ -5,19 +5,34 @@
 # DO NOT run again on an already-provisioned server — use deploy-helper.sh
 # (triggered by GitHub Actions) for recurring releases.
 #
+# REQUIRED: Upload the full deploy/ubuntu/ directory, not just this script.
+# bootstrap.sh reads templates from its own directory:
+#   nginx/lumos.conf.template, docker-compose.yml,
+#   systemd/lumos-cloud.service.template, deploy-helper.sh
+#
+# Upload example (from Windows dev machine):
+#   scp -r -i F:\My\sssh\id_rsa deploy/ubuntu/ root@207.180.224.129:/tmp/lumos-bootstrap/
+#   sudo bash /tmp/lumos-bootstrap/bootstrap.sh --hostname 207.180.224.129 \
+#        --deploy-pubkey "$(cat /path/to/lumos_deploy_key.pub)"
+#
+# --dry-run is supported on non-Linux hosts (macOS, Windows Git Bash) for
+# logic verification. Actual provisioning requires Linux (Ubuntu 20.04+).
+#
 # What this script does (one-time only):
-#   1. Checks port availability for the selected public and internal ports
-#   2. Verifies Docker and docker compose plugin are installed
-#   3. Creates lumos service account and directory structure
-#   4. Writes Docker nginx config to /etc/lumos/nginx/ (HTTP-only; HTTPS path documented below)
-#   5. Writes docker-compose.yml to /etc/lumos/
-#   6. Opens the selected public port in the host firewall (UFW or firewalld)
-#   7. Installs systemd service from template; enables it (not started until first deploy)
-#   8. Installs deploy-helper.sh with restricted permissions and sudoers rule
-#   9. Provisions the SSH authorized key for the GitHub Actions deploy account
-#  10. Prints SQL Server provisioning instructions (does NOT modify the DB)
-#  11. Writes /etc/lumos/deploy-state.json (prevents double-provisioning)
-#  12. Starts the lumos-nginx Docker Compose container
+#   1.  Validates required template files are present (fails early if missing)
+#   2.  Checks port availability for the selected public and internal ports
+#   3.  Verifies Docker and docker compose plugin are installed
+#   4.  Creates lumos service account and deploy account
+#   5.  Creates directory structure
+#   6.  Writes Docker nginx config to /etc/lumos/nginx/ (HTTP-only; HTTPS path documented below)
+#   7.  Writes docker-compose.yml to /etc/lumos/
+#   8.  Opens the selected public port in the host firewall (UFW or firewalld)
+#   9.  Installs systemd service from template; enables it (not started until first deploy)
+#  10.  Installs deploy-helper.sh with restricted permissions and sudoers rule
+#  11.  Provisions the SSH authorized key for the GitHub Actions deploy account
+#  12.  Prints SSH known-hosts hint and SQL Server provisioning instructions
+#  13.  Starts the lumos-nginx Docker Compose container and verifies it is running
+#  14.  Writes /etc/lumos/deploy-state.json (only after successful nginx container start)
 #
 # HTTP-only initial deployment:
 #   LUMOS starts over plain HTTP on port 5150. This is intentional for initial deployment.
@@ -54,6 +69,10 @@
 #        [--dry-run]
 set -euo pipefail
 
+# Detect Linux vs non-Linux (dry-run is supported elsewhere for logic verification)
+IS_LINUX=0
+[ "$(uname -s)" = "Linux" ] && IS_LINUX=1
+
 # --- Defaults ---
 PUBLIC_PORT=5150
 INTERNAL_PORT=5140
@@ -75,6 +94,7 @@ SCRIPT_DIR="$(dirname "$(realpath "$0")")"
 SERVICE_TEMPLATE="$SCRIPT_DIR/systemd/lumos-cloud.service.template"
 NGINX_TEMPLATE="$SCRIPT_DIR/nginx/lumos.conf.template"
 COMPOSE_TEMPLATE="$SCRIPT_DIR/docker-compose.yml"
+HELPER_SRC="$SCRIPT_DIR/deploy-helper.sh"
 DRY_RUN=0
 
 while [ $# -gt 0 ]; do
@@ -101,18 +121,16 @@ run() {
     fi
 }
 
-write_file() {
-    local dest="$1"
-    local content="$2"
-    if [ "$DRY_RUN" -eq 1 ]; then
-        echo "[DRY]  write $dest"
-    else
-        printf '%s\n' "$content" > "$dest"
-    fi
-}
+# Root check: skip on non-Linux dry-run (id -u may differ on Windows Git Bash)
+if [ "$IS_LINUX" -eq 1 ] || [ "$DRY_RUN" -ne 1 ]; then
+    [ "$(id -u)" -ne 0 ] && fail "Bootstrap must run as root (sudo bash bootstrap.sh)."
+fi
 
-[ "$(id -u)" -ne 0 ] && fail "Bootstrap must run as root (sudo bash bootstrap.sh)."
 [ -z "$HOSTNAME_FQDN" ] && fail "--hostname is required (e.g. --hostname 207.180.224.129)"
+
+if [ "$IS_LINUX" -ne 1 ] && [ "$DRY_RUN" -ne 1 ]; then
+    fail "This script must run on Linux (Ubuntu 20.04+). Use --dry-run to verify logic on other platforms."
+fi
 
 PUBLIC_ORIGIN="http://${HOSTNAME_FQDN}:${PUBLIC_PORT}"
 
@@ -126,7 +144,9 @@ echo "  Hostname      : $HOSTNAME_FQDN"
 echo "  Public origin : $PUBLIC_ORIGIN"
 echo "  Service user  : $LUMOS_USER"
 echo "  Deploy user   : $DEPLOY_USER"
+echo "  Script dir    : $SCRIPT_DIR"
 [ "$DRY_RUN" -eq 1 ] && echo "  *** DRY RUN — no changes will be made ***"
+[ "$IS_LINUX" -ne 1 ] && echo "  *** Non-Linux host — OS-specific checks are skipped ***"
 echo ""
 
 # ---- Guard: prevent re-provisioning ----
@@ -134,127 +154,150 @@ if [ -f "$STATE_FILE" ]; then
     fail "LUMOS is already provisioned ($STATE_FILE exists). Use deploy-helper.sh for new releases."
 fi
 
-# ---- 1. Check port availability ----
-info "Checking port availability..."
-if ss -tlnp 2>/dev/null | awk '{print $4}' | grep -qoP ":${PUBLIC_PORT}$"; then
-    fail "Port $PUBLIC_PORT already in use. Choose another with --public-port."
+# ---- 1. Validate required template files ----
+# Fail early with a clear message rather than halfway through provisioning.
+info "Validating required template files..."
+if [ "$DRY_RUN" -eq 0 ]; then
+    _missing=""
+    [ ! -f "$NGINX_TEMPLATE" ]   && _missing="${_missing}  $NGINX_TEMPLATE\n"
+    [ ! -f "$COMPOSE_TEMPLATE" ] && _missing="${_missing}  $COMPOSE_TEMPLATE\n"
+    [ ! -f "$SERVICE_TEMPLATE" ] && _missing="${_missing}  $SERVICE_TEMPLATE\n"
+    [ ! -f "$HELPER_SRC" ]       && _missing="${_missing}  $HELPER_SRC\n"
+    if [ -n "$_missing" ]; then
+        echo "[FAIL] Required files not found. Upload the full deploy/ubuntu/ directory, not just bootstrap.sh:"
+        printf "%b" "$_missing"
+        echo ""
+        echo "  Example upload command (from Windows dev machine):"
+        echo "    scp -r -i \$SSH_KEY deploy/ubuntu/ root@${HOSTNAME_FQDN}:/tmp/lumos-bootstrap/"
+        echo "    sudo bash /tmp/lumos-bootstrap/bootstrap.sh --hostname ${HOSTNAME_FQDN} ..."
+        exit 1
+    fi
+    info "All required template files present."
+else
+    # In dry-run, warn about missing files instead of failing.
+    [ ! -f "$NGINX_TEMPLATE" ]   && warn "Nginx template not found: $NGINX_TEMPLATE (ensure full deploy/ubuntu/ directory is uploaded for real run)"
+    [ ! -f "$COMPOSE_TEMPLATE" ] && warn "Docker Compose template not found: $COMPOSE_TEMPLATE (ensure full deploy/ubuntu/ directory is uploaded)"
+    [ ! -f "$SERVICE_TEMPLATE" ] && warn "Service template not found: $SERVICE_TEMPLATE (ensure full deploy/ubuntu/ directory is uploaded)"
+    [ ! -f "$HELPER_SRC" ]       && warn "deploy-helper.sh not found: $HELPER_SRC (ensure full deploy/ubuntu/ directory is uploaded)"
+    info "Template validation complete (dry-run — warnings above are expected if running from non-deploy directory)."
 fi
-if ss -tlnp 2>/dev/null | awk '{print $4}' | grep -qoP ":${INTERNAL_PORT}$"; then
-    fail "Port $INTERNAL_PORT already in use. Choose another with --internal-port."
+
+# ---- 2. Check port availability ----
+if [ "$DRY_RUN" -eq 1 ]; then
+    echo "[DRY]  skip port availability check"
+elif [ "$IS_LINUX" -ne 1 ]; then
+    warn "Not on Linux — skipping port availability check"
+else
+    info "Checking port availability..."
+    if ss -tlnp 2>/dev/null | awk '{print $4}' | grep -qoP ":${PUBLIC_PORT}$"; then
+        fail "Port $PUBLIC_PORT already in use. Choose another with --public-port."
+    fi
+    if ss -tlnp 2>/dev/null | awk '{print $4}' | grep -qoP ":${INTERNAL_PORT}$"; then
+        fail "Port $INTERNAL_PORT already in use. Choose another with --internal-port."
+    fi
+    info "Ports $PUBLIC_PORT and $INTERNAL_PORT are available."
 fi
-info "Ports $PUBLIC_PORT and $INTERNAL_PORT are available."
 
-# ---- 2. Verify Docker and docker compose plugin ----
-info "Checking Docker installation..."
-command -v docker &>/dev/null \
-    || fail "Docker is not installed. Install Docker before running bootstrap: https://docs.docker.com/engine/install/ubuntu/"
-docker compose version &>/dev/null 2>&1 \
-    || fail "Docker Compose plugin not found. Install it: apt-get install docker-compose-plugin"
-info "Docker: $(docker --version 2>/dev/null)"
-info "Docker Compose: $(docker compose version 2>/dev/null)"
+# ---- 3. Verify Docker and docker compose plugin ----
+if [ "$DRY_RUN" -eq 1 ]; then
+    echo "[DRY]  skip Docker installation check"
+else
+    info "Checking Docker installation..."
+    command -v docker &>/dev/null \
+        || fail "Docker is not installed. Install Docker before running bootstrap: https://docs.docker.com/engine/install/ubuntu/"
+    docker compose version &>/dev/null 2>&1 \
+        || fail "Docker Compose plugin not found. Install it: apt-get install docker-compose-plugin"
+    info "Docker: $(docker --version 2>/dev/null)"
+    info "Docker Compose: $(docker compose version 2>/dev/null)"
+fi
 
-# ---- 3. Create service account and deploy account ----
+# ---- 4. Create service account and deploy account ----
 info "Creating service account ($LUMOS_USER)..."
-if ! id "$LUMOS_USER" &>/dev/null; then
+if [ "$DRY_RUN" -eq 0 ] && id "$LUMOS_USER" &>/dev/null; then
+    info "User $LUMOS_USER already exists."
+else
     run useradd --system --shell /bin/false --home-dir /opt/lumos \
         --comment "LUMOS Cloud Service" "$LUMOS_USER"
-else
-    info "User $LUMOS_USER already exists."
 fi
 
 info "Creating deploy account ($DEPLOY_USER)..."
-if ! id "$DEPLOY_USER" &>/dev/null; then
+if [ "$DRY_RUN" -eq 0 ] && id "$DEPLOY_USER" &>/dev/null; then
+    info "User $DEPLOY_USER already exists."
+else
     run useradd --system --shell /bin/bash --home-dir "/home/$DEPLOY_USER" \
         --create-home --comment "LUMOS CI Deploy" "$DEPLOY_USER"
-else
-    info "User $DEPLOY_USER already exists."
 fi
 
-# ---- 4. Create directories ----
+# ---- 5. Create directories ----
 info "Creating directories..."
-run install -d -m 0755 -o root        -g root           "/opt/lumos"
-run install -d -m 0755 -o root        -g root           "$RELEASES_DIR"
-run install -d -m 0750 -o root        -g "$LUMOS_USER"  "$CONFIG_DIR"
-run install -d -m 0750 -o root        -g "$LUMOS_USER"  "$CONFIG_DIR/nginx"
-run install -d -m 0750 -o "$LUMOS_USER" -g "$LUMOS_USER" "$DATA_DIR"
-run install -d -m 0750 -o "$LUMOS_USER" -g "$LUMOS_USER" "$BACKUP_DIR"
-run install -d -m 0750 -o "$LUMOS_USER" -g "$LUMOS_USER" "$LOG_DIR"
-run install -d -m 0700 -o root        -g root           "$LOCK_DIR"
+run install -d -m 0755 -o root          -g root           "/opt/lumos"
+run install -d -m 0755 -o root          -g root           "$RELEASES_DIR"
+run install -d -m 0750 -o root          -g "$LUMOS_USER"  "$CONFIG_DIR"
+run install -d -m 0750 -o root          -g "$LUMOS_USER"  "$CONFIG_DIR/nginx"
+run install -d -m 0750 -o "$LUMOS_USER" -g "$LUMOS_USER"  "$DATA_DIR"
+run install -d -m 0750 -o "$LUMOS_USER" -g "$LUMOS_USER"  "$BACKUP_DIR"
+run install -d -m 0750 -o "$LUMOS_USER" -g "$LUMOS_USER"  "$LOG_DIR"
+run install -d -m 0700 -o root          -g root           "$LOCK_DIR"
 
-# ---- 5. Write Docker nginx configuration to /etc/lumos/nginx/ ----
+# ---- 6. Write Docker nginx configuration to /etc/lumos/nginx/ ----
 info "Writing Docker nginx configuration to $CONFIG_DIR/nginx/..."
 
-# WebSocket upgrade map (must be in nginx http block; conf.d/ files are in http context).
 UPGRADE_MAP_DEST="$CONFIG_DIR/nginx/lumos-upgrade.conf"
-if [ -f "$UPGRADE_MAP_DEST" ]; then
+if [ "$DRY_RUN" -eq 0 ] && [ -f "$UPGRADE_MAP_DEST" ]; then
     warn "Nginx upgrade map already exists — not overwriting."
+elif [ "$DRY_RUN" -eq 1 ]; then
+    echo "[DRY]  write $UPGRADE_MAP_DEST (WebSocket upgrade map)"
 else
-    if [ "$DRY_RUN" -eq 1 ]; then
-        echo "[DRY]  write $UPGRADE_MAP_DEST"
-    else
-        cat > "$UPGRADE_MAP_DEST" <<'UPGEOF'
+    cat > "$UPGRADE_MAP_DEST" <<'UPGEOF'
 # WebSocket connection upgrade map — required for SignalR and Gemini Live voice.
 map $http_upgrade $connection_upgrade {
     default upgrade;
     ''      close;
 }
 UPGEOF
-        chmod 0640 "$UPGRADE_MAP_DEST"
-        chown root:"$LUMOS_USER" "$UPGRADE_MAP_DEST"
-        info "Wrote $UPGRADE_MAP_DEST"
-    fi
+    chmod 0640 "$UPGRADE_MAP_DEST"
+    chown root:"$LUMOS_USER" "$UPGRADE_MAP_DEST"
+    info "Wrote $UPGRADE_MAP_DEST"
 fi
 
-# Main nginx server config (HTTP-only; substitutes port placeholders from template).
 NGINX_CONF_DEST="$CONFIG_DIR/nginx/lumos.conf"
-if [ -f "$NGINX_CONF_DEST" ]; then
+if [ "$DRY_RUN" -eq 0 ] && [ -f "$NGINX_CONF_DEST" ]; then
     warn "Nginx config already exists: $NGINX_CONF_DEST — not overwriting."
+elif [ "$DRY_RUN" -eq 1 ]; then
+    echo "[DRY]  write $NGINX_CONF_DEST from $NGINX_TEMPLATE (PUBLIC_PORT=$PUBLIC_PORT INTERNAL_PORT=$INTERNAL_PORT)"
 else
-    if [ -f "$NGINX_TEMPLATE" ]; then
-        if [ "$DRY_RUN" -eq 1 ]; then
-            echo "[DRY]  write $NGINX_CONF_DEST from template (port=$PUBLIC_PORT internal=$INTERNAL_PORT)"
-        else
-            sed \
-                -e "s|LUMOS_INTERNAL_PORT|${INTERNAL_PORT}|g" \
-                -e "s|LUMOS_PUBLIC_PORT|${PUBLIC_PORT}|g" \
-                "$NGINX_TEMPLATE" > "$NGINX_CONF_DEST"
-            chmod 0640 "$NGINX_CONF_DEST"
-            chown root:"$LUMOS_USER" "$NGINX_CONF_DEST"
-            info "Wrote $NGINX_CONF_DEST"
-        fi
-    else
-        warn "Nginx template not found: $NGINX_TEMPLATE — skipping nginx config."
-    fi
+    sed \
+        -e "s|LUMOS_INTERNAL_PORT|${INTERNAL_PORT}|g" \
+        -e "s|LUMOS_PUBLIC_PORT|${PUBLIC_PORT}|g" \
+        "$NGINX_TEMPLATE" > "$NGINX_CONF_DEST"
+    chmod 0640 "$NGINX_CONF_DEST"
+    chown root:"$LUMOS_USER" "$NGINX_CONF_DEST"
+    info "Wrote $NGINX_CONF_DEST"
 fi
 
-# ---- 6. Write Docker Compose project file to /etc/lumos/ ----
+# ---- 7. Write Docker Compose project file to /etc/lumos/ ----
 info "Writing Docker Compose project file..."
 COMPOSE_DEST="$CONFIG_DIR/docker-compose.yml"
-if [ -f "$COMPOSE_DEST" ]; then
+if [ "$DRY_RUN" -eq 0 ] && [ -f "$COMPOSE_DEST" ]; then
     warn "docker-compose.yml already exists: $COMPOSE_DEST — not overwriting."
+elif [ "$DRY_RUN" -eq 1 ]; then
+    echo "[DRY]  write $COMPOSE_DEST from $COMPOSE_TEMPLATE"
 else
-    if [ -f "$COMPOSE_TEMPLATE" ]; then
-        if [ "$DRY_RUN" -eq 1 ]; then
-            echo "[DRY]  write $COMPOSE_DEST from template"
-        else
-            cp "$COMPOSE_TEMPLATE" "$COMPOSE_DEST"
-            chmod 0640 "$COMPOSE_DEST"
-            chown root:"$LUMOS_USER" "$COMPOSE_DEST"
-            info "Wrote $COMPOSE_DEST"
-        fi
-    else
-        warn "Docker Compose template not found: $COMPOSE_TEMPLATE — skipping."
-    fi
+    cp "$COMPOSE_TEMPLATE" "$COMPOSE_DEST"
+    chmod 0640 "$COMPOSE_DEST"
+    chown root:"$LUMOS_USER" "$COMPOSE_DEST"
+    info "Wrote $COMPOSE_DEST"
 fi
 
-# ---- 7. Firewall: open public port ----
-info "Opening public port $PUBLIC_PORT in firewall..."
-if command -v ufw &>/dev/null && ufw status | grep -q "^Status: active"; then
-    run ufw allow "$PUBLIC_PORT/tcp" comment "LUMOS public application port (HTTP)"
+# ---- 8. Firewall: open public port ----
+if [ "$DRY_RUN" -eq 1 ]; then
+    echo "[DRY]  ufw allow $PUBLIC_PORT/tcp"
+elif command -v ufw &>/dev/null && ufw status | grep -q "^Status: active"; then
+    ufw allow "$PUBLIC_PORT/tcp" comment "LUMOS public application port (HTTP)"
     info "ufw: allowed $PUBLIC_PORT/tcp"
 elif command -v firewall-cmd &>/dev/null; then
-    run firewall-cmd --permanent --add-port="${PUBLIC_PORT}/tcp" --zone=public
-    run firewall-cmd --reload
+    firewall-cmd --permanent --add-port="${PUBLIC_PORT}/tcp" --zone=public
+    firewall-cmd --reload
     info "firewalld: allowed $PUBLIC_PORT/tcp"
 else
     warn "No active firewall detected. Add port $PUBLIC_PORT manually."
@@ -262,53 +305,42 @@ fi
 warn "IMPORTANT: Also open port $PUBLIC_PORT in the Contabo VPS network firewall (control panel)."
 warn "Port $INTERNAL_PORT must NOT be opened — it is loopback-only."
 
-# ---- 8. Systemd service ----
+# ---- 9. Systemd service ----
 info "Installing lumos-cloud systemd service..."
 SERVICE_FILE="/etc/systemd/system/lumos-cloud.service"
-if [ -f "$SERVICE_FILE" ]; then
+if [ "$DRY_RUN" -eq 0 ] && [ -f "$SERVICE_FILE" ]; then
     warn "Service file already exists — not overwriting."
+elif [ "$DRY_RUN" -eq 1 ]; then
+    echo "[DRY]  install systemd service from $SERVICE_TEMPLATE (LUMOS_INTERNAL_PORT=$INTERNAL_PORT)"
+    echo "[DRY]  systemctl daemon-reload"
+    echo "[DRY]  systemctl enable lumos-cloud"
 else
-    if [ -f "$SERVICE_TEMPLATE" ]; then
-        if [ "$DRY_RUN" -eq 1 ]; then
-            echo "[DRY]  install systemd service (LUMOS_INTERNAL_PORT=$INTERNAL_PORT)"
-        else
-            sed "s|LUMOS_INTERNAL_PORT|${INTERNAL_PORT}|g" "$SERVICE_TEMPLATE" > "$SERVICE_FILE"
-            systemctl daemon-reload
-            systemctl enable lumos-cloud
-            # Do NOT start the service — it requires a deployed artifact first.
-            info "Service installed and enabled (not yet started — awaiting first deploy)."
-        fi
-    else
-        warn "Service template not found: $SERVICE_TEMPLATE"
-    fi
+    sed "s|LUMOS_INTERNAL_PORT|${INTERNAL_PORT}|g" "$SERVICE_TEMPLATE" > "$SERVICE_FILE"
+    systemctl daemon-reload
+    systemctl enable lumos-cloud
+    # Do NOT start the service — it requires a deployed artifact first.
+    info "Service installed and enabled (not yet started — awaiting first deploy)."
 fi
 
-# ---- 9. Install deploy-helper.sh ----
+# ---- 10. Install deploy-helper.sh ----
 info "Installing deploy-helper.sh (root-owned, non-writable by runtime accounts)..."
-HELPER_SRC="$SCRIPT_DIR/deploy-helper.sh"
-if [ -f "$DEPLOY_HELPER_DEST" ]; then
+if [ "$DRY_RUN" -eq 0 ] && [ -f "$DEPLOY_HELPER_DEST" ]; then
     warn "Deploy helper already installed — not overwriting."
+elif [ "$DRY_RUN" -eq 1 ]; then
+    echo "[DRY]  install $HELPER_SRC -> $DEPLOY_HELPER_DEST (root:root 0750)"
+    echo "[DRY]  write /etc/sudoers.d/lumos-deploy"
 else
-    if [ -f "$HELPER_SRC" ]; then
-        if [ "$DRY_RUN" -eq 1 ]; then
-            echo "[DRY]  install $HELPER_SRC -> $DEPLOY_HELPER_DEST (root:root 0750)"
-            echo "[DRY]  write /etc/sudoers.d/lumos-deploy"
-        else
-            install -m 0750 -o root -g root "$HELPER_SRC" "$DEPLOY_HELPER_DEST"
-            SUDOERS_FILE="/etc/sudoers.d/lumos-deploy"
-            if [ ! -f "$SUDOERS_FILE" ]; then
-                echo "${DEPLOY_USER} ALL=(root) NOPASSWD: ${DEPLOY_HELPER_DEST}" > "$SUDOERS_FILE"
-                chmod 0440 "$SUDOERS_FILE"
-                visudo -c -f "$SUDOERS_FILE" || { rm -f "$SUDOERS_FILE"; fail "Sudoers syntax error."; }
-                info "Sudoers rule installed."
-            fi
-        fi
-    else
-        warn "deploy-helper.sh not found at $HELPER_SRC"
+    install -m 0750 -o root -g root "$HELPER_SRC" "$DEPLOY_HELPER_DEST"
+    SUDOERS_FILE="/etc/sudoers.d/lumos-deploy"
+    if [ ! -f "$SUDOERS_FILE" ]; then
+        echo "${DEPLOY_USER} ALL=(root) NOPASSWD: ${DEPLOY_HELPER_DEST}" > "$SUDOERS_FILE"
+        chmod 0440 "$SUDOERS_FILE"
+        visudo -c -f "$SUDOERS_FILE" || { rm -f "$SUDOERS_FILE"; fail "Sudoers syntax error."; }
+        info "Sudoers rule installed."
     fi
 fi
 
-# ---- 10. SSH deploy key authorization ----
+# ---- 11. SSH deploy key authorization ----
 info "Provisioning SSH deploy key for $DEPLOY_USER..."
 SSH_DIR="/home/$DEPLOY_USER/.ssh"
 AUTHORIZED_KEYS="$SSH_DIR/authorized_keys"
@@ -324,7 +356,7 @@ if [ -n "$DEPLOY_PUBKEY" ]; then
         ssh-ed25519\ *|ssh-rsa\ *|ecdsa-sha2-nistp256\ *) ;;
         *) fail "Public key does not look like an SSH public key." ;;
     esac
-    # Prefix: restrict disables port forwarding, X11, agent-forwarding, PTY.
+    # 'restrict' disables port forwarding, X11, agent-forwarding, PTY.
     # The deploy user only needs to run sudo deploy-helper.sh; no other access required.
     AUTHORIZED_ENTRY="restrict ${DEPLOY_PUBKEY}"
     if [ "$DRY_RUN" -eq 1 ]; then
@@ -358,8 +390,7 @@ else
     warn ""
 fi
 
-# ---- 11. SSH known-hosts hint ----
-info "Generating known-hosts entry for GitHub Actions VPS_SSH_KNOWN_HOSTS secret..."
+# ---- 12. SSH known-hosts hint + SQL Server instructions ----
 if [ "$DRY_RUN" -ne 1 ]; then
     echo ""
     echo "======================================================================="
@@ -371,24 +402,52 @@ if [ "$DRY_RUN" -ne 1 ]; then
     echo ""
 fi
 
-# ---- 12. SQL Server provisioning instructions ----
 echo ""
 echo "======================================================================="
 echo " SQL Server Provisioning (run as sa or equivalent DBA account)"
 echo "======================================================================="
-echo "  sqlcmd -S 127.0.0.1,1433 -U sa -P '<sa_password>' -i deploy/ubuntu/sql/provision-database.sql"
-echo "  sqlcmd -S 127.0.0.1,1433 -U sa -P '<sa_password>' -i deploy/ubuntu/sql/create-login.sql"
-echo "  sqlcmd -S 127.0.0.1,1433 -U sa -P '<sa_password>' -d LUMOS -i deploy/ubuntu/sql/runtime-permissions.sql"
+echo "  sqlcmd -S 127.0.0.1,1433 -U sa -P '<sa_password>' -i sql/provision-database.sql"
+echo "  sqlcmd -S 127.0.0.1,1433 -U sa -P '<sa_password>' -i sql/create-login.sql"
+echo "  sqlcmd -S 127.0.0.1,1433 -U sa -P '<sa_password>' -d LUMOS -i sql/runtime-permissions.sql"
 echo ""
-echo "  Then apply EF Core migrations:"
-echo "    export LUMOS_DEPLOY_MODE=Production"
-echo "    export LUMOS_PRODUCTION_CONFIG=/etc/lumos/production.json"
-echo "    export LUMOS_DB_CONFIG=/etc/lumos/persistence.json"
+echo "  Then apply EF Core migrations (from dev machine, not VPS):"
+echo "    LUMOS_DEPLOY_MODE=Production \\"
+echo "    LUMOS_PRODUCTION_CONFIG=/etc/lumos/production.json \\"
+echo "    LUMOS_DB_CONFIG=/etc/lumos/persistence.json \\"
 echo "    dotnet ef database update --project src/Lumos.Persistence --no-build"
 echo "======================================================================="
 echo ""
 
-# ---- 13. Write deploy-state.json ----
+# ---- 13. Start lumos-nginx Docker Compose container ----
+# nginx uses network_mode: host and listens on port $PUBLIC_PORT directly.
+# It will serve HTTP 502 until the first LUMOS Cloud deployment activates the backend.
+# That is expected behavior — no other services are affected.
+info "Starting lumos-nginx Docker Compose container..."
+if [ "$DRY_RUN" -eq 1 ]; then
+    echo "[DRY]  docker compose -p lumos -f $COMPOSE_DEST up -d"
+    echo "[DRY]  verify lumos-nginx is running: docker ps --filter name=lumos-nginx"
+else
+    [ -f "$COMPOSE_DEST" ] \
+        || fail "docker-compose.yml not found at $COMPOSE_DEST — aborting (should have been written in step 7)."
+    docker compose -p lumos -f "$COMPOSE_DEST" up -d \
+        || fail "Docker Compose start failed — check: docker compose -p lumos logs"
+    # Wait for the container to initialize, then verify it is running.
+    sleep 3
+    if ! docker ps --filter "name=lumos-nginx" --filter "status=running" \
+            --format "{{.Names}}" | grep -q "^lumos-nginx$"; then
+        echo ""
+        echo "--- lumos-nginx container logs (last 30 lines) ---"
+        docker compose -p lumos -f "$COMPOSE_DEST" logs --tail=30 2>/dev/null || true
+        echo "---------------------------------------------------"
+        fail "lumos-nginx container failed to reach running state. See logs above."
+    fi
+    info "lumos-nginx container is running on port $PUBLIC_PORT."
+    info "(Returns HTTP 502 until the first LUMOS Cloud release is deployed.)"
+fi
+
+# ---- 14. Write deploy-state.json ----
+# Written LAST — only after the nginx container is confirmed running.
+# If this file is absent, bootstrap can be retried after fixing the issue.
 info "Writing deployment state to $STATE_FILE..."
 if [ "$DRY_RUN" -eq 1 ]; then
     echo "[DRY]  write $STATE_FILE"
@@ -410,21 +469,6 @@ JSON
     chown root:root "$STATE_FILE"
 fi
 
-# ---- 14. Start lumos-nginx Docker Compose container ----
-# nginx uses network_mode: host and listens on port $PUBLIC_PORT directly.
-# It will serve HTTP 502 until the first LUMOS Cloud deployment activates the backend.
-# That is expected and does not affect other services on this server.
-info "Starting lumos-nginx Docker Compose container..."
-if [ "$DRY_RUN" -eq 1 ]; then
-    echo "[DRY]  docker compose -p lumos -f $COMPOSE_DEST up -d"
-elif [ -f "$COMPOSE_DEST" ]; then
-    docker compose -p lumos -f "$COMPOSE_DEST" up -d \
-        && info "lumos-nginx container started on port $PUBLIC_PORT." \
-        || warn "Docker Compose start failed — check: docker compose -p lumos logs"
-else
-    warn "docker-compose.yml not found at $COMPOSE_DEST — skipping container start."
-fi
-
 echo ""
 echo "============================================================"
 echo "  Bootstrap complete."
@@ -433,17 +477,17 @@ echo ""
 echo "  NEXT STEPS:"
 echo "  1. Verify lumos-nginx container is running:"
 echo "       docker ps --filter name=lumos-nginx"
+echo "       curl -s http://127.0.0.1:$PUBLIC_PORT/health/live  (expects 502 until first deploy)"
 echo "  2. Run SQL Server provisioning commands (see above)"
 echo "  3. Apply EF Core migrations (see above)"
 echo "  4. Create /etc/lumos/cloud.env from deploy/ubuntu/config/cloud.env.example"
 echo "  5. Create /etc/lumos/production.json from deploy/ubuntu/config/production.example.json"
 echo "  6. Create /etc/lumos/persistence.json from deploy/ubuntu/config/persistence.example.json"
-echo "  7. Run scripts/Setup-BrowserAuth.sh to create /etc/lumos/browser-auth.json"
-echo "  8. Add GitHub Actions secrets: VPS_SSH_PRIVATE_KEY, VPS_SSH_KNOWN_HOSTS"
-echo "  9. Add GitHub Actions variables: VPS_HOST, VPS_SSH_PORT, VPS_DEPLOY_USER, LUMOS_PUBLIC_URL"
-echo " 10. Push first release tag: git tag v1.0.0 && git push origin v1.0.0"
+echo "  7. Add GitHub Actions secrets: VPS_SSH_PRIVATE_KEY, VPS_SSH_KNOWN_HOSTS"
+echo "  8. Add GitHub Actions variables: VPS_HOST, VPS_SSH_PORT, VPS_DEPLOY_USER, LUMOS_PUBLIC_URL"
+echo "  9. Push first release tag: git tag v1.0.0 && git push origin v1.0.0"
 echo "     (lumos-nginx returns 502 until deploy-helper.sh activates the first release)"
-echo " 11. To enable HTTPS later (no port changes needed):"
+echo " 10. To enable HTTPS later (no port changes needed):"
 echo "       Edit /etc/lumos/nginx/lumos.conf — add ssl_certificate, change listen to ssl"
 echo "       Edit /etc/lumos/production.json — set requireHttps=true, publicOrigin=https://..."
 echo "       docker compose -p lumos restart lumos-nginx"

@@ -192,35 +192,50 @@ renew the cert, and update `/etc/lumos/nginx/lumos.conf` in the Docker container
 Bootstrap handles: Docker Compose nginx setup, users, directory structure, systemd unit,
 deploy-state, and UFW firewall rule. No host nginx or certbot installation needed.
 
-```bash
-# Upload bootstrap.sh to VPS first (from Windows):
-scp -i F:\My\sssh\id_rsa deploy/ubuntu/bootstrap.sh root@207.180.224.129:/tmp/
+**bootstrap.sh requires the full `deploy/ubuntu/` directory** — it reads nginx templates,
+docker-compose.yml, the systemd service template, and deploy-helper.sh from the same directory.
+Upload the whole directory, not just bootstrap.sh.
 
-# On VPS as root — replace the deploy pubkey placeholder:
-bash /tmp/bootstrap.sh \
+```bash
+# 1. Upload full deploy/ubuntu/ directory to VPS (from Windows dev machine):
+scp -r -i F:\My\sssh\id_rsa deploy/ubuntu/ root@207.180.224.129:/tmp/lumos-bootstrap/
+
+# 2. Optional: dry-run to verify the script logic (no changes made):
+bash /tmp/lumos-bootstrap/bootstrap.sh --dry-run --hostname 207.180.224.129
+
+# 3. Run bootstrap as root — replace the pubkey with the actual deploy public key:
+bash /tmp/lumos-bootstrap/bootstrap.sh \
   --hostname 207.180.224.129 \
-  --deploy-pubkey "ssh-ed25519 AAAA...your-key-here... lumos-github-deploy"
+  --deploy-pubkey "ssh-ed25519 AAAA...your-deploy-key-here... lumos-github-deploy"
 ```
 
-Bootstrap will:
-- Check Docker and `docker compose` plugin are installed (fails if absent)
-- Write nginx config to `/etc/lumos/nginx/lumos.conf` and `/etc/lumos/nginx/lumos-upgrade.conf`
-- Write `/etc/lumos/docker-compose.yml` for the `lumos` Docker Compose project
-- Create `lumos` and `lumos-deploy` users; add `lumos-deploy`'s authorized key with `restrict` prefix
-- Create `/opt/lumos/{releases,current}` structure
-- Install `deploy-helper.sh` at `/opt/lumos/deploy-helper.sh` (root:root 0750)
-- Create sudoers rule for `lumos-deploy` → `deploy-helper.sh`
-- Write `/etc/lumos/production.json` and `/etc/lumos/cloud.env` templates (owner fills in tokens)
-- Write systemd `lumos-cloud.service` with correct resource limits (MemoryMax=750M)
-- Run `ufw allow 5150/tcp`
-- Record port allocation in `/etc/lumos/deploy-state.json`
-- Run `docker compose -p lumos -f /etc/lumos/docker-compose.yml up -d` to start the nginx container
+The deploy public key is `F:\My\sssh\lumos_deploy_key.pub` (generated 2026-12-29).
+See GitHub Actions setup below for adding the private key as a secret.
+
+Bootstrap will (in order):
+1. Verify all required template files are present (fails early with clear error if missing)
+2. Check Docker and `docker compose` plugin are installed (fails if absent)
+3. Create `lumos` and `lumos-deploy` users
+4. Create `/opt/lumos/{releases,current}` and config/data/log directories
+5. Write nginx config to `/etc/lumos/nginx/` (port substitution from template)
+6. Write `/etc/lumos/docker-compose.yml` for the `lumos` Docker Compose project
+7. Run `ufw allow 5150/tcp`
+8. Install `lumos-cloud.service` from template; `systemctl enable` (not started — needs artifact)
+9. Install `deploy-helper.sh` at `/opt/lumos/deploy-helper.sh` (root:root 0750) + sudoers rule
+10. Add `lumos-deploy`'s authorized key with `restrict` prefix
+11. Print `ssh-keyscan` output for GitHub Actions `VPS_SSH_KNOWN_HOSTS` secret
+12. Print SQL Server provisioning instructions
+13. Start `lumos-nginx` Docker Compose container; verify it is running
+14. Write `/etc/lumos/deploy-state.json` (only after nginx container confirmed running)
 
 Does NOT: install host nginx, install certbot, touch ports 80/443/1433, modify Docker containers,
 restart existing services, or provision the database.
 
 **nginx architecture:** `lumos-nginx` uses `network_mode: host` — it listens directly on host port 5150
 and proxies to Kestrel at `127.0.0.1:5140`. No Docker port-mapping; no bridge networking complexity.
+
+**After bootstrap, nginx returns HTTP 502** until the first Cloud release is deployed via CI/CD.
+Verify: `curl -s http://207.180.224.129:5150/health/live` → 502 (expected before first deploy).
 
 ### After Bootstrap (owner actions)
 
@@ -248,18 +263,31 @@ and proxies to Kestrel at `127.0.0.1:5140`. No Docker port-mapping; no bridge ne
      --startup-project src/Lumos.Cloud
    ```
 
-4. **Add GitHub Actions secrets and variables**:
+4. **Add GitHub Actions secrets and variables** (Repository Settings → Secrets and variables → Actions):
 
    | Key | Type | Value |
    |---|---|---|
-   | `VPS_SSH_PRIVATE_KEY` | Secret | Contents of `lumos_deploy_key` (private key file) |
-   | `VPS_SSH_KNOWN_HOSTS` | Secret | Output of `ssh-keyscan -H 207.180.224.129` |
+   | `VPS_SSH_PRIVATE_KEY` | Secret | Contents of `F:\My\sssh\lumos_deploy_key` (the private key file — never commit) |
+   | `VPS_SSH_KNOWN_HOSTS` | Secret | Output printed by bootstrap.sh (from `ssh-keyscan -H 207.180.224.129`) |
    | `VPS_HOST` | Variable | `207.180.224.129` |
    | `VPS_SSH_PORT` | Variable | `22` |
    | `VPS_DEPLOY_USER` | Variable | `lumos-deploy` |
    | `LUMOS_PUBLIC_URL` | Variable | `http://207.180.224.129:5150` |
 
-5. **First deployment** — push a stable version tag:
+   The deploy keypair is at `F:\My\sssh\lumos_deploy_key` (private) and `F:\My\sssh\lumos_deploy_key.pub` (public).
+   Public key fingerprint: `SHA256:4vXx1EZ9m0blGp7Rp5dGXUSNn8/wBRMhqNM5c2es6+k lumos-github-deploy` (generated 2026-12-29).
+
+5. **Initial HTTP connectivity test** — before transmitting any credentials:
+   ```powershell
+   # After bootstrap, before first Cloud deploy — expect 502 from nginx:
+   pwsh scripts/Test-HttpDeployment.ps1 -Expect502
+
+   # After first Cloud deploy — expect 200:
+   pwsh scripts/Test-HttpDeployment.ps1
+   ```
+   See `scripts/Test-HttpDeployment.ps1` for the full list of tested and excluded endpoints.
+
+6. **First deployment** — push a stable version tag:
    ```bash
    git tag v1.0.0
    git push origin v1.0.0
