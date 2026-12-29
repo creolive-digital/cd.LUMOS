@@ -41,6 +41,7 @@ ARTIFACT=""
 CHECKSUM_FILE=""
 PUBLIC_URL=""
 SAFE_STAGING=""    # initialized before first EXIT trap
+PREV_DEPLOY_VERSION=""  # saved before production.json is updated; used by rollback
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -207,6 +208,29 @@ EOF
 chmod 0644 "$DROPIN_DIR/release-paths.conf"
 info "Wrote systemd drop-in: LUMOS_MOBILE_WWW_ROOT=$RELEASE_DIR/wwwroot"
 
+# ---- Update production.json deploymentVersion ----
+# The Cloud binary reads its version label from production.json; the health/status endpoint
+# returns this value and deploy-helper verifies it matches $VERSION. Without this update
+# the version check always sees the previous release's version and triggers an unwanted rollback.
+PRODUCTION_JSON="/etc/lumos/production.json"
+if [ -f "$PRODUCTION_JSON" ]; then
+    PREV_DEPLOY_VERSION=$(python3 -c "
+import json,sys
+try:
+    print(json.load(open('$PRODUCTION_JSON')).get('deploymentVersion',''))
+except Exception:
+    print('')
+" 2>/dev/null || echo "")
+    python3 -c "
+import json
+path='$PRODUCTION_JSON'
+with open(path,'r') as f: config=json.load(f)
+config['deploymentVersion']='$VERSION'
+with open(path,'w') as f: json.dump(config,f,indent=2)
+" || fail "Failed to update deploymentVersion in $PRODUCTION_JSON."
+    info "Updated production.json deploymentVersion: $PREV_DEPLOY_VERSION -> $VERSION"
+fi
+
 # ---- Stop service and record previous release ----
 # Use [ -L ] to check whether the symlink EXISTS before calling readlink.
 # readlink -f on a non-existent path returns the path itself (exit 0 on GNU coreutils),
@@ -228,6 +252,17 @@ _rollback() {
     info "Rolling back..."
     systemctl stop "$SERVICE_NAME" 2>/dev/null || true
     if [ -n "$prev" ] && [ -d "$prev" ]; then
+        # Restore production.json deploymentVersion to the pre-deployment value.
+        if [ -n "$PREV_DEPLOY_VERSION" ] && [ -f "$PRODUCTION_JSON" ]; then
+            python3 -c "
+import json
+path='$PRODUCTION_JSON'
+with open(path,'r') as f: config=json.load(f)
+config['deploymentVersion']='$PREV_DEPLOY_VERSION'
+with open(path,'w') as f: json.dump(config,f,indent=2)
+" 2>/dev/null || true
+            info "Restored production.json deploymentVersion to $PREV_DEPLOY_VERSION."
+        fi
         ln -sfn "$prev" "$CURRENT_LINK"
         systemctl start "$SERVICE_NAME" || true
         info "Rollback complete: $(basename "$prev") is active."
