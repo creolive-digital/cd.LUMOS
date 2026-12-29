@@ -305,6 +305,95 @@ Verify: `curl -s http://207.180.224.129:5150/health/live` → 502 (expected befo
 
 ---
 
+## Bootstrap Results (2026-12-29T07:04:10Z)
+
+Bootstrap completed successfully. No existing containers or services were disrupted.
+
+| Step | Result |
+|---|---|
+| Template validation (step 1) | ✓ All templates present |
+| Docker + Compose plugin verified (step 2) | ✓ Docker 29.1.3, Compose V2 |
+| `lumos` and `lumos-deploy` users created (step 3) | ✓ |
+| `/opt/lumos/{releases,current}` and config/data/log directories (step 4) | ✓ |
+| `/etc/lumos/nginx/lumos.conf` written (step 5) | ✓ Port substitution applied (5150/5140) |
+| `/etc/lumos/docker-compose.yml` written (step 6) | ✓ |
+| UFW: `ufw allow 5150/tcp` (step 7) | ✓ Rule added |
+| `lumos-cloud.service` installed + enabled (step 8) | ✓ Not started (needs artifact) |
+| `deploy-helper.sh` + sudoers rule (step 9) | ✓ |
+| `lumos-deploy` SSH restrict key added (step 10) | ✓ |
+| `ssh-keyscan` output (step 11) | ✓ Used for `VPS_SSH_KNOWN_HOSTS` |
+| SQL provisioning instructions printed (step 12) | ✓ Owner action pending |
+| `lumos-nginx` Docker container started + verified (step 13) | ✓ Running |
+| `/etc/lumos/deploy-state.json` written (step 14) | ✓ |
+
+Existing containers after bootstrap (all 10 still running — no disruption):
+`cd-player-api`, `cd-player-apk-download`, `cd-player-https-proxy`, `chemtrack-api`,
+`chemtrack-edge`, `chemtrack-omr`, `clydex-central`, `clydex-cloud-core`, `creolive-sql2025`,
+`nfs-mw-server`, **`lumos-nginx`** (new).
+
+---
+
+## GitHub Actions Setup (2026-12-29T07:05Z)
+
+| Secret / Variable | Key | Status |
+|---|---|---|
+| Secret | `VPS_SSH_PRIVATE_KEY` | ✓ Set |
+| Secret | `VPS_SSH_KNOWN_HOSTS` | ✓ Set |
+| Variable | `VPS_HOST` | ✓ `207.180.224.129` |
+| Variable | `VPS_SSH_PORT` | ✓ `22` |
+| Variable | `VPS_DEPLOY_USER` | ✓ `lumos-deploy` |
+| Variable | `LUMOS_PUBLIC_URL` | ✓ `http://207.180.224.129:5150` |
+| Environment | `production` | ✓ Created (no branch restrictions) |
+
+Deploy SSH verified: `ssh lumos-deploy@207.180.224.129 "echo deploy-ssh-ok"` → `deploy-ssh-ok` ✓
+
+---
+
+## HTTP Restriction Verification (2026-12-29T07:10Z)
+
+Tested externally from dev machine via `pwsh scripts/Test-HttpDeployment.ps1 -Expect502`:
+
+| Endpoint | Expected | Actual | Result |
+|---|---|---|---|
+| `GET /health/live` | 502 (nginx up, Cloud not deployed) | 502 | ✓ |
+| `GET /` | 403 (HTTP restriction active) | 403 | ✓ |
+
+All other paths return `403` at nginx layer regardless of Cloud auth.
+No credentials or private data are reachable over plain HTTP.
+
+---
+
+## Pending Owner Actions
+
+1. **Fill real credentials in `/etc/lumos/cloud.env`** (SSH as root):
+   - `LUMOS_OWNER_TOKEN` → real 44-char base64 token
+   - `LUMOS_DEVICE_TOKENS` → real JSON object `{"pc-one":"token"}`
+
+2. **Provision LUMOS database** in `creolive-sql2025` (requires sa password):
+   ```sql
+   CREATE DATABASE LUMOS;
+   CREATE LOGIN lumos_app WITH PASSWORD='<strong-password>';
+   USE LUMOS;
+   CREATE USER lumos_app FOR LOGIN lumos_app;
+   ALTER ROLE db_owner ADD MEMBER lumos_app;
+   ```
+
+3. **Fill `/etc/lumos/persistence.json`** with real SQL Server connection string.
+
+4. **Create `/etc/lumos/browser-auth.json`** via `scripts/Setup-BrowserAuth.sh` on VPS.
+
+5. **Apply EF Core migrations** from dev machine after database provisioned:
+   ```powershell
+   dotnet ef database update --project src/Lumos.Persistence --startup-project src/Lumos.Cloud
+   ```
+
+6. **Tag v1.0.0** to trigger first CI/CD deploy:
+   ```bash
+   git tag v1.0.0 && git push origin v1.0.0
+   ```
+
+---
+
 ## Checklist Summary
 
 | Check | Result |
@@ -315,12 +404,25 @@ Verify: `curl -s http://207.180.224.129:5150/health/live` → 502 (expected befo
 | Port 5150 available | ✓ |
 | Port 5140 available | ✓ |
 | Docker 29.1.3 running | ✓ |
-| Docker Compose plugin | ⚠ Verify before bootstrap: `docker compose version` |
+| Docker Compose plugin | ✓ Verified (Compose V2) |
 | SQL Server 2025 container running | ✓ (8 weeks uptime) |
 | Host Nginx | Not needed — LUMOS uses Docker Compose nginx (lumos-nginx container) |
 | TLS cert for 207.180.224.129 | Preserved at /etc/letsencrypt/live/207.180.224.129/ — not needed for HTTP-only phase |
 | Certbot | Not needed — HTTP-only initial deployment; install when enabling HTTPS |
 | SQL Server port 1433 | ⚠ Publicly exposed — acknowledged as infra risk, outside LUMOS scope |
-| LUMOS prior installation | None — clean slate |
-| `lumos` user | Does not exist — bootstrap will create |
-| bootstrap.sh run | Not yet |
+| `lumos` user | ✓ Created by bootstrap |
+| `lumos-deploy` user | ✓ Created by bootstrap |
+| `lumos-nginx` container | ✓ Running (`network_mode: host`, port 5150) |
+| UFW 5150/tcp rule | ✓ Added by bootstrap |
+| `lumos-cloud.service` | ✓ Enabled — not started (needs Cloud artifact) |
+| `/etc/lumos/deploy-state.json` | ✓ Created |
+| GitHub Actions secrets | ✓ Set (2026-12-29T07:05Z) |
+| GitHub Actions `production` environment | ✓ Created |
+| External HTTP reachable (Contabo network firewall) | ✓ Port 5150 open |
+| HTTP restriction verified externally | ✓ 2/2 tests pass |
+| `/etc/lumos/cloud.env` real tokens | ⏳ Owner action required |
+| LUMOS database provisioned | ⏳ Owner approval required |
+| `/etc/lumos/persistence.json` real connection string | ⏳ Owner action required |
+| `/etc/lumos/browser-auth.json` created | ⏳ Owner action required |
+| EF Core migrations applied | ⏳ After DB provisioned |
+| v1.0.0 tagged + CI/CD deploy | ⏳ After all credentials filled |

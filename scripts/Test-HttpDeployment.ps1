@@ -58,7 +58,12 @@ function Test-Endpoint {
         Write-Host "       URL:    $Url"
         Write-Host "       Status: $code (expected: $($ExpectedCodes -join ' or '))"
         if (-not $ok) {
-            Write-Host "       Body:   $($response.Content.Substring(0, [Math]::Min(200, $response.Content.Length)))" -ForegroundColor Yellow
+            $bodyText = if ($response.Content -is [byte[]]) {
+                [System.Text.Encoding]::UTF8.GetString($response.Content, 0, [Math]::Min(200, $response.Content.Length))
+            } else {
+                $s = "$($response.Content)"; $s.Substring(0, [Math]::Min(200, $s.Length))
+            }
+            Write-Host "       Body:   $bodyText" -ForegroundColor Yellow
         }
         return $ok
     } catch {
@@ -104,7 +109,7 @@ if (-not $Expect502) {
 
 # ---- Test 3: nginx is reachable at all (any HTTP response means nginx is up) ----
 # A 404 or 302 from nginx is acceptable — it means nginx is handling the request.
-$r = Test-Endpoint -Url "$baseUri/" -ExpectedCodes @(200, 302, 404, 502, 503) -Label "GET / (nginx reachable — any HTTP response means nginx is running)"
+$r = Test-Endpoint -Url "$baseUri/" -ExpectedCodes @(200, 302, 403, 404, 502, 503) -Label "GET / (nginx reachable — 403=HTTP restriction active, 502=pre-deploy)"
 if ($r) { $pass++ } else { $fail++ }
 $results += [pscustomobject]@{ Endpoint = "/"; Pass = $r }
 

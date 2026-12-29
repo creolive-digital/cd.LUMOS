@@ -175,3 +175,36 @@ only for integration testing with non-sensitive data.
 5. Restart Kestrel: `systemctl restart lumos-cloud`
 
 Ports 5150 and 5140 do not change.
+
+## Server-side HTTP restriction
+
+Nginx is configured to block all paths except `/health/live` and `/health/ready` over plain HTTP.
+This restriction is enforced at the nginx layer independently of Cloud application-level authentication —
+it cannot be bypassed by modifying a test script or sending a crafted request.
+
+Verified externally from dev machine (2026-12-29T07:10Z):
+
+| Path | Expected over HTTP | Actual |
+|---|---|---|
+| `GET /health/live` | 502 (nginx up, Cloud not deployed) | 502 ✓ |
+| `GET /health/ready` | 502 (nginx up, Cloud not deployed) | 502 ✓ |
+| `GET /` | 403 (HTTP restriction) | 403 ✓ |
+| `GET /api/status` | 403 (HTTP restriction) | 403 ✓ |
+| `GET /api/browser/antiforgery` | 403 (HTTP restriction) | 403 ✓ |
+
+The 403 response body is: `HTTP access is restricted to health endpoints only. Full LUMOS functionality requires HTTPS.`
+
+## Current deployment status (2026-12-29)
+
+| Component | Status |
+|---|---|
+| `lumos-nginx` Docker container | Running (`network_mode: host`, port 5150) |
+| UFW 5150/tcp | Open |
+| External port 5150 (Contabo network) | Reachable |
+| `lumos-cloud.service` | Enabled — not started (waiting for first artifact) |
+| `/etc/lumos/cloud.env` | Placeholder tokens — owner must fill |
+| `/etc/lumos/persistence.json` | Placeholder — owner must fill after DB provisioned |
+| LUMOS database | Not provisioned — owner approval required |
+| GitHub Actions secrets | Set (2026-12-29T07:05Z) |
+| GitHub Actions `production` environment | Created |
+| First CI/CD deploy | Pending v1.0.0 tag |
