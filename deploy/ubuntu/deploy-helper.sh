@@ -278,7 +278,8 @@ info "Activating release $VERSION..."
 # -sfn achieves the same atomic-swap semantics and works on all Linux distributions.
 ln -sfn "$RELEASE_DIR" "$CURRENT_LINK"
 
-# ---- Start service ----
+# ---- Reload systemd (pick up drop-in changes) and start service ----
+systemctl daemon-reload
 info "Starting $SERVICE_NAME..."
 systemctl start "$SERVICE_NAME" \
     || { _rollback "$PREVIOUS_LINK"; fail "Service failed to start."; }

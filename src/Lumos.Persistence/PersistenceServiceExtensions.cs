@@ -1,6 +1,7 @@
 using Lumos.Persistence.Repositories;
 using Lumos.Persistence.Search;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Lumos.Persistence;
@@ -26,12 +27,14 @@ public static class PersistenceServiceExtensions
             if (dir is not null && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
 
             services.AddDbContext<LumosDbContext>(opts =>
-                opts.UseSqlite(connectionString));
+                opts.UseSqlite(connectionString)
+                    .ConfigureWarnings(w => w.Log(RelationalEventId.PendingModelChangesWarning)));
         }
         else
         {
             services.AddDbContext<LumosDbContext>(opts =>
-                opts.UseSqlServer(connectionString));
+                opts.UseSqlServer(connectionString)
+                    .ConfigureWarnings(w => w.Log(RelationalEventId.PendingModelChangesWarning)));
         }
 
         // Phase 04 repositories
