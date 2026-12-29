@@ -3,6 +3,7 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -16,8 +17,10 @@ namespace Lumos.Desktop;
 ///
 /// Pipe name: \\.\pipe\LUMOS.SessionBridge
 /// Protocol:  one UTF-8 JSON request line, one UTF-8 JSON response line per connection.
-/// Security:  Windows default named pipe DACL — grants Authenticated Users (which includes
-///            NetworkService) read/write access to the pipe endpoint.
+/// Security:  Windows default named pipe DACL (Authenticated Users read+write).
+///            After accept, identity is verified via RunAsClient: only NetworkService,
+///            SYSTEM, and Administrators are permitted to issue requests.
+///            All other connections are silently dropped before any operation executes.
 /// </summary>
 internal sealed class SessionBridgeServer : IDisposable
 {
@@ -65,6 +68,9 @@ internal sealed class SessionBridgeServer : IDisposable
     {
         await using (pipe)
         {
+            // Verify caller identity before processing any request.
+            if (!IsAuthorizedClient(pipe)) return;
+
             try
             {
                 using var reader = new StreamReader(pipe, Encoding.UTF8, leaveOpen: true);
@@ -89,6 +95,36 @@ internal sealed class SessionBridgeServer : IDisposable
                 catch { }
             }
         }
+    }
+
+    // Allowed SIDs: NetworkService (S-1-5-20), SYSTEM (S-1-5-18).
+    // Administrators are also permitted so the Desktop owner can test with admin tooling.
+    private static readonly SecurityIdentifier[] _allowedSids =
+    [
+        new("S-1-5-20"),  // NT AUTHORITY\NetworkService
+        new("S-1-5-18"),  // NT AUTHORITY\SYSTEM
+    ];
+
+    private static bool IsAuthorizedClient(NamedPipeServerStream pipe)
+    {
+        try
+        {
+            bool allowed = false;
+            pipe.RunAsClient(() =>
+            {
+                using var identity = WindowsIdentity.GetCurrent();
+                var user = identity.User;
+                if (user is not null && Array.Exists(_allowedSids, s => s.Equals(user)))
+                {
+                    allowed = true;
+                    return;
+                }
+                // Also allow Administrators for local testing.
+                allowed = new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+            });
+            return allowed;
+        }
+        catch { return false; }
     }
 
     private static Task WriteErrorAsync(StreamWriter writer, string message, CancellationToken ct)

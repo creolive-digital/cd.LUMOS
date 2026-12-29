@@ -219,18 +219,47 @@ Open the browser and navigate to `https://207-180-224-129.sslip.io:5150` to veri
 
 ---
 
-## Step 11: Configure Windows Agent
+## Step 11: Install LUMOS Desktop on Windows
 
-On the Windows PC that will run the Agent:
+Download `LUMOS-Setup-{version}.exe` from the GitHub Release page (created in Step 9) and run it as administrator. The installer:
 
-```powershell
-$env:LUMOS_CLOUD_URL   = 'https://207-180-224-129.sslip.io:5150'
-$env:LUMOS_DEVICE_TOKEN = '<the same 44-char token as in LUMOS_DEVICE_TOKENS>'
-$env:LUMOS_DEVICE_ID   = 'pc-one'
-dotnet run --project src/Lumos.Agent/Lumos.Agent.csproj
-```
+1. Copies the Desktop app and Agent to `%ProgramFiles%\LUMOS\`
+2. Creates `%ProgramData%\LUMOS\service\` with restrictive ACLs (NetworkService read-only, owner full)
+3. Registers the LUMOS Agent as an auto-start Windows Service (`sc create ... start=auto obj=NT AUTHORITY\NetworkService`)
+4. Configures failure recovery (automatic restart at 5 s / 10 s / 30 s)
+5. Grants interactive users start/stop without elevation (`sc sdset`)
+6. Launches the LUMOS Desktop tray app
 
-The Agent connects over HTTPS WebSocket. Verify in Cloud logs that the device appears as connected.
+**SmartScreen warning**: The installer is unsigned (EV code-signing certificate not yet obtained). Windows Defender SmartScreen will show "Windows protected your PC" on first run. Click **More info → Run anyway** to proceed. This warning will disappear once the installer is signed or accumulates sufficient reputation.
+
+### After installation
+
+LUMOS Desktop launches and shows the **enrollment window**. Enter:
+- **Server URL**: `https://207-180-224-129.sslip.io:5150` (must be HTTPS for remote servers — `http://` is blocked by the enrollment window)
+- **Pairing code**: generate one from the LUMOS web UI (`Settings → Pair Device`) while logged in as the owner
+- **Device name**: e.g. `My PC`
+
+After successful pairing, the Desktop app writes the device token to `%ProgramData%\LUMOS\service\` and starts the LUMOS Agent service. The service connects to the Cloud over HTTPS WebSocket.
+
+### Upgrading
+
+Run the new installer over the existing installation. The installer calls `sc stop` before copying new files, then `sc start` via the Desktop app after launch. No manual steps required.
+
+### Uninstalling
+
+Use **Settings → Apps** or run the uninstaller from `%ProgramFiles%\LUMOS\`. The uninstaller stops and deletes the service and removes all installed files.
+
+---
+
+## Code signing (unavailable in this release)
+
+The installer (`LUMOS-Setup-{version}.exe`) and all binaries are **unsigned**. Code signing requires an EV (Extended Validation) code-signing certificate from a CA such as DigiCert or Sectigo. Without it:
+
+- Windows SmartScreen shows an "Unknown publisher" warning on the installer
+- Automatic update downloads (`UpdateChecker`) are unsigned ZIPs from GitHub Releases
+- Some corporate environments may block unsigned executables via AppLocker
+
+This is a known limitation of the current release. Signed automatic updates are explicitly deferred to a future release when an EV certificate is available.
 
 ---
 

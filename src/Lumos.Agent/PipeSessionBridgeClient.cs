@@ -1,4 +1,5 @@
 using System.IO.Pipes;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -24,15 +25,36 @@ internal sealed class PipeSessionBridgeClient : ISessionBridge
     public bool IsAvailable => _available;
 
     /// <summary>
-    /// Probe the pipe server to confirm the Desktop app is reachable.
-    /// Called once at startup from the Agent; failures are non-fatal.
+    /// Start a background loop that probes the bridge every 30 seconds.
+    /// Updates IsAvailable so callers automatically see the bridge recover after Desktop restarts.
+    /// </summary>
+    public void StartReconnectLoop(CancellationToken ct)
+    {
+        _ = Task.Run(async () =>
+        {
+            await ProbeAsync(ct).ConfigureAwait(false);
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+            try
+            {
+                while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+                    await ProbeAsync(ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) { }
+        }, ct);
+    }
+
+    /// <summary>
+    /// Probe the pipe server once to confirm the Desktop app is reachable.
+    /// Updates IsAvailable; failures are non-fatal.
     /// </summary>
     public async Task ProbeAsync(CancellationToken ct)
     {
         try
         {
-            using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
-            await pipe.ConnectAsync(ConnectTimeoutMs, ct);
+            using var pipe = new NamedPipeClientStream(
+                ".", PipeName, PipeDirection.InOut,
+                PipeOptions.Asynchronous, TokenImpersonationLevel.Identification);
+            await pipe.ConnectAsync(ConnectTimeoutMs, ct).ConfigureAwait(false);
             _available = true;
         }
         catch { _available = false; }
@@ -46,11 +68,11 @@ internal sealed class PipeSessionBridgeClient : ISessionBridge
             ["maxWidth"]     = maxWidth,
             ["quality"]      = quality,
         });
-        var resp = await SendAsync(req, ct);
+        var resp = await SendAsync(req, ct).ConfigureAwait(false);
         if (!resp.Ok)
             throw new InvalidOperationException(resp.Error ?? "Bridge capture failed.");
 
-        var b64 = resp.Result as string
+        var b64 = resp.Result?.GetString()
             ?? throw new InvalidOperationException("Bridge returned unexpected result type.");
         return Convert.FromBase64String(b64);
     }
@@ -62,24 +84,25 @@ internal sealed class PipeSessionBridgeClient : ISessionBridge
             ["executable"] = executable,
             ["arguments"]  = arguments,
         });
-        var resp = await SendAsync(req, ct);
+        var resp = await SendAsync(req, ct).ConfigureAwait(false);
         if (!resp.Ok)
             throw new InvalidOperationException(resp.Error ?? "Bridge launch failed.");
-        return resp.Result as string ?? "{}";
+        return resp.Result?.GetString() ?? "{}";
     }
 
     private static async Task<BridgeResponse> SendAsync(BridgeRequest request, CancellationToken ct)
     {
-        using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
-        await pipe.ConnectAsync(ConnectTimeoutMs, ct);
+        using var pipe = new NamedPipeClientStream(
+            ".", PipeName, PipeDirection.InOut,
+            PipeOptions.Asynchronous, TokenImpersonationLevel.Identification);
+        await pipe.ConnectAsync(ConnectTimeoutMs, ct).ConfigureAwait(false);
 
         using var writer = new StreamWriter(pipe, Encoding.UTF8, leaveOpen: true) { AutoFlush = true };
         using var reader = new StreamReader(pipe, Encoding.UTF8, leaveOpen: true);
 
-        var json = JsonSerializer.Serialize(request);
-        await writer.WriteLineAsync(json);
+        await writer.WriteLineAsync(JsonSerializer.Serialize(request)).ConfigureAwait(false);
 
-        var line = await reader.ReadLineAsync(ct);
+        var line = await reader.ReadLineAsync(ct).ConfigureAwait(false);
         if (string.IsNullOrEmpty(line))
             throw new InvalidOperationException("Bridge returned empty response.");
 
@@ -93,6 +116,6 @@ internal sealed class PipeSessionBridgeClient : ISessionBridge
 
     private sealed record BridgeResponse(
         [property: JsonPropertyName("ok")]     bool Ok,
-        [property: JsonPropertyName("result")] object? Result,
+        [property: JsonPropertyName("result")] JsonElement? Result,
         [property: JsonPropertyName("error")]  string? Error);
 }

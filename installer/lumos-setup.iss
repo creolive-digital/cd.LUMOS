@@ -60,7 +60,7 @@ Source: "{#DesktopBuildDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesu
 ; Agent (self-contained win-x64) in Agent\ subdirectory
 Source: "{#AgentBuildDir}\*"; DestDir: "{app}\Agent"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; Tray icon for the app to find at runtime
-Source: "installer\lumos.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "lumos.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
@@ -94,7 +94,7 @@ Filename: "sc.exe"; \
 ;   Installing user  : (OI)(CI)F  — full (Desktop app writes config + token without elevation)
 ; Authenticated Users are intentionally NOT granted access.
 Filename: "cmd.exe"; \
-  Parameters: "/c mkdir ""%ProgramData%\LUMOS\service"" 2>NUL & icacls ""%ProgramData%\LUMOS\service"" /inheritance:r /grant ""NT AUTHORITY\SYSTEM"":(OI)(CI)F /grant ""BUILTIN\Administrators"":(OI)(CI)F /grant ""NT AUTHORITY\NetworkService"":(OI)(CI)RX /grant ""{userdomain}\{username}"":(OI)(CI)F /T"; \
+  Parameters: "/c mkdir ""%ProgramData%\LUMOS\service"" 2>NUL & icacls ""%ProgramData%\LUMOS\service"" /inheritance:r /grant ""NT AUTHORITY\SYSTEM"":(OI)(CI)F /grant ""BUILTIN\Administrators"":(OI)(CI)F /grant ""NT AUTHORITY\NetworkService"":(OI)(CI)RX /grant ""{%USERDOMAIN}\{%USERNAME}"":(OI)(CI)F /T"; \
   Flags: runhidden; StatusMsg: "Configuring LUMOS data directory…"
 
 ; --- 4. Launch LUMOS Desktop after installation ---

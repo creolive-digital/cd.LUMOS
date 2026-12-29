@@ -1,5 +1,30 @@
 # Development tracker
 
+## Release Candidate Finalization — 2026-12-29
+
+| Check | Result |
+|---|---|
+| `dotnet build` | **0 errors** (23 pre-existing warnings) |
+| `dotnet test` (816 tests) | **816 passed, 0 failed** |
+| JsonElement deserialization bug | Fixed: `BridgeResponse.Result` changed from `object?` to `JsonElement?`; callers use `.GetString()` — `CaptureScreenAsync` and `LaunchApplicationAsync` now correctly extract string payloads |
+| Pipe client impersonation level | `PipeSessionBridgeClient`: all pipe connections now use `TokenImpersonationLevel.Identification` (was `None`) so the server can verify caller identity via `RunAsClient` |
+| Pipe server identity check | `SessionBridgeServer.HandleConnectionAsync` calls `IsAuthorizedClient` immediately after accept; rejects all callers whose SID is not NetworkService (`S-1-5-20`), SYSTEM (`S-1-5-18`), or Administrators; silently closes pipe without disclosing error details |
+| Approval requirements inside IPC | Confirmed: `WindowsCapabilityPolicy.CheckAsync` validates L3 approval tokens before `ScreenCaptureCapability` and `LaunchApplicationCapability` route to the bridge. The bridge only receives pre-approved requests |
+| Session bridge reconnection | `PipeSessionBridgeClient.StartReconnectLoop` launched from `Program.cs` using `IHostApplicationLifetime.ApplicationStopping` token; probes every 30 s; `IsAvailable` updated after each probe — bridge auto-recovers when Desktop restarts after logout/login |
+| Service reconnect lifecycle | `Program.cs` uses `appLifetime.ApplicationStopping` to cancel the reconnect loop on clean service shutdown |
+| Installer fix — icon path | `lumos-setup.iss` corrected: `Source: "lumos.ico"` (relative to installer\ dir) was `Source: "installer\lumos.ico"` which resolved incorrectly |
+| Installer fix — USERDOMAIN constant | `{userdomain}\{username}` replaced with `{%USERDOMAIN}\{%USERNAME}` (Inno Setup env-var expansion syntax) |
+| Installer build | `LUMOS-Setup-1.0.1.exe` built successfully with Inno Setup 6.7.3 at `artifacts/installer/` |
+| No runtime sample data | `Lumos.Persistence` has no seeding; `Lumos.Cloud` has no hardcoded test data |
+| User isolation confirmed | All conversation and memory queries pass `GetUserId(user)` (from `user-id` claim) to repositories; `ConversationRepository` and `MemoryRepository` enforce `.UserId == userId` on every read/write |
+| Code signing unavailable | EV certificate not present — installer is unsigned; `UpdateChecker` download link opens unsigned zip; CI workflow uploads the unsigned installer to GitHub Releases. Document separately — see notes below |
+| Install (manual step required) | Installer cannot be launched with UAC elevation from the development shell. Owner must run `artifacts\installer\LUMOS-Setup-1.0.1.exe` manually with admin rights |
+| E2E verification | Pending installer execution. E2E checklist: service registers + auto-starts, Desktop launches, EnrollmentWindow enforces HTTPS, pairing succeeds, Gemini chat responds, memory persists, screen capture routes via bridge, app launch routes via bridge |
+
+**Code signing note:** An EV (Extended Validation) code-signing certificate is required to sign the installer and binary. Without it, Windows Defender SmartScreen will show an "Unknown publisher" warning on first run. Signed automatic updates are also unavailable — the `UpdateChecker` downloads a release from GitHub Releases which is an unsigned .zip. These features are blocked on external certificate procurement and are explicitly not part of this release.
+
+**RC Finalization complete (code changes).** 816 .NET tests pass. Owner must run installer manually then perform E2E verification before authorizing the release tag push.
+
 ## Product Stabilization — 2026-12-29
 
 | Check | Result |

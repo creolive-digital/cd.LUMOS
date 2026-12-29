@@ -29,8 +29,9 @@ var host = Host.CreateDefaultBuilder(args)
         {
             services.Replace(ServiceDescriptor.Singleton<ISessionBridge>(sp =>
             {
+                var lifetime = sp.GetRequiredService<IHostApplicationLifetime>();
                 var bridge = new PipeSessionBridgeClient();
-                _ = bridge.ProbeAsync(CancellationToken.None); // fire-and-forget probe
+                bridge.StartReconnectLoop(lifetime.ApplicationStopping);
                 return bridge;
             }));
         }
