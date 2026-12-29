@@ -7,18 +7,24 @@
 #   sudo /opt/lumos/deploy-helper.sh \
 #     --version 1.0.0 \
 #     --artifact /tmp/lumos-deploy/lumos-cloud-1.0.0-linux-x64.tar.gz \
-#     --checksum /tmp/lumos-deploy/lumos-cloud-1.0.0-linux-x64.tar.gz.sha256
+#     --checksum /tmp/lumos-deploy/lumos-cloud-1.0.0-linux-x64.tar.gz.sha256 \
+#     --public-url https://207-180-224-129.sslip.io:5150
 #
 # Security model:
 #   - Runs as root (via sudo); lumos-deploy user has no other root access.
 #   - Artifact path is restricted to STAGING_DIR allowlist; symlinks are rejected.
 #   - Artifact is copied to a root-owned staging area before checksum verification
 #     (prevents TOCTOU manipulation between transfer and verification).
-#   - Archive contents are inspected for path traversal and absolute paths.
+#   - Checksum file is rewritten to reference the exact staged filename before
+#     sha256sum --check runs (original filename may differ from staged name).
+#   - Archive entries are inspected in a single tar -tv pass; symlinks (l),
+#     hardlinks (h), device files (c/b), and FIFOs (p) are all rejected.
 #   - Release directories are owned root:lumos (not writable by the runtime account).
-#   - The deployment lock uses a stable /run/lumos/deploy.lock inode; not deleted on exit.
+#   - Deployment lock uses a stable /run/lumos/deploy.lock inode; not deleted on exit.
 #   - Nginx is NOT reloaded from this script (Nginx config is static; no reload needed).
-#   - Rollback activates the previous release on health/ready failure or version mismatch.
+#   - Rollback activates the previous release on health/db/version/HTTPS failure.
+#   - Owner token is read from /etc/lumos/cloud.env (root-readable) for authenticated
+#     health endpoints; deployment fails if the token is unavailable.
 set -euo pipefail
 
 LUMOS_USER="lumos"
@@ -33,12 +39,15 @@ KEEP_RELEASES=5
 VERSION=""
 ARTIFACT=""
 CHECKSUM_FILE=""
+PUBLIC_URL=""
+SAFE_STAGING=""    # initialized before first EXIT trap
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --version)  VERSION="$2"; shift 2 ;;
-        --artifact) ARTIFACT="$2"; shift 2 ;;
-        --checksum) CHECKSUM_FILE="$2"; shift 2 ;;
+        --version)    VERSION="$2";     shift 2 ;;
+        --artifact)   ARTIFACT="$2";    shift 2 ;;
+        --checksum)   CHECKSUM_FILE="$2"; shift 2 ;;
+        --public-url) PUBLIC_URL="$2";  shift 2 ;;
         *) echo "[FAIL] Unknown argument: $1"; exit 1 ;;
     esac
 done
@@ -55,14 +64,12 @@ echo "$VERSION" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$' \
     || fail "Invalid version: '$VERSION' (expected MAJOR.MINOR.PATCH)."
 
 # ---- Allowlist: artifact and checksum must be under STAGING_DIR ----
-# Use realpath to resolve the actual path; reject if it starts with a symlink
-# or points outside the allowed staging directory.
+# Use realpath --no-symlinks to get the logical path without following symlinks.
 ARTIFACT_REAL=$(realpath --no-symlinks "$ARTIFACT" 2>/dev/null) \
     || fail "Cannot resolve artifact path: $ARTIFACT"
 CHECKSUM_REAL=$(realpath --no-symlinks "$CHECKSUM_FILE" 2>/dev/null) \
     || fail "Cannot resolve checksum path: $CHECKSUM_FILE"
 
-# --no-symlinks returns the logical path without following symlinks; check the prefix.
 [[ "$ARTIFACT_REAL" == "$STAGING_DIR/"* ]] \
     || fail "Artifact must be under $STAGING_DIR (got: $ARTIFACT_REAL)."
 [[ "$CHECKSUM_REAL" == "$STAGING_DIR/"* ]] \
@@ -78,8 +85,13 @@ CHECKSUM_REAL=$(realpath --no-symlinks "$CHECKSUM_FILE" 2>/dev/null) \
 mkdir -p "$LOCK_DIR"
 exec 200>"$LOCK_FILE"
 flock -n 200 || fail "Another deployment is in progress (lock: $LOCK_FILE)."
-# Release lock on exit but preserve the lock file so the inode is stable.
-trap 'flock -u 200' EXIT
+
+# Single EXIT trap: unlock the deployment lock and conditionally clean safe staging.
+# SAFE_STAGING is initialized to "" above; the guard prevents rm -rf on empty string.
+trap '
+    flock -u 200
+    [ -n "$SAFE_STAGING" ] && rm -rf "$SAFE_STAGING"
+' EXIT
 
 echo "LUMOS Deploy Helper — version=$VERSION — $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
 
@@ -89,11 +101,15 @@ echo "LUMOS Deploy Helper — version=$VERSION — $(date -u '+%Y-%m-%dT%H:%M:%S
 # verification closes the window.
 SAFE_STAGING=$(mktemp -d "$SAFE_STAGING_BASE/deploy-staging-XXXXXXXX")
 chmod 700 "$SAFE_STAGING"
-trap 'flock -u 200; rm -rf "$SAFE_STAGING"' EXIT
+
+ARTIFACT_BASENAME=$(basename "$ARTIFACT")
 
 info "Copying artifact to root-owned staging area..."
-install -m 600 "$ARTIFACT" "$SAFE_STAGING/artifact.tar.gz"
-install -m 600 "$CHECKSUM_FILE" "$SAFE_STAGING/artifact.tar.gz.sha256"
+install -m 600 "$ARTIFACT" "$SAFE_STAGING/$ARTIFACT_BASENAME"
+# Rewrite the checksum line so sha256sum --check finds the exact staged filename.
+# The source checksum may contain a different relative or absolute path in field 2.
+awk -v name="$ARTIFACT_BASENAME" '{print $1 "  " name}' "$CHECKSUM_FILE" \
+    > "$SAFE_STAGING/$ARTIFACT_BASENAME.sha256"
 
 # ---- Preflight checks ----
 info "Checking disk space..."
@@ -103,25 +119,36 @@ AVAILABLE_KB=$(df -k "$RELEASES_DIR" | awk 'NR==2 {print $4}')
 
 info "Verifying artifact checksum..."
 cd "$SAFE_STAGING"
-sha256sum --check --strict artifact.tar.gz.sha256 \
+sha256sum --check --strict "$ARTIFACT_BASENAME.sha256" \
     || fail "Checksum verification failed — artifact may be corrupted or tampered."
 info "Checksum OK."
 
-# ---- Inspect archive for unsafe entries ----
+# ---- Inspect archive for unsafe entries (single pass) ----
+# tar -tv verbose format: type_char+perms uid/gid size date(YYYY-MM-DD) time(HH:MM) name...
+# type_char: - regular, d directory, l symlink, h hardlink, c char-device, b block-device, p FIFO
 info "Inspecting archive contents..."
-while IFS= read -r entry; do
-    case "$entry" in
-        /*)    fail "Archive contains absolute path: '$entry'" ;;
-        ../*|*/../*) fail "Archive contains path traversal: '$entry'" ;;
+INSPECT_FAIL=0
+while IFS= read -r line; do
+    type_char="${line:0:1}"
+    # Fields 1-5 are perms, uid/gid, size, date, time; field 6+ is the entry name.
+    entry=$(echo "$line" | awk '{for(i=6;i<=NF;i++) printf "%s%s",$i,(i<NF?" ":"")}')
+    # Strip " -> target" (symlink) and " link to target" (hardlink) for path inspection.
+    entry_path="${entry%% -> *}"
+    entry_path="${entry_path%% link to *}"
+
+    case "$type_char" in
+        l) echo "[FAIL] Archive contains symbolic link: $entry";      INSPECT_FAIL=1 ;;
+        h) echo "[FAIL] Archive contains hard link: $entry";          INSPECT_FAIL=1 ;;
+        c|b) echo "[FAIL] Archive contains device file: $entry_path"; INSPECT_FAIL=1 ;;
+        p) echo "[FAIL] Archive contains FIFO/pipe: $entry_path";     INSPECT_FAIL=1 ;;
     esac
-    # Reject Unix device files
-    if tar -tzf artifact.tar.gz 2>/dev/null | grep -q "^$entry$"; then
-        ENTRY_TYPE=$(tar -tvzf artifact.tar.gz 2>/dev/null | grep " $entry$" | cut -c1)
-        case "$ENTRY_TYPE" in
-            c|b) fail "Archive contains device file: '$entry'" ;;
-        esac
-    fi
-done < <(tar -tzf artifact.tar.gz 2>/dev/null)
+
+    case "$entry_path" in
+        /*)       echo "[FAIL] Archive contains absolute path: '$entry_path'";     INSPECT_FAIL=1 ;;
+        ../*|*/../*) echo "[FAIL] Archive contains path traversal: '$entry_path'"; INSPECT_FAIL=1 ;;
+    esac
+done < <(tar -tvzf "$ARTIFACT_BASENAME" 2>/dev/null)
+[ "$INSPECT_FAIL" -eq 1 ] && fail "Archive contains unsafe entries — aborting."
 info "Archive contents OK."
 
 # ---- Create release directory ----
@@ -134,7 +161,7 @@ install -d -m 0755 -o root -g "$LUMOS_USER" "$RELEASE_DIR"
 
 # ---- Extract artifact (from root-owned safe staging) ----
 info "Extracting artifact..."
-tar -xzf "$SAFE_STAGING/artifact.tar.gz" \
+tar -xzf "$SAFE_STAGING/$ARTIFACT_BASENAME" \
     -C "$RELEASE_DIR" \
     --no-same-owner \
     --no-same-permissions \
@@ -156,9 +183,22 @@ if systemctl is-active --quiet "$SERVICE_NAME" 2>/dev/null; then
     systemctl stop "$SERVICE_NAME"
 fi
 
+# ---- Define rollback BEFORE first possible invocation ----
+_rollback() {
+    local prev="$1"
+    info "Rolling back..."
+    systemctl stop "$SERVICE_NAME" 2>/dev/null || true
+    if [ -n "$prev" ] && [ -d "$prev" ]; then
+        ln -Tfn "$prev" "$CURRENT_LINK" 2>/dev/null || ln -sfn "$prev" "$CURRENT_LINK"
+        systemctl start "$SERVICE_NAME" || true
+        info "Rollback complete: $(basename "$prev") is active."
+    else
+        info "No previous release to roll back to — service left stopped."
+    fi
+}
+
 # ---- Activate release (atomic symlink update) ----
 info "Activating release $VERSION..."
-# ln -Tfn ensures the symlink update is atomic even if CURRENT_LINK already exists.
 ln -Tfn "$RELEASE_DIR" "$CURRENT_LINK" \
     || { ln -sfn "$RELEASE_DIR" "$CURRENT_LINK"; }
 
@@ -179,20 +219,27 @@ except Exception:
 
 HEALTH_URL="http://127.0.0.1:${INTERNAL_PORT}/health/live"
 READY_URL="http://127.0.0.1:${INTERNAL_PORT}/health/ready"
+DB_URL="http://127.0.0.1:${INTERNAL_PORT}/health/db"
 STATUS_URL="http://127.0.0.1:${INTERNAL_PORT}/health/status"
 
-_rollback() {
-    local prev="$1"
-    info "Rolling back..."
-    systemctl stop "$SERVICE_NAME" 2>/dev/null || true
-    if [ -n "$prev" ] && [ -d "$prev" ]; then
-        ln -Tfn "$prev" "$CURRENT_LINK" 2>/dev/null || ln -sfn "$prev" "$CURRENT_LINK"
-        systemctl start "$SERVICE_NAME" || true
-        info "Rollback complete: $(basename "$prev") is active."
-    else
-        info "No previous release to roll back to — service left stopped."
-    fi
-}
+# Read owner token from cloud.env (deploy-helper runs as root; this file is root-readable).
+# Required for authenticated endpoints (/health/db, /health/status).
+OWNER_TOKEN=""
+if [ -f /etc/lumos/cloud.env ]; then
+    OWNER_TOKEN=$(grep '^LUMOS_OWNER_TOKEN=' /etc/lumos/cloud.env 2>/dev/null \
+        | head -1 | cut -d= -f2-)
+    # Strip surrounding single or double quotes (systemd EnvironmentFile allows both).
+    OWNER_TOKEN="${OWNER_TOKEN#\"}"
+    OWNER_TOKEN="${OWNER_TOKEN%\"}"
+    OWNER_TOKEN="${OWNER_TOKEN#\'}"
+    OWNER_TOKEN="${OWNER_TOKEN%\'}"
+fi
+if [ -z "$OWNER_TOKEN" ]; then
+    _rollback "$PREVIOUS_LINK"
+    fail "Cannot read LUMOS_OWNER_TOKEN from /etc/lumos/cloud.env — required for health verification."
+fi
+
+AUTH_HEADER=(-H "Authorization: Bearer $OWNER_TOKEN")
 
 info "Waiting for service liveness ($HEALTH_URL)..."
 MAX_ATTEMPTS=18
@@ -219,11 +266,25 @@ for i in $(seq 1 $MAX_ATTEMPTS); do
 done
 info "Readiness OK."
 
+# ---- Database health check (explicit — not implied by /health/ready) ----
+info "Checking database readiness ($DB_URL)..."
+DB_CODE=$(curl -sSo /dev/null -w "%{http_code}" --max-time 10 \
+    "${AUTH_HEADER[@]}" "$DB_URL" 2>/dev/null || echo "000")
+if [ "$DB_CODE" != "200" ]; then
+    _rollback "$PREVIOUS_LINK"
+    fail "Database health check failed (HTTP $DB_CODE)."
+fi
+info "Database OK."
+
+# ---- Version verification — never silently skip ----
 info "Verifying deployed version ($STATUS_URL)..."
-STATUS_BODY=$(curl -sS --max-time 10 "$STATUS_URL" 2>/dev/null || echo "")
-if [ -n "$STATUS_BODY" ]; then
-    # Extract version field: {"version":"1.0.0",...}
-    DEPLOYED_VERSION=$(echo "$STATUS_BODY" | python3 -c "
+STATUS_BODY=$(curl -sS --max-time 10 \
+    "${AUTH_HEADER[@]}" "$STATUS_URL" 2>/dev/null || echo "")
+if [ -z "$STATUS_BODY" ]; then
+    _rollback "$PREVIOUS_LINK"
+    fail "Version verification failed — status endpoint returned empty response (HTTP error or unreachable)."
+fi
+DEPLOYED_VERSION=$(echo "$STATUS_BODY" | python3 -c "
 import json,sys
 try:
     d=json.load(sys.stdin)
@@ -231,11 +292,41 @@ try:
 except Exception:
     print('')
 " 2>/dev/null || echo "")
-    if [ -n "$DEPLOYED_VERSION" ] && [ "$DEPLOYED_VERSION" != "$VERSION" ]; then
+if [ -z "$DEPLOYED_VERSION" ]; then
+    _rollback "$PREVIOUS_LINK"
+    fail "Version verification failed — could not parse version from status response."
+fi
+if [ "$DEPLOYED_VERSION" != "$VERSION" ]; then
+    _rollback "$PREVIOUS_LINK"
+    fail "Version mismatch: expected $VERSION, service reports $DEPLOYED_VERSION."
+fi
+info "Deployed version: $DEPLOYED_VERSION — OK."
+
+# ---- Public HTTPS check with rollback ----
+# Prefer --public-url parameter; fall back to publicOrigin from production.json.
+EFFECTIVE_PUBLIC_URL="$PUBLIC_URL"
+if [ -z "$EFFECTIVE_PUBLIC_URL" ] && [ -f /etc/lumos/production.json ]; then
+    EFFECTIVE_PUBLIC_URL=$(python3 -c "
+import json,sys
+try:
+    d=json.load(open('/etc/lumos/production.json'))
+    print(d.get('publicOrigin',''))
+except Exception:
+    print('')
+" 2>/dev/null || echo "")
+fi
+
+if [ -n "$EFFECTIVE_PUBLIC_URL" ]; then
+    info "Verifying public HTTPS endpoint ($EFFECTIVE_PUBLIC_URL/health/live)..."
+    HTTPS_CODE=$(curl -sSo /dev/null -w "%{http_code}" --max-time 20 \
+        "$EFFECTIVE_PUBLIC_URL/health/live" 2>/dev/null || echo "000")
+    if [ "$HTTPS_CODE" != "200" ]; then
         _rollback "$PREVIOUS_LINK"
-        fail "Version mismatch: expected $VERSION, service reports $DEPLOYED_VERSION."
+        fail "Public HTTPS health check failed (HTTP $HTTPS_CODE at $EFFECTIVE_PUBLIC_URL/health/live)."
     fi
-    [ -n "$DEPLOYED_VERSION" ] && info "Deployed version: $DEPLOYED_VERSION — OK."
+    info "Public HTTPS OK."
+else
+    info "No publicOrigin configured — skipping public HTTPS check."
 fi
 
 # ---- Prune old releases ----
@@ -247,8 +338,5 @@ find "$RELEASES_DIR" -maxdepth 1 -type d -name '[0-9]*.[0-9]*.[0-9]*' | sort -V 
         rm -rf "$old"
     done
 
-# ---- Cleanup safe staging (trap will also clean up, but do it explicitly) ----
-rm -rf "$SAFE_STAGING"
-trap 'flock -u 200' EXIT
-
 info "Deployment complete: LUMOS $VERSION is now active."
+# EXIT trap handles: flock -u 200 and rm -rf "$SAFE_STAGING".

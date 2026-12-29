@@ -1,0 +1,21 @@
+# Default: normalize to LF on commit, checkout as-is on Windows
+* text=auto eol=lf
+
+# Shell scripts must always be LF (executable on Linux)
+*.sh text eol=lf
+
+# Windows-only scripts
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary files — no line ending conversion
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.dll binary
+*.exe binary
+*.zip binary
+*.tar.gz binary

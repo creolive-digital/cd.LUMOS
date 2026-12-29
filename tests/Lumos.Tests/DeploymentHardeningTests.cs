@@ -182,6 +182,35 @@ public sealed class DeploymentHardeningTests
         Assert.Equal(isAbsolute, detected);
     }
 
+    // ---- Archive type-char inspection (single-pass tar -tv format) ----
+
+    [Theory]
+    [InlineData("-rwxr-xr-x root/root 12345 2026-01-01 00:00 Lumos.Cloud",           false)]
+    [InlineData("drwxr-xr-x root/root     0 2026-01-01 00:00 config/",               false)]
+    [InlineData("lrwxrwxrwx root/root     0 2026-01-01 00:00 lib -> /usr/lib/x.so",  true)]
+    [InlineData("hrw-r--r-- root/root     0 2026-01-01 00:00 file2 link to file1",   true)]
+    [InlineData("crw-r----- root/root   260 2026-01-01 00:00 dev/sda",               true)]
+    [InlineData("brw-r----- root/root   260 2026-01-01 00:00 dev/sdb",               true)]
+    [InlineData("prw-r--r-- root/root     0 2026-01-01 00:00 dev/fifo",              true)]
+    public void ArchiveEntry_TypeChar_RejectsUnsafeTypes(string tarVerboseLine, bool shouldReject)
+    {
+        var typeChar = tarVerboseLine[0];
+        var rejected = typeChar is 'l' or 'h' or 'c' or 'b' or 'p';
+        Assert.Equal(shouldReject, rejected);
+    }
+
+    [Theory]
+    [InlineData("abc123  original-name.tar.gz", "staged.tar.gz", "abc123  staged.tar.gz")]
+    [InlineData("def456  /full/path/artifact.tar.gz", "artifact.tar.gz", "def456  artifact.tar.gz")]
+    public void ChecksumRewrite_AwkReplacesFilename(string sourceLine, string newName, string expected)
+    {
+        // Mirrors the awk rewrite in deploy-helper.sh:
+        //   awk -v name="$ARTIFACT_BASENAME" '{print $1 "  " name}'
+        var hash = sourceLine.Split("  ", 2)[0].Trim().Split(' ')[0];
+        var rewritten = $"{hash}  {newName}";
+        Assert.Equal(expected, rewritten);
+    }
+
     // ---- EF Core migration artifacts exist ----
 
     [Fact]

@@ -244,6 +244,8 @@ jobs:
             "${{ vars.VPS_DEPLOY_USER }}@${{ vars.VPS_HOST }}:/tmp/lumos-deploy/"
 
       - name: Activate release on VPS via deploy-helper
+        # deploy-helper performs liveness, readiness, /health/db, version verification,
+        # and public HTTPS check (--public-url) with automatic rollback on any failure.
         run: |
           ssh -i ~/.ssh/deploy_key \
             -o StrictHostKeyChecking=yes \
@@ -252,18 +254,8 @@ jobs:
             "sudo /opt/lumos/deploy-helper.sh \
               --version ${{ env.VERSION }} \
               --artifact /tmp/lumos-deploy/lumos-cloud-${{ env.VERSION }}-linux-x64.tar.gz \
-              --checksum /tmp/lumos-deploy/lumos-cloud-${{ env.VERSION }}-linux-x64.tar.gz.sha256"
-
-      - name: Verify public health endpoint
-        run: |
-          sleep 10
-          HEALTH_URL="${{ vars.LUMOS_PUBLIC_URL }}/health/live"
-          HTTP_CODE=$(curl -sSo /dev/null -w "%{http_code}" --max-time 20 "$HEALTH_URL" || echo "000")
-          if [ "$HTTP_CODE" != "200" ]; then
-            echo "ERROR: Public health check failed — $HEALTH_URL returned HTTP $HTTP_CODE"
-            exit 1
-          fi
-          echo "Public health check passed: HTTP 200."
+              --checksum /tmp/lumos-deploy/lumos-cloud-${{ env.VERSION }}-linux-x64.tar.gz.sha256 \
+              --public-url ${{ vars.LUMOS_PUBLIC_URL }}"
 
       - name: Create GitHub Release with artifacts
         env:
