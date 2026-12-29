@@ -168,11 +168,40 @@ print_section "TLS Certificates"
 echo "Let's Encrypt certificates (if present):"
 ls /etc/letsencrypt/live/ 2>/dev/null || echo "No Let's Encrypt certs found."
 echo ""
-echo "Note for IP-based HTTPS:"
-echo "  Let's Encrypt does NOT issue certificates for bare IP addresses."
-echo "  Recommended: use sslip.io or nip.io free wildcard DNS."
-echo "  Example: 207-180-224-129.sslip.io → resolves to 207.180.224.129"
-echo "  Then obtain a Let's Encrypt cert for the sslip.io hostname."
+echo "Certificate expiry (if applicable):"
+for certdir in /etc/letsencrypt/live/*/; do
+    if [ -f "$certdir/cert.pem" ]; then
+        echo "  $certdir"
+        openssl x509 -noout -enddate -in "$certdir/cert.pem" 2>/dev/null | sed 's/^/    /'
+    fi
+done
+echo ""
+echo "======== IP Address Certificate Options ========"
+echo ""
+echo "Option A — Direct IP certificate via ZeroSSL (recommended for IP-based HTTPS)"
+echo "  Let's Encrypt does NOT issue certificates for bare IP addresses (RFC 8738"
+echo "  support not yet implemented by ISRG/Let's Encrypt as of 2026-12)."
+echo "  ZeroSSL (acme.zerossl.com) supports IP identifier certificates via ACME."
+echo "  Steps:"
+echo "   1. Register at https://zerossl.com (free account)"
+echo "   2. Generate EAB credentials in your ZeroSSL dashboard (Developer > ACME)"
+echo "   3. Install certbot and the acme-dns-certbot plugin (or standalone challenge):"
+echo "        apt-get install certbot"
+echo "   4. Obtain a certificate for the bare IP:"
+echo "        certbot certonly \\"
+echo "          --standalone \\"
+echo "          --server https://acme.zerossl.com/v2/DV90 \\"
+echo "          --eab-kid  <YOUR_EAB_KID> \\"
+echo "          --eab-hmac-key <YOUR_EAB_HMAC> \\"
+echo "          -d 207.180.224.129"
+echo "   5. Cert path: /etc/letsencrypt/live/207.180.224.129/fullchain.pem"
+echo "   6. Update Nginx template PLACEHOLDER_DOMAIN with 207.180.224.129"
+echo "   7. Set publicOrigin: https://207.180.224.129:5150 in production.json"
+echo ""
+echo "Option B — sslip.io DNS alias (simpler, no ZeroSSL account required)"
+echo "  207.180.224.129 → 207-180-224-129.sslip.io (free wildcard DNS, no registration)"
+echo "  Let's Encrypt certbot --nginx -d 207-180-224-129.sslip.io"
+echo "  Dependency: sslip.io DNS must remain available."
 echo ""
 echo "Existing TLS certs in /etc/ssl/certs (first 10):"
 ls /etc/ssl/certs/*.crt 2>/dev/null | head -10 || echo "No .crt files found."
@@ -183,13 +212,42 @@ echo ""
 echo "sslip.io resolution test:"
 nslookup 207-180-224-129.sslip.io 2>/dev/null | head -5 || host 207-180-224-129.sslip.io 2>/dev/null | head -3 || echo "Cannot resolve sslip.io hostname."
 
+print_section "Port Allocation"
+echo "Port selections should be recorded once and reused for all future releases."
+echo "bootstrap.sh writes the selected ports to /etc/lumos/deploy-state.json."
+echo "Future deployments via deploy-helper.sh read the same ports — never re-scan."
+echo ""
+if [ -f "/etc/lumos/deploy-state.json" ]; then
+    echo "Existing port allocation (from /etc/lumos/deploy-state.json):"
+    python3 -c "
+import json,sys
+try:
+    d=json.load(open('/etc/lumos/deploy-state.json'))
+    print('  Public port  :', d.get('publicPort','?'))
+    print('  Internal port:', d.get('internalPort','?'))
+    print('  Hostname     :', d.get('hostname','?'))
+    print('  Provisioned  :', d.get('provisionedAt','?'))
+except Exception as e:
+    print('  Could not parse deploy-state.json:', e)
+" 2>/dev/null || cat /etc/lumos/deploy-state.json
+else
+    echo "deploy-state.json not found — bootstrap has not been run."
+    echo "Proposed allocation (verify above that these ports are available):"
+    echo "  Public port  : 5150"
+    echo "  Internal port: 5140"
+fi
+
 print_section "Preflight Complete"
 echo "Review the output above and record findings in docs/VPS_PREFLIGHT_REPORT.md."
 echo "No secrets, credentials, or configuration values were collected."
 echo ""
 echo "Next steps:"
-echo "  1. Record selected public port (prefer 5150) and internal port (5140)"
-echo "  2. Check Contabo network firewall for selected public port"
-echo "  3. Configure sslip.io hostname for Let's Encrypt TLS"
-echo "  4. Run prepare-host.sh to create lumos user and directories"
-echo "  5. Configure /etc/lumos/cloud.env and /etc/lumos/production.json"
+echo "  1. Select TLS approach (Option A: ZeroSSL IP cert, or Option B: sslip.io)"
+echo "  2. Confirm ports 5150 (public) and 5140 (internal) are available (see above)"
+echo "  3. Check Contabo network firewall — ensure port 5150 can be opened"
+echo "  4. Confirm SQL Server port 1433 is NOT publicly exposed"
+echo "  5. Run bootstrap.sh (one-time, with --hostname and --deploy-pubkey)"
+echo "  6. Present preflight findings and provisioning plan to owner for approval"
+echo ""
+echo "IMPORTANT: Do not run bootstrap.sh or push a release tag until the owner"
+echo "approves the provisioning plan. Record your findings in docs/VPS_PREFLIGHT_REPORT.md."

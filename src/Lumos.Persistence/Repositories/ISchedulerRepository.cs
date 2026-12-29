@@ -21,6 +21,14 @@ public interface ISchedulerRepository
     /// Returns true if the task was claimed by this call; false if already claimed (duplicate protection).
     /// </summary>
     Task<bool> ClaimTaskAsync(Guid id, DateTimeOffset claimedAtUtc, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Finds all active tasks with stale claims (ClaimedAtUtc older than the claim timeout) and
+    /// suspends them: sets IsActive=false, SuspendedForReviewSince=now, clears ClaimedAtUtc.
+    /// Returns the count of tasks suspended. Called once at Cloud startup to prevent automatic
+    /// replay of tasks whose prior dispatch outcome is uncertain.
+    /// </summary>
+    Task<int> SuspendStaleClaimedTasksAsync(DateTimeOffset now, CancellationToken cancellationToken = default);
+
     /// <summary>Persists a new scheduled task. Assigns a new ID if the record has an empty one.</summary>
     Task<ScheduledTask> CreateScheduledTaskAsync(ScheduledTask task, CancellationToken cancellationToken = default);
     /// <summary>Saves changes to an existing scheduled task.</summary>

@@ -67,11 +67,27 @@ ELSE
     PRINT '[WARN] ActionApprovals.RequesterSessionIdHash column missing — Phase 06 migration not applied.';
 GO
 
--- Verify ScheduledTasks has Phase 07 ClaimedAtUtc column
+-- Verify ScheduledTasks has Phase 07 columns
 IF EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'ScheduledTasks' AND COLUMN_NAME = 'ClaimedAtUtc')
     PRINT '[OK] ScheduledTasks.ClaimedAtUtc column present (Phase 07).';
 ELSE
     PRINT '[WARN] ScheduledTasks.ClaimedAtUtc column missing — Phase 07 migration not applied.';
+GO
+
+IF EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'ScheduledTasks' AND COLUMN_NAME = 'SuspendedForReviewSince')
+    PRINT '[OK] ScheduledTasks.SuspendedForReviewSince column present (Hardening).';
+ELSE
+    PRINT '[WARN] ScheduledTasks.SuspendedForReviewSince column missing — apply latest EF Core migrations.';
+GO
+
+-- Verify migrations have been applied (EF Core __EFMigrationsHistory table)
+IF EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = '__EFMigrationsHistory')
+BEGIN
+    PRINT '[OK] EF migrations history table present.';
+    SELECT MigrationId, ProductVersion FROM dbo.__EFMigrationsHistory ORDER BY MigrationId;
+END
+ELSE
+    PRINT '[WARN] EF migrations history table missing — schema may have been created without migrations.';
 GO
 
 -- Verify lumos_app can query key tables (runs as the connected user)

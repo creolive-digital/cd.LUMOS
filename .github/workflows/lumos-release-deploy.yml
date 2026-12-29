@@ -1,11 +1,13 @@
 name: LUMOS Release Deploy
 
 # Triggers ONLY on stable semantic version tags pushed by the owner.
-# Normal commits, branch pushes, PRs, and non-version tags do NOT trigger deployment.
+# Normal commits, branch pushes, PRs, and pre-release tags do NOT trigger deployment.
 #
 # PREREQUISITE: Run deploy/ubuntu/bootstrap.sh on the VPS ONCE before the first deployment.
 # This workflow handles RECURRING deployment only — it reuses existing provisioned infrastructure.
 # It never creates new ports, modifies firewall rules, or changes database schemas without approval.
+#
+# First product release tag: v1.0.0
 on:
   push:
     tags:
@@ -15,17 +17,25 @@ concurrency:
   group: production-deploy
   cancel-in-progress: false
 
+# Default to least-privilege; individual jobs add only what they need.
 permissions:
-  contents: write
-  actions: read
+  contents: read
 
 jobs:
   # ------------------------------------------------------------------ #
-  # BUILD JOB — runs in ephemeral CI runner, no production secrets      #
+  # BUILD JOB                                                            #
+  # Runs on windows-latest because Lumos.Windows uses Windows P/Invokes #
+  # that cause test failures at runtime on Linux runners.               #
+  # Cross-compilation to linux-x64 (Cloud) and win-x64 (Agent) works   #
+  # correctly from Windows via dotnet publish -r <RID> --self-contained. #
   # ------------------------------------------------------------------ #
   build:
-    name: Build and Test
-    runs-on: ubuntu-latest
+    name: Build and Test (Windows)
+    runs-on: windows-latest
+    # All run: steps in this job use Git Bash for Unix tool compatibility.
+    defaults:
+      run:
+        shell: bash
     permissions:
       contents: read
 
@@ -47,6 +57,7 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Checkout exact tagged commit
+        # actions/checkout v4.2.2 — verify SHA at: https://github.com/actions/checkout/releases/tag/v4.2.2
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           ref: ${{ github.sha }}
@@ -61,18 +72,24 @@ jobs:
           fi
 
       - name: Install .NET SDK (pinned by global.json)
+        # actions/setup-dotnet v4 — verify SHA at: https://github.com/actions/setup-dotnet/releases
         uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
         with:
           global-json-file: global.json
 
-      - name: Restore dependencies
+      - name: Restore base dependencies
         run: dotnet restore Lumos.slnx
 
-      - name: Review dependency vulnerabilities
-        run: dotnet list Lumos.slnx package --vulnerable --include-transitive 2>&1 | tee vuln-report.txt
-
-      - name: Fail on critical/high vulnerabilities
+      - name: Restore runtime packages for self-contained publish
+        # Separate per-RID restores pre-fetch the runtime-specific packages needed by
+        # --self-contained publish; avoids implicit download at publish time.
         run: |
+          dotnet restore src/Lumos.Cloud/Lumos.Cloud.csproj -r linux-x64
+          dotnet restore src/Lumos.Agent/Lumos.Agent.csproj -r win-x64
+
+      - name: Review NuGet dependency vulnerabilities
+        run: |
+          dotnet list Lumos.slnx package --vulnerable --include-transitive 2>&1 | tee vuln-report.txt
           if grep -qi "Critical\|High" vuln-report.txt; then
             echo "ERROR: Critical or High severity NuGet vulnerabilities found."
             cat vuln-report.txt
@@ -83,13 +100,13 @@ jobs:
       - name: Build Release configuration
         run: dotnet build Lumos.slnx --no-restore -c Release
 
-      - name: Run .NET test suite
+      - name: Run .NET test suite (requires Windows for Lumos.Windows P/Invokes)
         run: dotnet test Lumos.slnx --no-build --no-restore -c Release --logger "console;verbosity=minimal"
 
       - name: Run JavaScript tests
         run: node --test scripts/Verify-MobileShell.mjs
 
-      - name: Publish Lumos.Cloud (self-contained linux-x64)
+      - name: Publish Lumos.Cloud (linux-x64 self-contained)
         run: |
           dotnet publish src/Lumos.Cloud/Lumos.Cloud.csproj \
             -c Release --no-restore \
@@ -109,7 +126,7 @@ jobs:
           mkdir -p publish/cloud/wwwroot
           cp -r publish/mobile/wwwroot/. publish/cloud/wwwroot/
 
-      - name: Publish Lumos.Agent (Windows x64 self-contained)
+      - name: Publish Lumos.Agent (win-x64 self-contained single-file)
         run: |
           dotnet publish src/Lumos.Agent/Lumos.Agent.csproj \
             -c Release --no-restore \
@@ -140,12 +157,13 @@ jobs:
       - name: Create Agent archive with checksum
         run: |
           cd publish/agent-win
-          zip -r "../../lumos-agent-${{ env.VERSION }}-win-x64.zip" .
+          7z a "../../lumos-agent-${{ env.VERSION }}-win-x64.zip" . -mx=5
           cd ../..
           sha256sum "lumos-agent-${{ env.VERSION }}-win-x64.zip" \
             > "lumos-agent-${{ env.VERSION }}-win-x64.zip.sha256"
 
       - name: Upload Cloud build artifact
+        # actions/upload-artifact v4 — verify SHA at: https://github.com/actions/upload-artifact/releases
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: lumos-cloud-${{ env.VERSION }}-linux-x64
@@ -165,7 +183,8 @@ jobs:
           retention-days: 30
 
   # ------------------------------------------------------------------ #
-  # DEPLOY JOB — protected environment, production secrets only         #
+  # DEPLOY JOB                                                           #
+  # Protected environment; production secrets only here.                #
   # Reuses existing provisioned infrastructure. Never allocates new     #
   # ports, modifies firewall rules, or recreates databases.             #
   # ------------------------------------------------------------------ #
@@ -175,7 +194,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     permissions:
-      contents: write
+      contents: write   # required to create GitHub Release
 
     steps:
       - name: Resolve version
@@ -186,10 +205,17 @@ jobs:
           echo "TAG=$TAG" >> "$GITHUB_ENV"
 
       - name: Download Cloud build artifact
+        # actions/download-artifact v4 — verify SHA at: https://github.com/actions/download-artifact/releases
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: lumos-cloud-${{ needs.build.outputs.version }}-linux-x64
-          path: artifacts/
+          path: artifacts/cloud/
+
+      - name: Download Agent build artifact (for GitHub Release)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: lumos-agent-${{ needs.build.outputs.version }}-win-x64
+          path: artifacts/agent/
 
       - name: Configure SSH (deploy key only — no password)
         run: |
@@ -212,9 +238,9 @@ jobs:
           scp -i ~/.ssh/deploy_key \
             -o StrictHostKeyChecking=yes \
             -P "${{ vars.VPS_SSH_PORT }}" \
-            "artifacts/lumos-cloud-${{ env.VERSION }}-linux-x64.tar.gz" \
-            "artifacts/lumos-cloud-${{ env.VERSION }}-linux-x64.tar.gz.sha256" \
-            "artifacts/release-manifest.json" \
+            "artifacts/cloud/lumos-cloud-${{ env.VERSION }}-linux-x64.tar.gz" \
+            "artifacts/cloud/lumos-cloud-${{ env.VERSION }}-linux-x64.tar.gz.sha256" \
+            "artifacts/cloud/publish/release-manifest.json" \
             "${{ vars.VPS_DEPLOY_USER }}@${{ vars.VPS_HOST }}:/tmp/lumos-deploy/"
 
       - name: Activate release on VPS via deploy-helper
@@ -230,7 +256,7 @@ jobs:
 
       - name: Verify public health endpoint
         run: |
-          sleep 15
+          sleep 10
           HEALTH_URL="${{ vars.LUMOS_PUBLIC_URL }}/health/live"
           HTTP_CODE=$(curl -sSo /dev/null -w "%{http_code}" --max-time 20 "$HEALTH_URL" || echo "000")
           if [ "$HTTP_CODE" != "200" ]; then
@@ -240,39 +266,29 @@ jobs:
           echo "Public health check passed: HTTP 200."
 
       - name: Create GitHub Release with artifacts
-        id: create_release
-        uses: actions/create-release@0cb9c9b65d5d1901c1f53e5e66eaf4afd303e70e
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tag_name: ${{ env.TAG }}
-          release_name: "LUMOS ${{ env.TAG }}"
-          body: |
-            ## LUMOS ${{ env.TAG }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ env.TAG }}" \
+            --repo "${{ github.repository }}" \
+            --title "LUMOS ${{ env.TAG }}" \
+            --notes "## LUMOS ${{ env.TAG }}
 
-            Production deployment to VPS succeeded.
+          Production deployment to VPS succeeded.
 
-            | Item | Value |
-            |---|---|
-            | Version | ${{ env.VERSION }} |
-            | Commit | ${{ github.sha }} |
-            | Public URL | ${{ vars.LUMOS_PUBLIC_URL }} |
+          | Item | Value |
+          |---|---|
+          | Version | ${{ env.VERSION }} |
+          | Commit | ${{ github.sha }} |
+          | Public URL | ${{ vars.LUMOS_PUBLIC_URL }} |
 
-            ### Installation
-            See [docs/OWNER_INSTALLATION_GUIDE.md](docs/OWNER_INSTALLATION_GUIDE.md) for
-            first-time VPS setup. For Windows Agent installation, download `lumos-agent-${{ env.VERSION }}-win-x64.zip`.
-          draft: false
-          prerelease: false
-
-      - name: Attach Cloud release artifact
-        uses: actions/upload-release-asset@e8f9f06c4b078e705bd2ea027f0926603fc9b4d5
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: artifacts/lumos-cloud-${{ env.VERSION }}-linux-x64.tar.gz
-          asset_name: lumos-cloud-${{ env.VERSION }}-linux-x64.tar.gz
-          asset_content_type: application/gzip
+          ### Installation
+          See [docs/OWNER_INSTALLATION_GUIDE.md](docs/OWNER_INSTALLATION_GUIDE.md) for
+          first-time VPS setup. Download \`lumos-agent-${{ env.VERSION }}-win-x64.zip\` for the Windows Agent." \
+            "artifacts/cloud/lumos-cloud-${{ env.VERSION }}-linux-x64.tar.gz" \
+            "artifacts/cloud/lumos-cloud-${{ env.VERSION }}-linux-x64.tar.gz.sha256" \
+            "artifacts/agent/lumos-agent-${{ env.VERSION }}-win-x64.zip" \
+            "artifacts/agent/lumos-agent-${{ env.VERSION }}-win-x64.zip.sha256"
 
       - name: Clean up SSH key
         if: always()

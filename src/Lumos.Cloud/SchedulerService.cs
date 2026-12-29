@@ -22,6 +22,7 @@ internal sealed class SchedulerService(
         logger.LogInformation("Scheduler service started");
         try
         {
+            await SuspendStaleClaimsOnStartupAsync(stoppingToken);
             while (!stoppingToken.IsCancellationRequested)
             {
                 await Task.Delay(PollInterval, stoppingToken);
@@ -30,6 +31,26 @@ internal sealed class SchedulerService(
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
         logger.LogInformation("Scheduler service stopped");
+    }
+
+    private async Task SuspendStaleClaimsOnStartupAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var repo = scope.ServiceProvider.GetRequiredService<ISchedulerRepository>();
+            var now = clock.GetUtcNow();
+            var suspended = await repo.SuspendStaleClaimedTasksAsync(now, stoppingToken);
+            if (suspended > 0)
+                logger.LogWarning(
+                    "Suspended {Count} scheduled task(s) with stale claims — prior dispatch outcome unknown. " +
+                    "Review and re-enable each task after confirming it did not execute.",
+                    suspended);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("Startup stale-claim check failed — scheduler will continue without it");
+        }
     }
 
     private async Task FireDueItemsAsync(CancellationToken stoppingToken)

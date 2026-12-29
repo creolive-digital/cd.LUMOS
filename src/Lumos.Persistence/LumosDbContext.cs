@@ -158,6 +158,7 @@ public sealed class LumosDbContext : DbContext
             e.HasIndex(t => t.IsActive);
             e.HasIndex(t => t.IsDeleted);
             e.HasIndex(t => t.ClaimedAtUtc);
+            e.HasIndex(t => t.SuspendedForReviewSince);
             e.HasMany(t => t.Executions)
              .WithOne(ex => ex.ScheduledTask)
              .HasForeignKey(ex => ex.ScheduledTaskId)

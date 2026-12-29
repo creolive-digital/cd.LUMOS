@@ -55,6 +55,14 @@ public sealed class ScheduledTask
     /// </summary>
     public DateTimeOffset? ClaimedAtUtc { get; set; }
 
+    /// <summary>
+    /// UTC time when this task was suspended due to an uncertain prior execution outcome.
+    /// Set during Cloud startup when a stale claim is detected (dispatch happened but schedule
+    /// was never advanced — typically a process crash mid-dispatch). The task is set inactive
+    /// and must be explicitly reviewed and re-enabled by the owner. Null when not suspended.
+    /// </summary>
+    public DateTimeOffset? SuspendedForReviewSince { get; set; }
+
     /// <summary>Execution history (navigation).</summary>
     public List<CapabilityExecution> Executions { get; set; } = [];
 }

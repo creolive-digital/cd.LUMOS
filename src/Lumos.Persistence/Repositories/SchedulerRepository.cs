@@ -46,6 +46,20 @@ public sealed class SchedulerRepository(LumosDbContext db) : ISchedulerRepositor
     }
 
     /// <inheritdoc/>
+    public async Task<int> SuspendStaleClaimedTasksAsync(DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        var claimCutoff = now - ClaimTimeout;
+        return await db.ScheduledTasks
+            .Where(t => t.IsActive && !t.IsDeleted
+                        && t.ClaimedAtUtc != null && t.ClaimedAtUtc < claimCutoff)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(t => t.IsActive, false)
+                .SetProperty(t => t.SuspendedForReviewSince, now)
+                .SetProperty(t => t.ClaimedAtUtc, (DateTimeOffset?)null),
+                cancellationToken);
+    }
+
+    /// <inheritdoc/>
     public async Task<ScheduledTask> CreateScheduledTaskAsync(ScheduledTask task, CancellationToken cancellationToken = default)
     {
         task.Id = task.Id == Guid.Empty ? Guid.NewGuid() : task.Id;

@@ -1,20 +1,34 @@
 #!/usr/bin/env bash
 # LUMOS Deploy Helper — installed at /opt/lumos/deploy-helper.sh
-# Owned by root, executable only by the deploy user (via sudoers rule).
-# Invoked by the GitHub Actions deploy job after artifact transfer.
-# Performs verified, locked, versioned release activation.
+# Owned by root:root, mode 0750. Executable only by the deploy user via a
+# narrow sudoers rule: lumos-deploy ALL=(root) NOPASSWD: /opt/lumos/deploy-helper.sh
 #
-# Usage (from GitHub Actions via SSH):
-#   /opt/lumos/deploy-helper.sh --version 7.0.0 \
-#     --artifact /tmp/lumos-deploy/lumos-cloud-7.0.0-linux-x64.tar.gz \
-#     --checksum /tmp/lumos-deploy/lumos-cloud-7.0.0-linux-x64.tar.gz.sha256
+# Invoked by the GitHub Actions deploy job after artifact transfer:
+#   sudo /opt/lumos/deploy-helper.sh \
+#     --version 1.0.0 \
+#     --artifact /tmp/lumos-deploy/lumos-cloud-1.0.0-linux-x64.tar.gz \
+#     --checksum /tmp/lumos-deploy/lumos-cloud-1.0.0-linux-x64.tar.gz.sha256
+#
+# Security model:
+#   - Runs as root (via sudo); lumos-deploy user has no other root access.
+#   - Artifact path is restricted to STAGING_DIR allowlist; symlinks are rejected.
+#   - Artifact is copied to a root-owned staging area before checksum verification
+#     (prevents TOCTOU manipulation between transfer and verification).
+#   - Archive contents are inspected for path traversal and absolute paths.
+#   - Release directories are owned root:lumos (not writable by the runtime account).
+#   - The deployment lock uses a stable /run/lumos/deploy.lock inode; not deleted on exit.
+#   - Nginx is NOT reloaded from this script (Nginx config is static; no reload needed).
+#   - Rollback activates the previous release on health/ready failure or version mismatch.
 set -euo pipefail
 
 LUMOS_USER="lumos"
 RELEASES_DIR="/opt/lumos/releases"
 CURRENT_LINK="/opt/lumos/current"
 SERVICE_NAME="lumos-cloud"
-LOCK_FILE="/var/run/lumos-deploy.lock"
+LOCK_DIR="/run/lumos"
+LOCK_FILE="$LOCK_DIR/deploy.lock"
+STAGING_DIR="/tmp/lumos-deploy"
+SAFE_STAGING_BASE="/run/lumos"
 KEEP_RELEASES=5
 VERSION=""
 ARTIFACT=""
@@ -25,123 +39,216 @@ while [ $# -gt 0 ]; do
         --version)  VERSION="$2"; shift 2 ;;
         --artifact) ARTIFACT="$2"; shift 2 ;;
         --checksum) CHECKSUM_FILE="$2"; shift 2 ;;
-        *) echo "Unknown argument: $1"; exit 1 ;;
+        *) echo "[FAIL] Unknown argument: $1"; exit 1 ;;
     esac
 done
 
-[ -z "$VERSION" ]  && { echo "[FAIL] --version is required."; exit 1; }
-[ -z "$ARTIFACT" ] && { echo "[FAIL] --artifact is required."; exit 1; }
-[ -z "$CHECKSUM_FILE" ] && { echo "[FAIL] --checksum is required."; exit 1; }
-[ -f "$ARTIFACT" ] || { echo "[FAIL] Artifact not found: $ARTIFACT"; exit 1; }
-[ -f "$CHECKSUM_FILE" ] || { echo "[FAIL] Checksum file not found: $CHECKSUM_FILE"; exit 1; }
+info() { echo "[INFO] $1"; }
+fail() { echo "[FAIL] $1"; exit 1; }
 
-# Validate semver format
-if ! echo "$VERSION" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-    echo "[FAIL] Invalid version format: $VERSION (expected MAJOR.MINOR.PATCH)."
-    exit 1
-fi
+[ -z "$VERSION" ]       && fail "--version is required."
+[ -z "$ARTIFACT" ]      && fail "--artifact is required."
+[ -z "$CHECKSUM_FILE" ] && fail "--checksum is required."
 
-info()  { echo "[INFO] $1"; }
-fail()  { echo "[FAIL] $1"; exit 1; }
+# ---- Validate version format (semver MAJOR.MINOR.PATCH only) ----
+echo "$VERSION" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$' \
+    || fail "Invalid version: '$VERSION' (expected MAJOR.MINOR.PATCH)."
+
+# ---- Allowlist: artifact and checksum must be under STAGING_DIR ----
+# Use realpath to resolve the actual path; reject if it starts with a symlink
+# or points outside the allowed staging directory.
+ARTIFACT_REAL=$(realpath --no-symlinks "$ARTIFACT" 2>/dev/null) \
+    || fail "Cannot resolve artifact path: $ARTIFACT"
+CHECKSUM_REAL=$(realpath --no-symlinks "$CHECKSUM_FILE" 2>/dev/null) \
+    || fail "Cannot resolve checksum path: $CHECKSUM_FILE"
+
+# --no-symlinks returns the logical path without following symlinks; check the prefix.
+[[ "$ARTIFACT_REAL" == "$STAGING_DIR/"* ]] \
+    || fail "Artifact must be under $STAGING_DIR (got: $ARTIFACT_REAL)."
+[[ "$CHECKSUM_REAL" == "$STAGING_DIR/"* ]] \
+    || fail "Checksum must be under $STAGING_DIR (got: $CHECKSUM_REAL)."
+
+# Ensure both are regular files (reject symlinks, devices, etc.)
+[ -f "$ARTIFACT" ] && [ ! -L "$ARTIFACT" ] \
+    || fail "Artifact must be a regular file (not a symlink): $ARTIFACT"
+[ -f "$CHECKSUM_FILE" ] && [ ! -L "$CHECKSUM_FILE" ] \
+    || fail "Checksum must be a regular file (not a symlink): $CHECKSUM_FILE"
+
+# ---- Deployment lock (stable inode — do not delete the file on exit) ----
+mkdir -p "$LOCK_DIR"
+exec 200>"$LOCK_FILE"
+flock -n 200 || fail "Another deployment is in progress (lock: $LOCK_FILE)."
+# Release lock on exit but preserve the lock file so the inode is stable.
+trap 'flock -u 200' EXIT
 
 echo "LUMOS Deploy Helper — version=$VERSION — $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
 
-# ---- Deployment lock ----
-exec 200>"$LOCK_FILE"
-if ! flock -n 200; then
-    fail "Another deployment is in progress (lock: $LOCK_FILE). Aborting."
-fi
-trap 'flock -u 200; rm -f "$LOCK_FILE"' EXIT
+# ---- Copy artifact to root-owned staging (TOCTOU protection) ----
+# The lumos-deploy user owns /tmp/lumos-deploy; a malicious user could replace files
+# between our path check and our read. Copying to a root-owned, 0700 directory before
+# verification closes the window.
+SAFE_STAGING=$(mktemp -d "$SAFE_STAGING_BASE/deploy-staging-XXXXXXXX")
+chmod 700 "$SAFE_STAGING"
+trap 'flock -u 200; rm -rf "$SAFE_STAGING"' EXIT
 
-RELEASE_DIR="$RELEASES_DIR/$VERSION"
+info "Copying artifact to root-owned staging area..."
+install -m 600 "$ARTIFACT" "$SAFE_STAGING/artifact.tar.gz"
+install -m 600 "$CHECKSUM_FILE" "$SAFE_STAGING/artifact.tar.gz.sha256"
 
-# ---- Preflight ----
+# ---- Preflight checks ----
 info "Checking disk space..."
 AVAILABLE_KB=$(df -k "$RELEASES_DIR" | awk 'NR==2 {print $4}')
-if [ "$AVAILABLE_KB" -lt 524288 ]; then  # 512 MB
-    fail "Insufficient disk space: ${AVAILABLE_KB}KB available, need at least 512MB."
-fi
+[ "$AVAILABLE_KB" -lt 524288 ] \
+    && fail "Insufficient disk space: ${AVAILABLE_KB}KB available, need 512MB."
 
 info "Verifying artifact checksum..."
-cd "$(dirname "$ARTIFACT")"
-sha256sum -c "$(basename "$CHECKSUM_FILE")" || fail "Checksum verification failed."
+cd "$SAFE_STAGING"
+sha256sum --check --strict artifact.tar.gz.sha256 \
+    || fail "Checksum verification failed — artifact may be corrupted or tampered."
 info "Checksum OK."
 
-[ -d "$RELEASE_DIR" ] && fail "Release $VERSION already deployed. Use a new version number."
+# ---- Inspect archive for unsafe entries ----
+info "Inspecting archive contents..."
+while IFS= read -r entry; do
+    case "$entry" in
+        /*)    fail "Archive contains absolute path: '$entry'" ;;
+        ../*|*/../*) fail "Archive contains path traversal: '$entry'" ;;
+    esac
+    # Reject Unix device files
+    if tar -tzf artifact.tar.gz 2>/dev/null | grep -q "^$entry$"; then
+        ENTRY_TYPE=$(tar -tvzf artifact.tar.gz 2>/dev/null | grep " $entry$" | cut -c1)
+        case "$ENTRY_TYPE" in
+            c|b) fail "Archive contains device file: '$entry'" ;;
+        esac
+    fi
+done < <(tar -tzf artifact.tar.gz 2>/dev/null)
+info "Archive contents OK."
 
 # ---- Create release directory ----
+RELEASE_DIR="$RELEASES_DIR/$VERSION"
+[ -d "$RELEASE_DIR" ] && fail "Release $VERSION already exists. Use a new version number."
+
 info "Creating release directory: $RELEASE_DIR"
-install -d -m 0755 "$RELEASE_DIR"
+# Root-owned: runtime account cannot modify deployed binaries.
+install -d -m 0755 -o root -g "$LUMOS_USER" "$RELEASE_DIR"
 
-# ---- Extract artifact ----
+# ---- Extract artifact (from root-owned safe staging) ----
 info "Extracting artifact..."
-tar -xzf "$ARTIFACT" -C "$RELEASE_DIR"
-chown -R "$LUMOS_USER:$LUMOS_USER" "$RELEASE_DIR"
-chmod -R o-rwx "$RELEASE_DIR"
+tar -xzf "$SAFE_STAGING/artifact.tar.gz" \
+    -C "$RELEASE_DIR" \
+    --no-same-owner \
+    --no-same-permissions \
+    --no-wildcards \
+    2>/dev/null || fail "Artifact extraction failed."
 
-# ---- Stop service ----
-PREVIOUS_LINK="$(readlink -f "$CURRENT_LINK" 2>/dev/null || echo "")"
+# Root owns the release; lumos group can read/execute; no world access; no write for lumos.
+chown -R root:"$LUMOS_USER" "$RELEASE_DIR"
+find "$RELEASE_DIR" -type d -exec chmod 0750 {} +
+find "$RELEASE_DIR" -type f -exec chmod 0640 {} +
+# Binary needs execute bit for the runtime user.
+[ -f "$RELEASE_DIR/Lumos.Cloud" ] && chmod 0750 "$RELEASE_DIR/Lumos.Cloud"
+
+# ---- Stop service and record previous release ----
+PREVIOUS_LINK=$(readlink -f "$CURRENT_LINK" 2>/dev/null || echo "")
+
 if systemctl is-active --quiet "$SERVICE_NAME" 2>/dev/null; then
     info "Stopping $SERVICE_NAME..."
     systemctl stop "$SERVICE_NAME"
 fi
 
-# ---- Activate release ----
-info "Activating release $VERSION (symlink update)..."
-ln -sfn "$RELEASE_DIR" "$CURRENT_LINK"
-chown -h "$LUMOS_USER:$LUMOS_USER" "$CURRENT_LINK" 2>/dev/null || true
+# ---- Activate release (atomic symlink update) ----
+info "Activating release $VERSION..."
+# ln -Tfn ensures the symlink update is atomic even if CURRENT_LINK already exists.
+ln -Tfn "$RELEASE_DIR" "$CURRENT_LINK" \
+    || { ln -sfn "$RELEASE_DIR" "$CURRENT_LINK"; }
 
 # ---- Start service ----
 info "Starting $SERVICE_NAME..."
-systemctl start "$SERVICE_NAME"
-sleep 5
+systemctl start "$SERVICE_NAME" \
+    || { _rollback "$PREVIOUS_LINK"; fail "Service failed to start."; }
 
-# ---- Verify ----
-INTERNAL_PORT=$(grep -o '"internalPort":[[:space:]]*[0-9]*' /etc/lumos/production.json 2>/dev/null | grep -o '[0-9]*' || echo "5140")
+# ---- Health and readiness verification ----
+INTERNAL_PORT=$(python3 -c "
+import json,sys
+try:
+    d=json.load(open('/etc/lumos/production.json'))
+    print(d.get('internalPort',5140))
+except Exception:
+    print(5140)
+" 2>/dev/null || echo "5140")
+
 HEALTH_URL="http://127.0.0.1:${INTERNAL_PORT}/health/live"
-info "Checking internal health at $HEALTH_URL..."
+READY_URL="http://127.0.0.1:${INTERNAL_PORT}/health/ready"
+STATUS_URL="http://127.0.0.1:${INTERNAL_PORT}/health/status"
 
-MAX_ATTEMPTS=12
-for i in $(seq 1 "$MAX_ATTEMPTS"); do
-    HTTP_CODE=$(curl -sSo /dev/null -w "%{http_code}" --max-time 5 "$HEALTH_URL" 2>/dev/null || echo "000")
-    if [ "$HTTP_CODE" = "200" ]; then
-        info "Health check passed after $i attempt(s)."
-        break
+_rollback() {
+    local prev="$1"
+    info "Rolling back..."
+    systemctl stop "$SERVICE_NAME" 2>/dev/null || true
+    if [ -n "$prev" ] && [ -d "$prev" ]; then
+        ln -Tfn "$prev" "$CURRENT_LINK" 2>/dev/null || ln -sfn "$prev" "$CURRENT_LINK"
+        systemctl start "$SERVICE_NAME" || true
+        info "Rollback complete: $(basename "$prev") is active."
+    else
+        info "No previous release to roll back to — service left stopped."
     fi
+}
+
+info "Waiting for service liveness ($HEALTH_URL)..."
+MAX_ATTEMPTS=18
+for i in $(seq 1 $MAX_ATTEMPTS); do
+    CODE=$(curl -sSo /dev/null -w "%{http_code}" --max-time 5 "$HEALTH_URL" 2>/dev/null || echo "000")
+    [ "$CODE" = "200" ] && break
     if [ "$i" = "$MAX_ATTEMPTS" ]; then
-        echo "[FAIL] Health check failed after $MAX_ATTEMPTS attempts (last HTTP $HTTP_CODE)."
-        echo "[FAIL] Rolling back to previous release..."
-        systemctl stop "$SERVICE_NAME" 2>/dev/null || true
-        if [ -n "$PREVIOUS_LINK" ] && [ -d "$PREVIOUS_LINK" ]; then
-            ln -sfn "$PREVIOUS_LINK" "$CURRENT_LINK"
-            systemctl start "$SERVICE_NAME" || true
-            info "Rollback complete: activated $(basename "$PREVIOUS_LINK")."
-        fi
-        fail "Deployment failed. Previous release restored."
+        _rollback "$PREVIOUS_LINK"
+        fail "Liveness check failed after $MAX_ATTEMPTS attempts (last HTTP $CODE)."
     fi
     sleep 5
 done
+info "Liveness OK."
 
-# ---- Reload Nginx ----
-info "Reloading Nginx configuration..."
-nginx -t && systemctl reload nginx || info "Nginx reload skipped (not configured or reload failed)."
+info "Checking readiness ($READY_URL)..."
+for i in $(seq 1 $MAX_ATTEMPTS); do
+    CODE=$(curl -sSo /dev/null -w "%{http_code}" --max-time 10 "$READY_URL" 2>/dev/null || echo "000")
+    [ "$CODE" = "200" ] && break
+    if [ "$i" = "$MAX_ATTEMPTS" ]; then
+        _rollback "$PREVIOUS_LINK"
+        fail "Readiness check failed after $MAX_ATTEMPTS attempts (last HTTP $CODE)."
+    fi
+    sleep 5
+done
+info "Readiness OK."
+
+info "Verifying deployed version ($STATUS_URL)..."
+STATUS_BODY=$(curl -sS --max-time 10 "$STATUS_URL" 2>/dev/null || echo "")
+if [ -n "$STATUS_BODY" ]; then
+    # Extract version field: {"version":"1.0.0",...}
+    DEPLOYED_VERSION=$(echo "$STATUS_BODY" | python3 -c "
+import json,sys
+try:
+    d=json.load(sys.stdin)
+    print(d.get('version',''))
+except Exception:
+    print('')
+" 2>/dev/null || echo "")
+    if [ -n "$DEPLOYED_VERSION" ] && [ "$DEPLOYED_VERSION" != "$VERSION" ]; then
+        _rollback "$PREVIOUS_LINK"
+        fail "Version mismatch: expected $VERSION, service reports $DEPLOYED_VERSION."
+    fi
+    [ -n "$DEPLOYED_VERSION" ] && info "Deployed version: $DEPLOYED_VERSION — OK."
+fi
 
 # ---- Prune old releases ----
-info "Pruning old releases (keeping last $KEEP_RELEASES)..."
-# Only remove directories that look like LUMOS release versions (MAJOR.MINOR.PATCH)
-find "$RELEASES_DIR" -maxdepth 1 -type d -name '[0-9]*.[0-9]*.[0-9]*' | \
-    sort -V | head -n "-$KEEP_RELEASES" | \
-    while read -r old_release; do
-        if [ "$old_release" != "$RELEASE_DIR" ]; then
-            info "Removing old release: $old_release"
-            rm -rf "$old_release"
-        fi
+info "Pruning old releases (keeping $KEEP_RELEASES)..."
+find "$RELEASES_DIR" -maxdepth 1 -type d -name '[0-9]*.[0-9]*.[0-9]*' | sort -V | \
+    head -n "-$KEEP_RELEASES" | while read -r old; do
+        [ "$old" = "$RELEASE_DIR" ] && continue
+        info "Removing: $old"
+        rm -rf "$old"
     done
 
-# ---- Cleanup temp files ----
-rm -f "$ARTIFACT" "$CHECKSUM_FILE" /tmp/lumos-deploy/release-manifest.json 2>/dev/null || true
-rmdir /tmp/lumos-deploy 2>/dev/null || true
+# ---- Cleanup safe staging (trap will also clean up, but do it explicitly) ----
+rm -rf "$SAFE_STAGING"
+trap 'flock -u 200' EXIT
 
-info "Deployment complete: version=$VERSION"
-echo ""
-echo "LUMOS $VERSION is now active at $CURRENT_LINK"
+info "Deployment complete: LUMOS $VERSION is now active."
