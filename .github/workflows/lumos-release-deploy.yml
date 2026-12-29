@@ -100,6 +100,14 @@ jobs:
       - name: Build Release configuration
         run: dotnet build Lumos.slnx --no-restore -c Release
 
+      - name: Pre-publish Lumos.Mobile for browser acceptance tests
+        # BrowserFinalAcceptanceTests.PublishedApplicationIsServedOverTls locates
+        # artifacts/day09/mobile-publish/wwwroot relative to the solution root.
+        run: |
+          dotnet publish src/Lumos.Mobile/Lumos.Mobile.csproj \
+            -c Release --no-restore \
+            -o artifacts/day09/mobile-publish
+
       - name: Run .NET test suite (requires Windows for Lumos.Windows P/Invokes)
         run: dotnet test Lumos.slnx --no-build --no-restore -c Release --logger "console;verbosity=minimal"
 
