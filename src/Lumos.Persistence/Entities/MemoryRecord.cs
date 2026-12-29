@@ -39,4 +39,7 @@ public sealed class MemoryRecord
     public MemoryEmbedding? Embedding { get; set; }
     /// <summary>Navigation to audit log entries.</summary>
     public ICollection<MemoryAuditLog> AuditLogs { get; set; } = [];
+
+    /// <summary>User account this memory belongs to. Null for memory created before accounts.</summary>
+    public Guid? UserId { get; set; }
 }

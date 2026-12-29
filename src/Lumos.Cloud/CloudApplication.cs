@@ -324,6 +324,7 @@ internal static class CloudApplication
             BrowserDeviceEndpoints.Map(app);
             if (persistenceConfig is not null)
             {
+                BrowserRegistrationEndpoints.Map(app);
                 BrowserProfileEndpoints.Map(app);
                 BrowserMemoryEndpoints.Map(app);
                 BrowserPersistentConversationEndpoints.Map(app);

@@ -8,7 +8,8 @@ internal sealed record BrowserSession(
     string OwnerId,
     string AntiforgeryToken,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset ExpiresAtUtc)
+    DateTimeOffset ExpiresAtUtc,
+    Guid? UserId = null)
 {
     internal bool IsExpired(DateTimeOffset now) => ExpiresAtUtc <= now;
 

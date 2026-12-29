@@ -7,7 +7,7 @@
 <section class="page-heading">
     <span class="eyebrow">PRIVATE BY DESIGN</span>
     <h1>Your space stays yours.</h1>
-    <p>Sign in with your owner password to access AI conversation and device controls.</p>
+    <p>Sign in to access AI conversation and device controls.</p>
 </section>
 <AuthorizeView>
     <Authorized>
@@ -23,17 +23,27 @@
         </section>
     </Authorized>
     <NotAuthorized>
-        <section class="login-panel panel" aria-label="Owner sign-in form">
+        <section class="login-panel panel" aria-label="Sign-in form">
             @if (_errorMessage is not null)
             {
                 <div class="login-error" role="alert" aria-live="polite">
                     <Icon Name="shield" /><span>@_errorMessage</span>
                 </div>
             }
-            <form class="login-form" @onsubmit="LoginAsync" @onsubmit:preventDefault="true" aria-label="Enter owner password">
+            <form class="login-form" @onsubmit="LoginAsync" @onsubmit:preventDefault="true" aria-label="Enter credentials">
                 <div class="form-field">
-                    <label class="field-label" for="owner-password">Owner password</label>
-                    <input id="owner-password" type="password" class="form-input"
+                    <label class="field-label" for="login-email">Email</label>
+                    <input id="login-email" type="email" class="form-input"
+                           @bind="_email" @bind:event="oninput"
+                           placeholder="you@example.com"
+                           autocomplete="username email"
+                           maxlength="256"
+                           disabled="@_busy"
+                           required />
+                </div>
+                <div class="form-field">
+                    <label class="field-label" for="login-password">Password</label>
+                    <input id="login-password" type="password" class="form-input"
                            @bind="_password" @bind:event="oninput"
                            placeholder="Enter your password"
                            autocomplete="current-password"
@@ -44,36 +54,45 @@
                     <span class="sr-only" id="login-error-desc">@_errorMessage</span>
                 </div>
                 <div class="login-actions">
-                    <button type="submit" class="button primary" disabled="@(_busy || string.IsNullOrWhiteSpace(_password))">
+                    <button type="submit" class="button primary" disabled="@(_busy || string.IsNullOrWhiteSpace(_email) || string.IsNullOrWhiteSpace(_password))">
                         @if (_busy) { <span class="spinner" aria-hidden="true"></span> <span>Signing in…</span> }
                         else { <Icon Name="shield" /><span>Sign in</span> }
                     </button>
                 </div>
             </form>
-            <p class="login-hint muted small">
-                Password was set with <code>scripts/Setup-BrowserAuth.ps1</code>.
-                Authentication errors do not disclose configuration details.
-            </p>
+            @if (_registrationOpen == true)
+            {
+                <p class="login-hint muted small">
+                    New here? <a class="text-link" href="/register">Create your account</a>
+                </p>
+            }
         </section>
     </NotAuthorized>
 </AuthorizeView>
 @code {
+    private string _email = "";
     private string _password = "";
     private bool _busy;
     private string? _errorMessage;
+    private bool? _registrationOpen;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _registrationOpen = await Api.GetRegistrationOpenAsync();
+    }
 
     private async Task LoginAsync()
     {
-        if (_busy || string.IsNullOrWhiteSpace(_password)) return;
+        if (_busy || string.IsNullOrWhiteSpace(_email) || string.IsNullOrWhiteSpace(_password)) return;
         _busy = true;
         _errorMessage = null;
         StateHasChanged();
         try
         {
-            var success = await Api.LoginAsync(_password);
+            var success = await Api.LoginAsync(_email, _password);
             _password = "";
             if (success) { AuthState.NotifyLoginSuccess(); Navigation.NavigateTo("/chat"); }
-            else _errorMessage = "Invalid credentials. Check your owner password.";
+            else _errorMessage = "Invalid credentials.";
         }
         catch { _errorMessage = "Connection error. Is Cloud running?"; }
         finally { _busy = false; StateHasChanged(); }

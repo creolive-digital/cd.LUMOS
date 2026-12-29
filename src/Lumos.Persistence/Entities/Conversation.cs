@@ -17,4 +17,10 @@ public sealed class Conversation
     public ICollection<ConversationMessage> Messages { get; set; } = [];
     /// <summary>Navigation property for memory records sourced from this conversation.</summary>
     public ICollection<MemoryRecord> MemoryRecords { get; set; } = [];
+
+    /// <summary>User account this conversation belongs to. Null for conversations created before accounts.</summary>
+    public Guid? UserId { get; set; }
+
+    /// <summary>Navigation property to the owning user.</summary>
+    public UserAccount? User { get; set; }
 }

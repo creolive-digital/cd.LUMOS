@@ -7,7 +7,7 @@ internal sealed class BrowserSessionStore(TimeProvider clock)
     private readonly Dictionary<string, (BrowserSession Session, DateTimeOffset Access)> _sessions = new(StringComparer.Ordinal);
     internal static readonly TimeSpan IdleTimeout = TimeSpan.FromHours(2);
     /// <summary>Creates a random 24-hour session, evicting expired entries; capacity 16.</summary>
-    internal BrowserSession? Create(string ownerId)
+    internal BrowserSession? Create(string ownerId, Guid? userId = null)
     {
         lock (_gate)
         {
@@ -16,7 +16,7 @@ internal sealed class BrowserSessionStore(TimeProvider clock)
                 if (pair.Value.Session.IsExpired(now) || now - pair.Value.Access >= IdleTimeout) _sessions.Remove(pair.Key);
             if (_sessions.Count >= 16) return null;
             var (id, token) = BrowserSession.GenerateTokens();
-            var session = new BrowserSession(id, ownerId, token, now, now.AddHours(24));
+            var session = new BrowserSession(id, ownerId, token, now, now.AddHours(24), userId);
             _sessions.Add(id, (session, now));
             return session;
         }

@@ -50,6 +50,9 @@ public static class PersistenceServiceExtensions
         services.AddScoped<IRegisteredDeviceRepository, RegisteredDeviceRepository>();
         services.AddScoped<IDevicePairingRepository, DevicePairingRepository>();
 
+        // Milestone 2+: user accounts
+        services.AddScoped<IUserAccountRepository, UserAccountRepository>();
+
         return services;
     }
 

@@ -26,8 +26,10 @@ internal static class BrowserPairingEndpoints
         browser.MapGet("/registered-devices", ListRegisteredDevicesAsync);
         browser.MapDelete("/registered-devices/{id:guid}", RevokeDeviceAsync);
 
-        // Unauthenticated: device self-registration using a valid pairing code
+        // Unauthenticated: device self-registration using a valid pairing code.
+        // Pairing transmits a bearer token; require HTTPS or localhost.
         app.MapPost("/api/devices/pair", PairDeviceAsync)
+           .AddEndpointFilter(RequireHttpsOrLocalhostFilter)
            .AddEndpointFilter(NoCacheFilter);
     }
 
@@ -140,6 +142,17 @@ internal static class BrowserPairingEndpoints
     {
         ctx.HttpContext.Response.Headers.CacheControl = "no-store";
         ctx.HttpContext.Response.Headers.Pragma = "no-cache";
+        return await next(ctx);
+    }
+
+    private static async ValueTask<object?> RequireHttpsOrLocalhostFilter(
+        EndpointFilterInvocationContext ctx, EndpointFilterDelegate next)
+    {
+        var context = ctx.HttpContext;
+        // Allow HTTPS (enforced by TLS or trusted reverse proxy) or loopback (physical localhost).
+        // Pairing tokens must never travel over a plain HTTP connection to a remote origin.
+        if (!context.Request.IsHttps && !System.Net.IPAddress.IsLoopback(context.Connection.RemoteIpAddress ?? System.Net.IPAddress.None))
+            return Results.Problem(statusCode: 426, title: "Pairing requires HTTPS or a loopback connection.");
         return await next(ctx);
     }
 }

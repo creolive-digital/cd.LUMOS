@@ -23,8 +23,8 @@ public sealed class BrowserApiClient(HttpClient http)
         catch { return null; }
     }
 
-    /// <summary>Authenticates with password. Returns false on failure or network error.</summary>
-    public async Task<bool> LoginAsync(string password, CancellationToken cancellationToken = default)
+    /// <summary>Authenticates with email and password. Returns false on failure or network error.</summary>
+    public async Task<bool> LoginAsync(string email, string password, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -32,7 +32,7 @@ public sealed class BrowserApiClient(HttpClient http)
             var preAuthToken = await GetPreAuthTokenAsync(cancellationToken);
             using var request = new HttpRequestMessage(HttpMethod.Post, "/api/browser/login")
             {
-                Content = JsonContent.Create(new { password })
+                Content = JsonContent.Create(new { email, password })
             };
             if (preAuthToken is not null)
                 request.Headers.TryAddWithoutValidation("X-Pre-Auth-Token", preAuthToken);
@@ -44,6 +44,49 @@ public sealed class BrowserApiClient(HttpClient http)
         }
         catch { return false; }
     }
+
+    /// <summary>Legacy password-only login for owners without an account. Returns false on failure or network error.</summary>
+    public async Task<bool> LoginAsync(string password, CancellationToken cancellationToken = default)
+        => await LoginAsync(string.Empty, password, cancellationToken);
+
+    /// <summary>Returns whether account registration is currently open (no accounts exist). Null on error.</summary>
+    public async Task<bool?> GetRegistrationOpenAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var r = await http.GetFromJsonAsync<RegistrationStatusResponse>("/api/browser/registration-status", cancellationToken);
+            return r?.RegistrationOpen;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Registers the first account. On success, captures the auto-login session and returns true.</summary>
+    public async Task<bool> RegisterAsync(string email, string displayName, string password, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var preAuthToken = await GetPreAuthTokenAsync(cancellationToken);
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/browser/register")
+            {
+                Content = JsonContent.Create(new { email, displayName, password })
+            };
+            if (preAuthToken is not null)
+                request.Headers.TryAddWithoutValidation("X-Pre-Auth-Token", preAuthToken);
+            var response = await http.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode) return false;
+            var result = await response.Content.ReadFromJsonAsync<RegisterResponse>(cancellationToken);
+            if (result?.AntiforgeryToken is not null) _antiforgeryToken = result.AntiforgeryToken;
+            return result?.IsAuthenticated == true;
+        }
+        catch { return false; }
+    }
+
+    private sealed record RegistrationStatusResponse(
+        [property: System.Text.Json.Serialization.JsonPropertyName("registrationOpen")] bool RegistrationOpen);
+
+    private sealed record RegisterResponse(
+        [property: System.Text.Json.Serialization.JsonPropertyName("isAuthenticated")] bool IsAuthenticated,
+        [property: System.Text.Json.Serialization.JsonPropertyName("antiforgeryToken")] string? AntiforgeryToken);
 
     /// <summary>Logs out and clears the session token from memory.</summary>
     public async Task LogoutAsync(CancellationToken cancellationToken = default)

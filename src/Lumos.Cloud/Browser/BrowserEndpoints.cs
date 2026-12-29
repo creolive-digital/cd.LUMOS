@@ -2,12 +2,14 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
+using Lumos.Persistence.Repositories;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Mvc;
 
 namespace Lumos.Cloud;
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-internal sealed record BrowserLoginRequest(string Password)
+internal sealed record BrowserLoginRequest(string Email, string Password)
 {
     public override string ToString() => "BrowserLoginRequest [REDACTED]";
 }
@@ -50,6 +52,8 @@ internal static class BrowserEndpoints
         BrowserSessionStore sessions,
         BrowserLoginLimiter limiter,
         BrowserGatewayOptions gatewayOptions,
+        [FromServices] IUserAccountRepository? userAccounts,
+        TimeProvider clock,
         HttpContext context,
         CancellationToken cancellationToken)
     {
@@ -81,17 +85,50 @@ internal static class BrowserEndpoints
         // Yield before CPU-intensive PBKDF2 to allow request pipeline to stay responsive.
         await Task.Yield();
         cancellationToken.ThrowIfCancellationRequested();
-        if (!credentials.Verify(request.Password))
-            return Results.Problem(statusCode: 401, title: "Invalid credentials.");
+
+        // Try DB-backed user accounts first (email+password). Fall back to file-based BrowserCredentials.
+        string ownerId;
+        Guid? userId = null;
+        if (userAccounts is not null && !string.IsNullOrWhiteSpace(request.Email))
+        {
+            var account = await userAccounts.FindByEmailAsync(request.Email, cancellationToken);
+            if (account is null || !VerifyAccountPassword(account.PasswordSalt, account.PasswordHash, request.Password))
+                return Results.Problem(statusCode: 401, title: "Invalid credentials.");
+            userId = account.Id;
+            ownerId = account.Id.ToString();
+            _ = userAccounts.UpdateLastLoginAsync(account.Id, clock.GetUtcNow(), cancellationToken);
+        }
+        else
+        {
+            // Legacy: single-password file auth (no email required).
+            if (!credentials.Verify(request.Password))
+                return Results.Problem(statusCode: 401, title: "Invalid credentials.");
+            ownerId = "owner";
+        }
 
         limiter.ResetOnSuccess(ip);
-        var session = sessions.Create("owner");
+        var session = sessions.Create(ownerId, userId);
         if (session is null)
             return Results.Problem(statusCode: 503, title: "Session capacity reached. Try again later.");
 
         if (context.Request.Cookies.TryGetValue(SessionCookieName, out var previous)) sessions.Remove(previous);
         AppendSessionCookie(context.Response, session);
         return Results.Ok(new BrowserSessionResponse(true, session.AntiforgeryToken));
+    }
+
+    private static bool VerifyAccountPassword(string saltBase64, string hashBase64, string candidate)
+    {
+        try
+        {
+            const int Iterations = 310_000;
+            const int KeyLength = 32;
+            var salt = Convert.FromBase64String(saltBase64);
+            var stored = Convert.FromBase64String(hashBase64);
+            var computed = Rfc2898DeriveBytes.Pbkdf2(
+                Encoding.UTF8.GetBytes(candidate), salt, Iterations, HashAlgorithmName.SHA256, KeyLength);
+            return CryptographicOperations.FixedTimeEquals(computed, stored);
+        }
+        catch { return false; }
     }
 
     private static async Task<IResult> LogoutAsync(HttpContext context, BrowserSessionStore sessions)

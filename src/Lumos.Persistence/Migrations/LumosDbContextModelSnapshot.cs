@@ -194,7 +194,12 @@ namespace Lumos.Persistence.Migrations
                     b.Property<long>("UpdatedAtUtc")
                         .HasColumnType("INTEGER");
 
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("UserId");
 
                     b.ToTable("Conversations");
                 });
@@ -428,6 +433,9 @@ namespace Lumos.Persistence.Migrations
                     b.Property<long>("UpdatedAtUtc")
                         .HasColumnType("INTEGER");
 
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Category");
@@ -437,6 +445,8 @@ namespace Lumos.Persistence.Migrations
                     b.HasIndex("IsOwnerConfirmed");
 
                     b.HasIndex("SourceConversationId");
+
+                    b.HasIndex("UserId");
 
                     b.ToTable("MemoryRecords");
                 });
@@ -532,6 +542,9 @@ namespace Lumos.Persistence.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.HasIndex("DeviceId")
@@ -541,6 +554,8 @@ namespace Lumos.Persistence.Migrations
 
                     b.HasIndex("TokenHash")
                         .IsUnique();
+
+                    b.HasIndex("UserId");
 
                     b.ToTable("RegisteredDevices");
                 });
@@ -684,6 +699,54 @@ namespace Lumos.Persistence.Migrations
                     b.HasIndex("SuspendedForReviewSince");
 
                     b.ToTable("ScheduledTasks");
+                });
+
+            modelBuilder.Entity("Lumos.Persistence.Entities.UserAccount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CreatedAtUtc")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsDisabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsOwner")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("LastLoginAtUtc")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PasswordSalt")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Email")
+                        .IsUnique();
+
+                    b.HasIndex("IsOwner");
+
+                    b.ToTable("UserAccounts");
                 });
 
             modelBuilder.Entity("Lumos.Persistence.Entities.WorkflowDefinition", b =>
@@ -845,6 +908,16 @@ namespace Lumos.Persistence.Migrations
                     b.Navigation("WorkflowExecution");
                 });
 
+            modelBuilder.Entity("Lumos.Persistence.Entities.Conversation", b =>
+                {
+                    b.HasOne("Lumos.Persistence.Entities.UserAccount", "User")
+                        .WithMany("Conversations")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Lumos.Persistence.Entities.ConversationMessage", b =>
                 {
                     b.HasOne("Lumos.Persistence.Entities.Conversation", "Conversation")
@@ -899,6 +972,16 @@ namespace Lumos.Persistence.Migrations
                     b.Navigation("SourceConversation");
                 });
 
+            modelBuilder.Entity("Lumos.Persistence.Entities.RegisteredDevice", b =>
+                {
+                    b.HasOne("Lumos.Persistence.Entities.UserAccount", "User")
+                        .WithMany("Devices")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Lumos.Persistence.Entities.WorkflowExecution", b =>
                 {
                     b.HasOne("Lumos.Persistence.Entities.WorkflowDefinition", "WorkflowDefinition")
@@ -943,6 +1026,13 @@ namespace Lumos.Persistence.Migrations
             modelBuilder.Entity("Lumos.Persistence.Entities.ScheduledTask", b =>
                 {
                     b.Navigation("Executions");
+                });
+
+            modelBuilder.Entity("Lumos.Persistence.Entities.UserAccount", b =>
+                {
+                    b.Navigation("Conversations");
+
+                    b.Navigation("Devices");
                 });
 
             modelBuilder.Entity("Lumos.Persistence.Entities.WorkflowDefinition", b =>

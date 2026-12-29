@@ -13,6 +13,7 @@ internal sealed class TrayManager : IDisposable
     private readonly LumosSettings _settings;
     private readonly Action _showEnrollment;
     private System.Windows.Threading.DispatcherTimer? _statusTimer;
+    private MainWindow? _mainWindow;
 
     public TrayManager(AgentProcess agent, LumosSettings settings, Action showEnrollment)
     {
@@ -84,12 +85,20 @@ internal sealed class TrayManager : IDisposable
     public void ShowBalloon(string title, string message, ToolTipIcon icon = ToolTipIcon.Info)
         => _tray.ShowBalloonTip(3000, title, message, icon);
 
-    private static void OpenBrowser()
+    private void OpenBrowser()
     {
-        var settings = LumosSettings.Load();
-        var url = !string.IsNullOrEmpty(settings.ServerUrl) ? settings.ServerUrl : "http://127.0.0.1:5140";
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
-        catch { }
+        Application.Current?.Dispatcher.Invoke(() =>
+        {
+            if (_mainWindow is { IsVisible: true })
+            {
+                _mainWindow.Activate();
+                return;
+            }
+            var url = !string.IsNullOrEmpty(_settings.ServerUrl) ? _settings.ServerUrl : "http://127.0.0.1:5140";
+            _mainWindow = new MainWindow(url);
+            _mainWindow.Closed += (_, _) => _mainWindow = null;
+            _mainWindow.Show();
+        });
     }
 
     private static void ExitApp()

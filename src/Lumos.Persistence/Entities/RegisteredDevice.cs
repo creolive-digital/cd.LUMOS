@@ -26,4 +26,10 @@ public sealed class RegisteredDevice
 
     /// <summary>UTC time of revocation, if revoked.</summary>
     public DateTimeOffset? RevokedAtUtc { get; set; }
+
+    /// <summary>User account that owns this device. Null for devices paired before accounts were introduced.</summary>
+    public Guid? UserId { get; set; }
+
+    /// <summary>Navigation property to the owning user.</summary>
+    public UserAccount? User { get; set; }
 }

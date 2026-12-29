@@ -23,13 +23,15 @@ internal sealed class BrowserAuthenticationHandler(
         var session = sessions.Get(sessionId);
         if (session is null)
             return Task.FromResult(AuthenticateResult.Fail("Session not found or expired."));
-        var claims = new Claim[]
+        var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, session.OwnerId),
             new(ClaimTypes.Role, "BrowserOwner"),
             new("session-id", session.SessionId),
             new("antiforgery-token", session.AntiforgeryToken)
         };
+        if (session.UserId.HasValue)
+            claims.Add(new Claim("user-id", session.UserId.Value.ToString()));
         var identity = new ClaimsIdentity(claims, SchemeName);
         return Task.FromResult(AuthenticateResult.Success(
             new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName)));
