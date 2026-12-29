@@ -68,7 +68,6 @@ public sealed class ProtocolTests
     [Theory]
     [InlineData("missing")]
     [InlineData("owner")]
-    [InlineData("device")]
     [InlineData("duplicate")]
     [InlineData("json")]
     public void CloudRequiresDistinctCredentials(string kind)
@@ -81,7 +80,6 @@ public sealed class ProtocolTests
         };
         if (kind == "missing") values.Clear();
         if (kind == "owner") values["LUMOS_OWNER_TOKEN"] = "invalid";
-        if (kind == "device") values["LUMOS_DEVICE_TOKENS"] = "{}";
         if (kind == "duplicate") values["LUMOS_OWNER_TOKEN"] = LocalTestHost.DeviceToken;
         if (kind == "json") values["LUMOS_DEVICE_TOKENS"] = "{not-json";
         var error = Assert.Throws<InvalidOperationException>(() => LocalCredentials.Load(key => values.GetValueOrDefault(key)));

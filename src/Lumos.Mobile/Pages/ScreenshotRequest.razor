@@ -10,7 +10,7 @@
         {
             <div class="error-banner" role="alert">@_error <button class="text-link" @onclick="ClearError">Dismiss</button></div>
         }
-        @if (_approvalToken is null && !_requestingApproval)
+        @if (!_capturing && _imageBase64 is null)
         {
             <section class="capability-controls">
                 <div class="control-row">
@@ -31,26 +31,20 @@
                     <label class="field-label" for="ssQuality">JPEG quality (20–95)</label>
                     <input id="ssQuality" type="number" class="field-input" min="20" max="95" @bind="_quality" />
                 </div>
-                <button class="button" @onclick="RequestApprovalAsync" disabled="@(_busy || string.IsNullOrEmpty(_deviceId))">Request approval to capture</button>
+                <button class="button" @onclick="CaptureAsync"
+                        disabled="@(_busy || string.IsNullOrEmpty(_deviceId))">
+                    Capture screenshot
+                </button>
+                <p class="muted small">Your click is your explicit approval for this single capture.</p>
             </section>
         }
-        @if (_requestingApproval)
+        @if (_capturing)
         {
-            <div class="approval-pending">
+            <div class="loading-state" role="status">
                 <span class="state-orbit orbit-pulse" aria-hidden="true"></span>
-                <p>Approval request submitted. Approve it in <a href="/approvals">Approval Center</a>, then return here.</p>
-                <button class="button secondary" @onclick="CancelApprovalRequest">Cancel</button>
+                <p>@_captureStatus</p>
+                <button class="button small secondary" @onclick="CancelCapture" disabled="@(_captureStep >= 3)">Cancel</button>
             </div>
-        }
-        @if (_approvalToken is not null)
-        {
-            <section class="capture-ready">
-                <p class="success-note">Approval granted. Capturing screen…</p>
-            </section>
-        }
-        @if (_loading)
-        {
-            <div class="loading-state" role="status"><span class="state-orbit orbit-pulse" aria-hidden="true"></span> Capturing screen…</div>
         }
         @if (_imageBase64 is not null)
         {
@@ -58,6 +52,7 @@
                 <img src="data:image/jpeg;base64,@_imageBase64" alt="Screenshot from @_deviceId" class="screenshot-preview" />
                 <p class="data-footer muted small">Captured at @_capturedAt?.ToLocalTime().ToString("HH:mm:ss") · display @_displayIndex · <button class="text-button" @onclick="ClearCapture">Clear</button></p>
                 <p class="muted small">This image is in memory only and is never stored persistently.</p>
+                <button class="button secondary" @onclick="ClearCapture">Take another screenshot</button>
             </section>
         }
     </Authorized>
@@ -72,14 +67,14 @@
     private List<string> _deviceIds = [];
     private int _displayIndex;
     private int _quality = 70;
-    private string? _approvalToken;
-    private Guid? _pendingApprovalId;
-    private bool _requestingApproval;
-    private bool _loading;
+    private bool _capturing;
+    private int _captureStep;
+    private string _captureStatus = string.Empty;
     private bool _busy;
     private string? _error;
     private string? _imageBase64;
     private DateTimeOffset? _capturedAt;
+    private CancellationTokenSource? _cts;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -98,43 +93,136 @@
         StateHasChanged();
     }
 
-    private async Task RequestApprovalAsync()
+    private async Task CaptureAsync()
     {
-        _busy = true; _error = null; StateHasChanged();
-        var approvalBody = new
+        if (string.IsNullOrEmpty(_deviceId)) return;
+        _busy = true; _error = null; _capturing = true; _captureStep = 1;
+        _captureStatus = "Requesting approval…";
+        StateHasChanged();
+
+        _cts = new CancellationTokenSource();
+        var ct = _cts.Token;
+
+        try
         {
-            capabilityId = "screen.capture",
-            targetDeviceId = _deviceId,
-            arguments = new Dictionary<string, string> { ["displayIndex"] = _displayIndex.ToString(), ["quality"] = _quality.ToString() },
-            description = $"Capture display {_displayIndex} at quality {_quality} from {_deviceId}"
-        };
-        var approval = await Api.SubmitCapabilityAsync(approvalBody);
-        // For L3 we need an explicit approval first — navigate owner to approvals page.
-        // We submit the capability; if it needs approval the execution will be Pending.
-        if (approval is not null)
-        {
-            _requestingApproval = true;
-            _pendingApprovalId = approval.RequestId;
+            // Step 1: Create the L3 approval request.
+            var approvalId = await Api.CreateApprovalAsync(new
+            {
+                capabilityId = "screen.capture",
+                targetDeviceId = _deviceId,
+                description = $"Capture display {_displayIndex} at quality {_quality} from {_deviceId}",
+                arguments = new Dictionary<string, string>
+                {
+                    ["displayIndex"] = _displayIndex.ToString(),
+                    ["quality"] = _quality.ToString()
+                },
+                operationName = "capture"
+            }, ct);
+
+            if (approvalId is null)
+            {
+                _error = "Could not create approval request. Check that persistence is configured.";
+                return;
+            }
+
+            // Step 2: Approve it inline — the owner clicking this button IS the approval.
+            _captureStep = 2;
+            _captureStatus = "Approving…";
+            StateHasChanged();
+
+            var approveResult = await Api.ApproveActionAsync(approvalId.Value, ct);
+            if (approveResult is null)
+            {
+                _error = "Could not complete approval. Try again.";
+                return;
+            }
+
+            // Step 3: Submit the capability with the approval token.
+            _captureStep = 3;
+            _captureStatus = "Dispatching capture to device…";
+            StateHasChanged();
+
+            var args = new Dictionary<string, string>
+            {
+                ["displayIndex"] = _displayIndex.ToString(),
+                ["quality"] = _quality.ToString()
+            };
+            var exec = await Api.SubmitCapabilityAsync(new
+            {
+                capabilityId = "screen.capture",
+                targetDeviceId = _deviceId,
+                arguments = args,
+                approvalToken = approveResult.ApprovalToken
+            }, ct);
+
+            if (exec is null)
+            {
+                _error = "Could not dispatch capture request. Check the device is connected.";
+                return;
+            }
+
+            // Step 4: Poll up to 30 seconds for completion.
+            _captureStep = 4;
+            _captureStatus = "Waiting for device to capture…";
+            StateHasChanged();
+
+            for (var i = 0; i < 60 && !ct.IsCancellationRequested; i++)
+            {
+                await Task.Delay(500, ct);
+                var latest = await Api.GetCapabilityExecutionAsync(exec.RequestId, ct);
+                if (latest?.Status is "Succeeded")
+                {
+                    _imageBase64 = ExtractImageBase64(latest.Payload);
+                    _capturedAt = latest.CompletedAtUtc ?? DateTimeOffset.UtcNow;
+                    if (_imageBase64 is null) _error = "Capture succeeded but image data was empty.";
+                    return;
+                }
+                if (latest?.Status is "Failed" or "Cancelled" or "Expired")
+                {
+                    _error = $"Capture {latest.Status?.ToLower()}: {latest.ErrorCode}";
+                    return;
+                }
+            }
+
+            _error = "Timed out waiting for screenshot from device.";
         }
-        else
+        catch (OperationCanceledException)
         {
-            _error = "Could not submit capture request.";
+            _error = "Capture cancelled.";
         }
-        _busy = false; StateHasChanged();
+        finally
+        {
+            _busy = false;
+            _capturing = false;
+            _captureStep = 0;
+            _captureStatus = string.Empty;
+            StateHasChanged();
+        }
     }
 
-    private void CancelApprovalRequest()
+    private static string? ExtractImageBase64(string? payload)
     {
-        _requestingApproval = false;
-        _pendingApprovalId = null;
-        _approvalToken = null;
-        StateHasChanged();
+        if (string.IsNullOrEmpty(payload)) return null;
+        try
+        {
+            var doc = System.Text.Json.JsonDocument.Parse(payload);
+            if (doc.RootElement.TryGetProperty("imageBase64", out var elem)) return elem.GetString();
+            if (doc.RootElement.TryGetProperty("image", out var img)) return img.GetString();
+        }
+        catch { }
+        return payload;
+    }
+
+    private void CancelCapture()
+    {
+        _cts?.Cancel();
     }
 
     private void ClearCapture()
     {
         _imageBase64 = null;
         _capturedAt = null;
+        _error = null;
         StateHasChanged();
     }
 
@@ -142,9 +230,15 @@
     {
         var state = await _;
         if (state.User.Identity?.IsAuthenticated == true) await InvokeAsync(LoadDevicesAsync);
-        else { _deviceIds = []; _loading = false; await InvokeAsync(StateHasChanged); }
+        else { _deviceIds = []; _capturing = false; await InvokeAsync(StateHasChanged); }
     }
 
     private void ClearError() { _error = null; StateHasChanged(); }
-    public void Dispose() => AuthState.AuthenticationStateChanged -= OnAuthChanged;
+
+    public void Dispose()
+    {
+        AuthState.AuthenticationStateChanged -= OnAuthChanged;
+        _cts?.Cancel();
+        _cts?.Dispose();
+    }
 }

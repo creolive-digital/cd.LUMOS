@@ -3,43 +3,118 @@
 @inject BrowserApiClient Api
 @inject BrowserAuthenticationStateProvider AuthState
 <PageTitle>Connected devices · LUMOS</PageTitle>
-<section class="page-heading"><span class="eyebrow">YOUR WORLD, CONNECTED</span><h1>Connected devices</h1><p>A clear view of the devices you choose to connect.</p></section>
+<section class="page-heading"><span class="eyebrow">YOUR WORLD, CONNECTED</span><h1>Connected devices</h1><p>Devices connected to your personal AI.</p></section>
 <AuthorizeView>
     <Authorized>
+        @if (_error is not null)
+        {
+            <div class="error-banner" role="alert">@_error <button class="text-link" @onclick="ClearError">Dismiss</button></div>
+        }
+
+        @* Pairing code section *@
+        @if (_pairingCode is not null)
+        {
+            <section class="pairing-section panel">
+                <h2 class="section-heading">Pair a new device</h2>
+                <p>Enter this code in the LUMOS Desktop App or run the Agent with <code>--pairing-code</code>. Valid for <strong>15 minutes</strong>.</p>
+                <div class="pairing-code-display">@FormatCode(_pairingCode.PairingCode)</div>
+                <p class="muted small">Expires at @_pairingCode.ExpiresAtUtc.ToLocalTime().ToString("HH:mm")</p>
+                <button class="button small secondary" @onclick="ClearPairingCode">Dismiss</button>
+            </section>
+        }
+        else
+        {
+            <div class="section-toolbar">
+                <button class="button secondary" @onclick="GeneratePairingCodeAsync" disabled="@_busy">
+                    Pair new device
+                </button>
+                <button class="text-button" @onclick="LoadAsync">Refresh</button>
+            </div>
+        }
+
+        @* Registered devices (persistent, from database) *@
         @if (_loading)
         {
             <div class="loading-state" role="status"><span class="state-orbit orbit-pulse" aria-hidden="true"></span> Loading devices…</div>
         }
-        else if (_devices is null)
+        else if (_registered is null && _live is null)
         {
             <EmptyState IconName="devices" Title="Could not load devices" Description="Check that the Cloud is running and your session is active.">
                 <button class="button secondary" @onclick="LoadAsync">Retry</button>
             </EmptyState>
         }
-        else if (_devices.Length == 0)
-        {
-            <EmptyState IconName="devices" Title="No devices connected" Description="Start the LUMOS Agent on a device and it will appear here when connected.">
-                <span class="availability-note">Devices connect to Cloud via the Agent application</span>
-            </EmptyState>
-        }
         else
         {
-            <div class="data-list" role="list">
-                @foreach (var device in _devices)
-                {
-                    <div class="data-row" role="listitem">
-                        <div class="data-row-main">
-                            <strong class="data-id">@device.DeviceId</strong>
-                            <span class="data-meta">Protocol v@(device.ProtocolVersion)</span>
-                        </div>
-                        <div class="data-row-side">
-                            <span class="status-badge status-connected">Connected</span>
-                            <span class="data-time">since @device.ConnectedAtUtc.ToLocalTime().ToString("HH:mm")</span>
-                        </div>
+            @if (_registered?.Length > 0)
+            {
+                <section>
+                    <h2 class="section-heading">Registered devices</h2>
+                    <div class="data-list" role="list">
+                        @foreach (var d in _registered)
+                        {
+                            <div class="data-row @(d.IsRevoked ? "revoked" : "")" role="listitem">
+                                <div class="data-row-main">
+                                    <strong class="data-id">@d.Name</strong>
+                                    <span class="data-meta">@d.DeviceId</span>
+                                    @if (d.LastSeenAtUtc.HasValue)
+                                    {
+                                        <span class="data-meta muted">Last seen @d.LastSeenAtUtc.Value.ToLocalTime().ToString("d MMM HH:mm")</span>
+                                    }
+                                </div>
+                                <div class="data-row-side">
+                                    @if (d.IsRevoked)
+                                    {
+                                        <span class="status-badge status-error">Revoked</span>
+                                    }
+                                    else if (d.IsOnline)
+                                    {
+                                        <span class="status-badge status-connected">Online</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="status-badge status-neutral">Offline</span>
+                                    }
+                                    @if (!d.IsRevoked)
+                                    {
+                                        <button class="button small secondary danger" @onclick="() => RevokeAsync(d.Id)" disabled="@_busy">Revoke</button>
+                                    }
+                                </div>
+                            </div>
+                        }
                     </div>
-                }
-            </div>
-            <p class="data-footer muted small">@_devices.Length device@(_devices.Length == 1 ? "" : "s") connected · <button class="text-button" @onclick="LoadAsync">Refresh</button></p>
+                </section>
+            }
+            else if (!(_live?.Length > 0))
+            {
+                <EmptyState IconName="devices" Title="No devices registered"
+                            Description="Click 'Pair new device' and follow the instructions to connect your Windows PC.">
+                    <span class="availability-note">Devices connect to Cloud via the LUMOS Agent application</span>
+                </EmptyState>
+            }
+
+            @* Live-only devices (connected via env-var tokens, not in DB) *@
+            @if (_liveOnly?.Length > 0)
+            {
+                <section>
+                    <h2 class="section-heading">Legacy connections</h2>
+                    <p class="muted small">These devices connected using manually-configured tokens. Register them via pairing to manage them here.</p>
+                    <div class="data-list" role="list">
+                        @foreach (var d in _liveOnly)
+                        {
+                            <div class="data-row" role="listitem">
+                                <div class="data-row-main">
+                                    <strong class="data-id">@d.DeviceId</strong>
+                                    <span class="data-meta">Protocol v@(d.ProtocolVersion)</span>
+                                </div>
+                                <div class="data-row-side">
+                                    <span class="status-badge status-connected">Connected</span>
+                                    <span class="data-time">since @d.ConnectedAtUtc.ToLocalTime().ToString("HH:mm")</span>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </section>
+            }
         }
     </Authorized>
     <NotAuthorized>
@@ -49,8 +124,16 @@
     </NotAuthorized>
 </AuthorizeView>
 @code {
-    private BrowserDeviceInfo[]? _devices;
+    private RegisteredDeviceDto[]? _registered;
+    private BrowserDeviceInfo[]? _live;
+    private BrowserDeviceInfo[]? _liveOnly;
+    private PairingCodeDto? _pairingCode;
     private bool _loading = true;
+    private bool _busy;
+    private string? _error;
+
+    private static string FormatCode(string code) =>
+        code.Length == 8 ? $"{code[..4]}-{code[4..]}" : code;
 
     protected override async Task OnInitializedAsync()
     {
@@ -64,16 +147,60 @@
     {
         _loading = true;
         StateHasChanged();
-        var result = await Api.ListDevicesAsync();
-        _devices = result?.Devices;
+        var regTask = Api.ListRegisteredDevicesAsync();
+        var liveTask = Api.ListDevicesAsync();
+        await Task.WhenAll(regTask, liveTask);
+        _registered = regTask.Result?.Devices;
+        _live = liveTask.Result?.Devices;
+
+        // Devices that appear live but are not in the registered list (legacy env-var tokens).
+        if (_registered is not null && _live is not null)
+        {
+            var regIds = _registered.Select(d => d.DeviceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            _liveOnly = _live.Where(d => !regIds.Contains(d.DeviceId)).ToArray();
+        }
+        else
+        {
+            _liveOnly = _live;
+        }
+
         _loading = false;
+        StateHasChanged();
     }
+
+    private async Task GeneratePairingCodeAsync()
+    {
+        _busy = true; _error = null; StateHasChanged();
+        var result = await Api.CreatePairingCodeAsync();
+        if (result is not null)
+            _pairingCode = result;
+        else
+            _error = "Could not generate pairing code. Check your session and that persistence is configured.";
+        _busy = false;
+        StateHasChanged();
+    }
+
+    private async Task RevokeAsync(Guid id)
+    {
+        _busy = true; _error = null; StateHasChanged();
+        var ok = await Api.RevokeDeviceAsync(id);
+        if (!ok) _error = "Could not revoke device. It may already be revoked or not found.";
+        _busy = false;
+        await LoadAsync();
+    }
+
+    private void ClearPairingCode() { _pairingCode = null; StateHasChanged(); }
+    private void ClearError() { _error = null; StateHasChanged(); }
 
     private async void OnAuthChanged(Task<AuthenticationState> _)
     {
         var state = await _;
         if (state.User.Identity?.IsAuthenticated == true) await InvokeAsync(LoadAsync);
-        else { _devices = null; _loading = false; await InvokeAsync(StateHasChanged); }
+        else
+        {
+            _registered = null; _live = null; _liveOnly = null; _loading = false;
+            await InvokeAsync(StateHasChanged);
+        }
     }
 
     public void Dispose() => AuthState.AuthenticationStateChanged -= OnAuthChanged;

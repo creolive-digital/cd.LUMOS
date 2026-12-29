@@ -504,6 +504,55 @@ public sealed class BrowserApiClient(HttpClient http)
         catch { return false; }
     }
 
+    /// <summary>Creates a new L3 action approval request; returns the approval ID or null on failure.</summary>
+    public async Task<Guid?> CreateApprovalAsync(object body, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var request = AuthorizedPost("/api/browser/approvals", body);
+            var response = await http.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode) return null;
+            var result = await response.Content.ReadFromJsonAsync<CreateApprovalResponse>(cancellationToken);
+            return result?.ApprovalId;
+        }
+        catch { return null; }
+    }
+
+    // --- Milestone 2: Device pairing ---
+
+    /// <summary>Lists registered devices (persistent, from database); returns null on failure.</summary>
+    public async Task<RegisteredDeviceListDto?> ListRegisteredDevicesAsync(CancellationToken cancellationToken = default)
+    {
+        try { return await http.GetFromJsonAsync<RegisteredDeviceListDto>("/api/browser/registered-devices", cancellationToken); }
+        catch { return null; }
+    }
+
+    /// <summary>Revokes a registered device; returns true on success.</summary>
+    public async Task<bool> RevokeDeviceAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Delete, $"/api/browser/registered-devices/{id}");
+            AddAntiforgery(request);
+            var response = await http.SendAsync(request, cancellationToken);
+            return response.IsSuccessStatusCode;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>Creates a device pairing code; returns the code and expiry or null on failure.</summary>
+    public async Task<PairingCodeDto?> CreatePairingCodeAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var request = AuthorizedPost("/api/browser/pairing/create", new { });
+            var response = await http.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode) return null;
+            return await response.Content.ReadFromJsonAsync<PairingCodeDto>(cancellationToken);
+        }
+        catch { return null; }
+    }
+
     private HttpRequestMessage AuthorizedPut(string path, object body)
     {
         var request = new HttpRequestMessage(HttpMethod.Put, path) { Content = JsonContent.Create(body) };

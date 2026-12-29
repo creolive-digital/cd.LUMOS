@@ -86,6 +86,7 @@ jobs:
         run: |
           dotnet restore src/Lumos.Cloud/Lumos.Cloud.csproj -r linux-x64
           dotnet restore src/Lumos.Agent/Lumos.Agent.csproj -r win-x64
+          dotnet restore src/Lumos.Desktop/Lumos.Desktop.csproj -r win-x64
 
       - name: Review NuGet dependency vulnerabilities
         run: |
@@ -149,6 +150,34 @@ jobs:
             -p:PublishSingleFile=true \
             -o publish/agent-win
 
+      - name: Publish Lumos.Desktop (win-x64 self-contained single-file)
+        run: |
+          dotnet publish src/Lumos.Desktop/Lumos.Desktop.csproj \
+            -c Release \
+            -r win-x64 --self-contained true \
+            -p:Version=${{ env.VERSION }} \
+            -p:PublishSingleFile=true \
+            -o publish/desktop-win
+
+      - name: Build LUMOS-Setup.exe with Inno Setup
+        shell: pwsh
+        run: |
+          # Create a minimal placeholder icon if the final icon is not yet committed.
+          # Path is relative to repo root; installer\lumos.ico is adjacent to the .iss file.
+          $icoPath = "installer\lumos.ico"
+          if (-not (Test-Path $icoPath)) {
+            # 1×1 transparent ICO (274 bytes, valid Windows icon format).
+            $b64 = "AAABAAEAAQEAAAEAGAAoAAAAFgAAACgAAAABAAAAAgAAAAEAGAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAD///8AAAAAAA=="
+            [IO.File]::WriteAllBytes($icoPath, [Convert]::FromBase64String($b64))
+            Write-Host "Created placeholder icon at $icoPath"
+          }
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          & $iscc installer\lumos-setup.iss `
+            /DMyAppVersion=${{ env.VERSION }} `
+            /DDesktopBuildDir=..\publish\desktop-win `
+            /DAgentBuildDir=..\publish\agent-win
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Create release manifest
         run: |
           cat > publish/release-manifest.json << EOF
@@ -196,6 +225,20 @@ jobs:
             lumos-agent-${{ env.VERSION }}-win-x64.zip.sha256
           retention-days: 30
 
+      - name: Create installer archive with checksum
+        run: |
+          cp "artifacts/installer/LUMOS-Setup-${{ env.VERSION }}.exe" "LUMOS-Setup-${{ env.VERSION }}.exe"
+          sha256sum "LUMOS-Setup-${{ env.VERSION }}.exe" > "LUMOS-Setup-${{ env.VERSION }}.exe.sha256"
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: LUMOS-Setup-${{ env.VERSION }}
+          path: |
+            LUMOS-Setup-${{ env.VERSION }}.exe
+            LUMOS-Setup-${{ env.VERSION }}.exe.sha256
+          retention-days: 30
+
   # ------------------------------------------------------------------ #
   # DEPLOY JOB                                                           #
   # Protected environment; production secrets only here.                #
@@ -230,6 +273,12 @@ jobs:
         with:
           name: lumos-agent-${{ needs.build.outputs.version }}-win-x64
           path: artifacts/agent/
+
+      - name: Download installer artifact (for GitHub Release)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: LUMOS-Setup-${{ needs.build.outputs.version }}
+          path: artifacts/installer/
 
       - name: Configure SSH (deploy key only — no password)
         run: |
@@ -289,12 +338,15 @@ jobs:
           | Public URL | ${{ vars.LUMOS_PUBLIC_URL }} |
 
           ### Installation
-          See [docs/OWNER_INSTALLATION_GUIDE.md](docs/OWNER_INSTALLATION_GUIDE.md) for
-          first-time VPS setup. Download \`lumos-agent-${{ env.VERSION }}-win-x64.zip\` for the Windows Agent." \
+          1. Download **\`LUMOS-Setup-${{ env.VERSION }}.exe\`** and run it on Windows.
+          2. See [docs/OWNER_INSTALLATION_GUIDE.md](docs/OWNER_INSTALLATION_GUIDE.md) for first-time VPS setup.
+          3. \`lumos-agent-${{ env.VERSION }}-win-x64.zip\` is the standalone Agent (already bundled inside the installer)." \
             "artifacts/cloud/lumos-cloud-${{ env.VERSION }}-linux-x64.tar.gz" \
             "artifacts/cloud/lumos-cloud-${{ env.VERSION }}-linux-x64.tar.gz.sha256" \
             "artifacts/agent/lumos-agent-${{ env.VERSION }}-win-x64.zip" \
-            "artifacts/agent/lumos-agent-${{ env.VERSION }}-win-x64.zip.sha256"
+            "artifacts/agent/lumos-agent-${{ env.VERSION }}-win-x64.zip.sha256" \
+            "artifacts/installer/LUMOS-Setup-${{ env.VERSION }}.exe" \
+            "artifacts/installer/LUMOS-Setup-${{ env.VERSION }}.exe.sha256"
 
       - name: Clean up SSH key
         if: always()

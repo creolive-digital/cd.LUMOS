@@ -4,6 +4,7 @@
     <Project Path="src/Lumos.Brain/Lumos.Brain.csproj" />
     <Project Path="src/Lumos.Cloud/Lumos.Cloud.csproj" />
     <Project Path="src/Lumos.Contracts/Lumos.Contracts.csproj" />
+    <Project Path="src/Lumos.Desktop/Lumos.Desktop.csproj" />
     <Project Path="src/Lumos.Mobile/Lumos.Mobile.csproj" />
     <Project Path="src/Lumos.Persistence/Lumos.Persistence.csproj" />
     <Project Path="src/Lumos.Windows/Lumos.Windows.csproj" />

@@ -80,6 +80,11 @@ public sealed record ProductionConfiguration
     [JsonPropertyName("schedulerEnabled")]
     public bool SchedulerEnabled { get; init; } = true;
 
+    /// <summary>GitHub Releases base URL for the Windows installer download page (optional).
+    /// Example: "https://github.com/owner/repo/releases". Null = download page hidden.</summary>
+    [JsonPropertyName("githubReleasesUrl")]
+    public string? GitHubReleasesUrl { get; init; }
+
     // ---- Validation ----
 
     /// <summary>Validates all required production settings. Throws <see cref="InvalidOperationException"/> on failure.</summary>

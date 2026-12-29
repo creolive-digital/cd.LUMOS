@@ -11,5 +11,6 @@
   "logLevel": "Information",
   "deploymentVersion": "1.0.0",
   "healthDetailPublic": false,
-  "schedulerEnabled": true
+  "schedulerEnabled": true,
+  "githubReleasesUrl": "https://github.com/YOUR_GITHUB_ORG/YOUR_REPO/releases"
 }

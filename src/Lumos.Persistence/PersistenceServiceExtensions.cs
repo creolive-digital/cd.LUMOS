@@ -46,6 +46,10 @@ public static class PersistenceServiceExtensions
         services.AddScoped<IActionApprovalRepository, ActionApprovalRepository>();
         services.AddScoped<IWorkflowRepository, WorkflowRepository>();
 
+        // Milestone 2: device pairing
+        services.AddScoped<IRegisteredDeviceRepository, RegisteredDeviceRepository>();
+        services.AddScoped<IDevicePairingRepository, DevicePairingRepository>();
+
         return services;
     }
 

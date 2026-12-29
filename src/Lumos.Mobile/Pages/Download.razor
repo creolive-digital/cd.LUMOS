@@ -1,0 +1,87 @@
+@page "/download"
+@inject HttpClient Http
+<PageTitle>Download · LUMOS</PageTitle>
+<section class="page-heading">
+    <span class="eyebrow">WINDOWS APP</span>
+    <h1>Get LUMOS on Windows.</h1>
+    <p>Install the LUMOS Desktop App to connect your Windows PC directly to your personal AI.</p>
+</section>
+
+@if (_loading)
+{
+    <div class="loading-state"><span class="spinner"></span><p>Checking latest release…</p></div>
+}
+else
+{
+    <div class="download-card">
+        <div class="download-icon"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="2" y="2" width="9" height="9" rx="1" fill="#6C63FF"/><rect x="13" y="2" width="9" height="9" rx="1" fill="#6C63FF"/><rect x="2" y="13" width="9" height="9" rx="1" fill="#6C63FF"/><rect x="13" y="13" width="9" height="9" rx="1" fill="#6C63FF"/></svg></div>
+        <div class="download-info">
+            <h2>LUMOS Desktop</h2>
+            @if (!string.IsNullOrEmpty(_version))
+            {
+                <span class="version-badge">v@_version</span>
+            }
+            <ul class="feature-list">
+                <li>System tray background agent</li>
+                <li>Secure device pairing with one-time code</li>
+                <li>Windows capabilities: system info, screen capture, apps</li>
+                <li>Auto-restart on unexpected exit</li>
+            </ul>
+        </div>
+        @if (!string.IsNullOrEmpty(_downloadUrl))
+        {
+            <a class="button primary download-button" href="@_downloadUrl" target="_blank" rel="noopener noreferrer">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 3v13M5 13l7 7 7-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 21h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                Download LUMOS-Setup.exe
+            </a>
+        }
+        else
+        {
+            <div class="availability-note">Installer not yet published. Check back after the first release tag.</div>
+        }
+    </div>
+
+    <div class="install-steps">
+        <h3>How to get started</h3>
+        <ol>
+            <li><strong>Download</strong> LUMOS-Setup.exe and run it on your Windows PC.</li>
+            <li><strong>Open</strong> the LUMOS web interface and go to <a href="/devices">Devices</a>.</li>
+            <li><strong>Generate</strong> a pairing code on the Devices page.</li>
+            <li><strong>Enter</strong> your server address and the pairing code in the LUMOS Desktop App window.</li>
+            <li>Your PC is now connected. The tray icon confirms the agent is running.</li>
+        </ol>
+    </div>
+
+    @if (!string.IsNullOrEmpty(_latestReleasesUrl))
+    {
+        <p class="muted"><a href="@_latestReleasesUrl" target="_blank" rel="noopener noreferrer">View all releases ↗</a></p>
+    }
+}
+
+@code {
+    private bool _loading = true;
+    private string? _version;
+    private string? _downloadUrl;
+    private string? _latestReleasesUrl;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var info = await Http.GetFromJsonAsync<DownloadInfo>("/api/download/windows");
+            _version = info?.Version;
+            _downloadUrl = info?.DownloadUrl;
+            _latestReleasesUrl = info?.LatestReleasesUrl;
+        }
+        catch { }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private sealed record DownloadInfo(
+        [property: System.Text.Json.Serialization.JsonPropertyName("version")] string? Version,
+        [property: System.Text.Json.Serialization.JsonPropertyName("downloadUrl")] string? DownloadUrl,
+        [property: System.Text.Json.Serialization.JsonPropertyName("latestReleasesUrl")] string? LatestReleasesUrl);
+}

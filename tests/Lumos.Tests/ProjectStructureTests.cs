@@ -15,6 +15,7 @@ public sealed class ProjectStructureTests
     /// </remarks>
     [Theory]
     [InlineData("src/Lumos.Contracts/Lumos.Contracts.csproj", new string[] { })]
+    [InlineData("src/Lumos.Desktop/Lumos.Desktop.csproj", new string[] { })]
     [InlineData("src/Lumos.Mobile/Lumos.Mobile.csproj", new string[] { })]
     [InlineData("src/Lumos.Persistence/Lumos.Persistence.csproj", new[] { "src/Lumos.Contracts/Lumos.Contracts.csproj" })]
     [InlineData("src/Lumos.Cloud/Lumos.Cloud.csproj", new[] { "src/Lumos.Contracts/Lumos.Contracts.csproj", "src/Lumos.Brain/Lumos.Brain.csproj", "src/Lumos.Persistence/Lumos.Persistence.csproj" })]

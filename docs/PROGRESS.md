@@ -1,5 +1,35 @@
 # Development tracker
 
+## Milestone 2+3 — Device Pairing + Desktop App — 2026-12-29
+
+| Check | Result |
+|---|---|
+| `dotnet build Lumos.slnx` | **0 errors, 11 CS doc warnings** (pre-existing) |
+| `dotnet test` (809 tests) | **809 passed, 0 failed, 0 skipped** |
+| `node --test Verify-MobileShell.mjs` (15 tests) | **15 passed, 0 failed** |
+| `Lumos.Desktop` project | WPF+WinForms tray app — builds clean, added to Lumos.slnx |
+| App.xaml.cs | Startup wires TrayManager, AgentProcess; shows EnrollmentWindow if not configured |
+| EnrollmentWindow.xaml/.cs | Device pairing UI: server URL + pairing code + device name → calls POST /api/devices/pair → saves DPAPI-encrypted token |
+| LumosSettings | Persistent settings in %LocalAppData%\LUMOS\Desktop; DPAPI-encrypted token file |
+| AgentProcess | Lumos.Agent.exe background process manager with 5s auto-restart |
+| TrayManager | NotifyIcon context menu (Open, Pair, Agent status, Exit); 10s status polling |
+| RegisteredDevice entity | SHA-256 hashed token; unique indexes on DeviceId + TokenHash |
+| DevicePairingCode entity | 8-char code, 15-min TTL, consumed on first use |
+| POST /api/browser/pairing/create | BrowserOwner + antiforgery; returns 8-char code from safe alphabet |
+| GET /api/browser/registered-devices | Lists DB-registered devices with online status |
+| DELETE /api/browser/registered-devices/{id} | BrowserOwner + antiforgery; revokes device |
+| POST /api/devices/pair | Unauthenticated; validates code, creates device + returns one-time token |
+| LocalAuthentication | DB fallback: SHA-256 hash lookup in RegisteredDevice after env-var miss |
+| LocalCredentials.Create | 0 env-var devices now valid (devices can come entirely from DB) |
+| Devices.razor | Shows pairing code + DB-registered devices + legacy env-var devices |
+| ScreenshotRequest.razor | 4-step inline approval flow (create approval → approve → submit capability → poll result) |
+| BrowserPairingTests.cs | 10 new tests covering all pairing endpoint behaviors |
+| ProjectStructureTests | Lumos.Desktop added as isolated island (zero project refs) |
+| installer/lumos-setup.iss | Inno Setup 6 script: Desktop + Agent, desktop/startup icons, UAC optional |
+| CI/CD | Lumos.Desktop publish (win-x64 self-contained), Inno Setup build, installer artifact, GitHub Release |
+
+**Milestone 2 device pairing and Milestone 3 Desktop App are complete.**
+
 ## Task07.09 — Phase 07 Final Acceptance — 2026-12-29
 
 | Check | Result |

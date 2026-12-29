@@ -308,6 +308,7 @@ internal static class CloudApplication
         app.UseAuthorization();
         // Health endpoints: live/ready are anonymous; status/db require Owner auth.
         HealthEndpoints.Map(app, productionConfig);
+        BrowserDownloadEndpoints.Map(app, productionConfig);
         CodexEndpoints.Map(app);
         app.MapGet("/api/agents", (TaskCoordinator tasks) => Results.Ok(tasks.Agents())).RequireAuthorization("Owner");
         app.MapPost("/api/tasks", SubmitAsync).RequireAuthorization("Owner");
@@ -330,6 +331,7 @@ internal static class CloudApplication
                 BrowserSchedulerEndpoints.Map(app);
                 BrowserWorkflowEndpoints.Map(app);
                 BrowserApprovalEndpoints.Map(app);
+                BrowserPairingEndpoints.Map(app);
             }
         }
         // SPA fallback: unknown routes return index.html for client-side routing (only when WASM is served).

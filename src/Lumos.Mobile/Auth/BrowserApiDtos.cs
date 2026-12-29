@@ -154,3 +154,29 @@ public sealed record ActionApprovalListDto(
 public sealed record ApproveActionResponse(
     [property: JsonPropertyName("approvalId")] Guid ApprovalId,
     [property: JsonPropertyName("approvalToken")] string ApprovalToken);
+
+/// <summary>Response from POST /api/browser/approvals (create approval request).</summary>
+public sealed record CreateApprovalResponse(
+    [property: JsonPropertyName("approvalId")] Guid ApprovalId,
+    [property: JsonPropertyName("status")] string Status);
+
+// --- Milestone 2: Device pairing ---
+
+/// <summary>Registered device from /api/browser/registered-devices.</summary>
+public sealed record RegisteredDeviceDto(
+    [property: JsonPropertyName("id")] Guid Id,
+    [property: JsonPropertyName("deviceId")] string DeviceId,
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("isOnline")] bool IsOnline,
+    [property: JsonPropertyName("isRevoked")] bool IsRevoked,
+    [property: JsonPropertyName("registeredAtUtc")] DateTimeOffset RegisteredAtUtc,
+    [property: JsonPropertyName("lastSeenAtUtc")] DateTimeOffset? LastSeenAtUtc);
+
+/// <summary>List of registered devices.</summary>
+public sealed record RegisteredDeviceListDto(
+    [property: JsonPropertyName("devices")] RegisteredDeviceDto[] Devices);
+
+/// <summary>Pairing code from POST /api/browser/pairing/create.</summary>
+public sealed record PairingCodeDto(
+    [property: JsonPropertyName("pairingCode")] string PairingCode,
+    [property: JsonPropertyName("expiresAtUtc")] DateTimeOffset ExpiresAtUtc);

@@ -1,0 +1,3 @@
+Replace this file with lumos.ico (256x256 + 32x32 + 16x16 ICO format) before building the installer.
+The installer script references installer\lumos.ico.
+The runtime app looks for lumos.ico adjacent to LUMOS.exe.
