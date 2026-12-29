@@ -115,9 +115,14 @@ jobs:
         run: node --test scripts/Verify-MobileShell.mjs
 
       - name: Publish Lumos.Cloud (linux-x64 self-contained)
+        # --no-restore is intentionally omitted: dotnet build (Windows) rewrites
+        # project.assets.json without the linux-x64 RID target, causing publish to
+        # fail if --no-restore is used. Packages are already in the NuGet cache from
+        # the pre-restore step, so the implicit restore here only updates the assets
+        # file and adds no meaningful download time.
         run: |
           dotnet publish src/Lumos.Cloud/Lumos.Cloud.csproj \
-            -c Release --no-restore \
+            -c Release \
             -r linux-x64 --self-contained true \
             -p:Version=${{ env.VERSION }} \
             -o publish/cloud
@@ -135,9 +140,10 @@ jobs:
           cp -r publish/mobile/wwwroot/. publish/cloud/wwwroot/
 
       - name: Publish Lumos.Agent (win-x64 self-contained single-file)
+        # --no-restore intentionally omitted for the same reason as the Cloud step above.
         run: |
           dotnet publish src/Lumos.Agent/Lumos.Agent.csproj \
-            -c Release --no-restore \
+            -c Release \
             -r win-x64 --self-contained true \
             -p:Version=${{ env.VERSION }} \
             -p:PublishSingleFile=true \
