@@ -8,7 +8,8 @@ public sealed record MemoryFilter(
     bool? IsOwnerConfirmed = null,
     bool IncludeDeleted = false,
     int Offset = 0,
-    int Limit = 50);
+    int Limit = 50,
+    Guid? UserId = null);
 
 /// <summary>Memory record persistence abstraction.</summary>
 public interface IMemoryRepository
@@ -35,6 +36,6 @@ public interface IMemoryRepository
     Task SaveEmbeddingAsync(Guid memoryRecordId, string modelName, int dimensions, byte[] vectorBlob, CancellationToken cancellationToken = default);
     /// <summary>Returns all embeddings for vector similarity search (bounded by maxMemoryRecords).</summary>
     Task<IReadOnlyList<MemoryEmbedding>> GetAllEmbeddingsAsync(int limit, CancellationToken cancellationToken = default);
-    /// <summary>Returns total confirmed non-deleted record count.</summary>
-    Task<int> CountAsync(CancellationToken cancellationToken = default);
+    /// <summary>Returns total confirmed non-deleted record count, scoped to userId when non-null.</summary>
+    Task<int> CountAsync(Guid? userId = null, CancellationToken cancellationToken = default);
 }

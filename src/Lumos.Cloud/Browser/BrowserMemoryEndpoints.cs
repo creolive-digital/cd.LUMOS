@@ -31,6 +31,7 @@ internal static class BrowserMemoryEndpoints
     }
 
     private static async Task<IResult> ListAsync(
+        ClaimsPrincipal user,
         IMemoryRepository memory,
         string? category = null,
         bool? confirmed = null,
@@ -39,9 +40,10 @@ internal static class BrowserMemoryEndpoints
         CancellationToken cancellationToken = default)
     {
         limit = Math.Clamp(limit, 1, MaxPageSize);
-        var filter = new MemoryFilter(category, confirmed, false, offset, limit);
+        var userId = GetUserId(user);
+        var filter = new MemoryFilter(category, confirmed, false, offset, limit, userId);
         var records = await memory.ListAsync(filter, cancellationToken);
-        var count = await memory.CountAsync(cancellationToken);
+        var count = await memory.CountAsync(userId, cancellationToken);
         return Results.Ok(new MemoryListDto(records.Select(MemoryRecordDto.FromEntity).ToArray(), count, offset, limit));
     }
 
@@ -68,7 +70,8 @@ internal static class BrowserMemoryEndpoints
             IsOwnerConfirmed = true,
             RetentionPolicy = request.RetentionPolicy ?? "permanent",
             CreatedAtUtc = now,
-            UpdatedAtUtc = now
+            UpdatedAtUtc = now,
+            UserId = GetUserId(user)
         };
 
         var saved = await memory.CreateAsync(record, cancellationToken);
@@ -172,9 +175,10 @@ internal static class BrowserMemoryEndpoints
     }
 
     private static async Task<IResult> ExportAsync(
-        IMemoryRepository memory, CancellationToken cancellationToken)
+        ClaimsPrincipal user, IMemoryRepository memory, CancellationToken cancellationToken)
     {
-        var all = await memory.ListAsync(new MemoryFilter(IncludeDeleted: false, Limit: 10000), cancellationToken);
+        var userId = GetUserId(user);
+        var all = await memory.ListAsync(new MemoryFilter(IncludeDeleted: false, Limit: 10000, UserId: userId), cancellationToken);
         var sb = new StringBuilder();
         sb.AppendLine("id,category,content,source_type,is_confirmed,created_at");
         foreach (var r in all)
@@ -186,10 +190,16 @@ internal static class BrowserMemoryEndpoints
     }
 
     private static async Task<IResult> CountAsync(
-        IMemoryRepository memory, CancellationToken cancellationToken)
+        ClaimsPrincipal user, IMemoryRepository memory, CancellationToken cancellationToken)
     {
-        var count = await memory.CountAsync(cancellationToken);
+        var count = await memory.CountAsync(GetUserId(user), cancellationToken);
         return Results.Ok(new { count });
+    }
+
+    private static Guid? GetUserId(ClaimsPrincipal user)
+    {
+        var raw = user.FindFirstValue("user-id");
+        return Guid.TryParse(raw, out var id) ? id : null;
     }
 
     private static async ValueTask<object?> NoCacheFilter(

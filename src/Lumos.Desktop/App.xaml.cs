@@ -7,6 +7,7 @@ public partial class App : Application
 {
     private AgentProcess? _agent;
     private TrayManager? _tray;
+    private UpdateChecker? _updater;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -16,6 +17,11 @@ public partial class App : Application
         var settings = LumosSettings.Load();
         _agent = new AgentProcess(settings);
         _tray = new TrayManager(_agent, settings, ShowEnrollment);
+
+        // Start a non-blocking update check; result shown as a tray balloon.
+        _updater = new UpdateChecker((title, msg) =>
+            Dispatcher.Invoke(() => _tray?.ShowBalloon(title, msg)));
+        _updater.CheckInBackground();
 
         if (settings.IsConfigured)
         {

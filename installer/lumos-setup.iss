@@ -5,6 +5,8 @@
 #define MyAppPublisher "LUMOS Personal AI"
 #define MyAppURL "https://lumos.local"
 #define MyAppExeName "LUMOS.exe"
+#define AgentExeName "Lumos.Agent.exe"
+#define ServiceName "LUMOS Agent"
 #ifndef MyAppVersion
   #define MyAppVersion "1.0.0"
 #endif
@@ -38,9 +40,9 @@ DisableDirPage=no
 DisableReadyPage=no
 ArchitecturesInstallIn64BitMode=x64os
 ArchitecturesAllowed=x64os
-PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
-UninstallDisplayIcon={app}\LUMOS.exe
+; Admin elevation is required to register the Windows Service and configure ProgramData ACLs.
+PrivilegesRequired=admin
+UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppName} Personal AI
 CloseApplications=yes
 RestartIfNeededByRun=no
@@ -69,8 +71,39 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 Root: HKCU; Subkey: "SOFTWARE\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "LUMOS"; ValueData: """{app}\{#MyAppExeName}"""; Tasks: startuprun; Flags: uninsdeletevalue
 
 [Run]
+; Register Windows Service (DEMAND_START, runs as NetworkService — started by Desktop after enrollment)
+; NetworkService has outbound network access and can read/write ProgramData (member of Authenticated Users).
+Filename: "sc.exe"; Parameters: "create ""{#ServiceName}"" binPath= ""{app}\Agent\{#AgentExeName}"" DisplayName= ""{#ServiceName}"" start= demand obj= ""NT AUTHORITY\NetworkService"""; \
+  Flags: runhidden; StatusMsg: "Registering LUMOS Agent service…"
+; Create ProgramData\LUMOS\service directory. Grant Authenticated Users (includes NetworkService and
+; the interactive user) full control so the Desktop can write config without elevation.
+Filename: "cmd.exe"; Parameters: "/c mkdir ""%ProgramData%\LUMOS\service"" 2>NUL && icacls ""%ProgramData%\LUMOS\service"" /grant ""Authenticated Users"":(OI)(CI)F /T"; \
+  Flags: runhidden; StatusMsg: "Configuring LUMOS data directory…"
+; Launch LUMOS Desktop after installation
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
-Filename: "taskkill.exe"; Parameters: "/f /im LUMOS.exe"; Flags: runhidden; RunOnceId: "KillLUMOS"
-Filename: "taskkill.exe"; Parameters: "/f /im Lumos.Agent.exe"; Flags: runhidden; RunOnceId: "KillAgent"
+; Stop the service before uninstalling
+Filename: "sc.exe"; Parameters: "stop ""{#ServiceName}"""; Flags: runhidden; RunOnceId: "StopAgentSvc"
+; Delete the Windows Service
+Filename: "sc.exe"; Parameters: "delete ""{#ServiceName}"""; Flags: runhidden; RunOnceId: "DeleteAgentSvc"
+; Kill any running processes as a final cleanup
+Filename: "taskkill.exe"; Parameters: "/f /im {#MyAppExeName}"; Flags: runhidden; RunOnceId: "KillLUMOS"
+Filename: "taskkill.exe"; Parameters: "/f /im {#AgentExeName}"; Flags: runhidden; RunOnceId: "KillAgent"
+
+[Code]
+// SetServiceDescription: adds a human-readable description to the service after creation.
+procedure SetServiceDescription();
+var
+  ResultCode: Integer;
+begin
+  Exec(ExpandConstant('sc.exe'),
+       ExpandConstant('description "' + '{#ServiceName}' + '" "LUMOS Agent — connects this PC to your personal LUMOS AI server."'),
+       '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+    SetServiceDescription();
+end;

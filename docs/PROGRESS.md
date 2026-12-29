@@ -1,5 +1,23 @@
 # Development tracker
 
+## Phase 08 — Product Hardening — 2026-12-29
+
+| Check | Result |
+|---|---|
+| `dotnet build` | **0 errors** |
+| `dotnet test` (816 tests) | **816 passed, 0 failed, 0 skipped** |
+| `node --test Verify-MobileShell.mjs` (15 tests) | **15 passed, 0 failed** |
+| Per-user data isolation — conversations | `IConversationRepository` + `ConversationRepository` + `BrowserPersistentConversationEndpoints`: all list/get/create/rename/delete/count scoped to `Guid? userId` from `user-id` claim |
+| Per-user data isolation — memory | `MemoryFilter.UserId`, `IMemoryRepository.CountAsync(Guid?)`, `MemoryRepository` filters; `BrowserMemoryEndpoints` extracts userId; create sets `MemoryRecord.UserId` |
+| Windows Service integration — Agent | `AgentConfigFile.cs`: reads/writes `%ProgramData%\LUMOS\service\{agent-config.json,agent-token.bin}`; DPAPI `LocalMachine` scope; `AgentSettings.Load` tries env vars first, then config file |
+| Windows Service integration — Desktop | `AgentProcess.cs`: detects installed `"LUMOS Agent"` service via `ServiceController`; writes service config after enrollment; starts service when present, falls back to child process |
+| Windows Service integration — Installer | `lumos-setup.iss` elevated to `PrivilegesRequired=admin`; `[Run]` section: `sc create ... start=demand obj=NT AUTHORITY\NetworkService`; creates `%ProgramData%\LUMOS\service\` with Authenticated Users write ACL; `[UninstallRun]`: `sc stop` + `sc delete` |
+| Desktop WebView2 microphone | `MainWindow.xaml.cs`: `PermissionRequested` handler grants `CoreWebView2PermissionKind.Microphone`; session cookies persist across window open/close |
+| Desktop automatic update check | `UpdateChecker.cs`: checks GitHub releases API on startup, once per 24 h; shows tray balloon when newer version found; wired in `App.xaml.cs` |
+| NuGet — System.ServiceProcess | Added `System.ServiceProcess.ServiceController 10.0.0` to Desktop project for `ServiceController` |
+
+**Phase 08 product hardening complete.** 816 .NET tests pass. All changes uncommitted — owner must review before commit and push.
+
 ## Milestone 2+3 — Device Pairing + Desktop App — 2026-12-29
 
 | Check | Result |

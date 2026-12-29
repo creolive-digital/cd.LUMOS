@@ -21,14 +21,16 @@ internal static class BrowserPersistentConversationEndpoints
     }
 
     private static async Task<IResult> ListAsync(
+        ClaimsPrincipal user,
         IConversationRepository conversations,
         int offset = 0,
         int limit = 50,
         CancellationToken cancellationToken = default)
     {
         limit = Math.Clamp(limit, 1, 100);
-        var list = await conversations.ListAsync(offset, limit, cancellationToken);
-        var total = await conversations.CountAsync(cancellationToken);
+        var userId = GetUserId(user);
+        var list = await conversations.ListAsync(offset, limit, userId, cancellationToken);
+        var total = await conversations.CountAsync(userId, cancellationToken);
         return Results.Ok(new PersistentConversationListDto(
             list.Select(PersistentConversationDto.FromEntity).ToArray(), total, offset, limit));
     }
@@ -45,14 +47,14 @@ internal static class BrowserPersistentConversationEndpoints
         var title = request?.Title?.Trim();
         if (string.IsNullOrWhiteSpace(title)) title = "New conversation";
         if (title.Length > 200) return Results.Problem(statusCode: 400, title: "Title too long.");
-        var created = await conversations.CreateAsync(title, cancellationToken);
+        var created = await conversations.CreateAsync(title, GetUserId(user), cancellationToken);
         return Results.Created($"/api/browser/history/{created.Id}", PersistentConversationDto.FromEntity(created));
     }
 
     private static async Task<IResult> GetAsync(
-        Guid id, IConversationRepository conversations, CancellationToken cancellationToken)
+        Guid id, ClaimsPrincipal user, IConversationRepository conversations, CancellationToken cancellationToken)
     {
-        var conv = await conversations.GetAsync(id, cancellationToken);
+        var conv = await conversations.GetAsync(id, GetUserId(user), cancellationToken);
         return conv is null ? Results.NotFound() : Results.Ok(PersistentConversationDto.FromEntity(conv));
     }
 
@@ -70,7 +72,7 @@ internal static class BrowserPersistentConversationEndpoints
             return Results.Problem(statusCode: 400, title: "Title required.");
         if (request.Title.Length > 200)
             return Results.Problem(statusCode: 400, title: "Title too long.");
-        var renamed = await conversations.RenameAsync(id, request.Title.Trim(), cancellationToken);
+        var renamed = await conversations.RenameAsync(id, request.Title.Trim(), GetUserId(user), cancellationToken);
         return renamed ? Results.NoContent() : Results.NotFound();
     }
 
@@ -83,29 +85,38 @@ internal static class BrowserPersistentConversationEndpoints
     {
         if (!BrowserEndpoints.IsAntiforgeryValid(context, user))
             return Results.Problem(statusCode: 403, title: "Antiforgery validation failed.");
-        var deleted = await conversations.DeleteAsync(id, cancellationToken);
+        var deleted = await conversations.DeleteAsync(id, GetUserId(user), cancellationToken);
         return deleted ? Results.NoContent() : Results.NotFound();
     }
 
     private static async Task<IResult> GetMessagesAsync(
         Guid id,
+        ClaimsPrincipal user,
         IConversationRepository conversations,
         int offset = 0,
         int limit = 100,
         CancellationToken cancellationToken = default)
     {
         limit = Math.Clamp(limit, 1, 200);
-        var conv = await conversations.GetAsync(id, cancellationToken);
+        var userId = GetUserId(user);
+        var conv = await conversations.GetAsync(id, userId, cancellationToken);
         if (conv is null) return Results.NotFound();
-        var messages = await conversations.GetMessagesAsync(id, offset, limit, cancellationToken);
+        var messages = await conversations.GetMessagesAsync(id, userId, offset, limit, cancellationToken);
         return Results.Ok(messages.Select(PersistentMessageDto.FromEntity).ToArray());
     }
 
     private static async Task<IResult> CountAsync(
-        IConversationRepository conversations, CancellationToken cancellationToken)
+        ClaimsPrincipal user, IConversationRepository conversations, CancellationToken cancellationToken)
     {
-        var count = await conversations.CountAsync(cancellationToken);
+        var count = await conversations.CountAsync(GetUserId(user), cancellationToken);
         return Results.Ok(new { count });
+    }
+
+    // Extracts the Guid userId from the user-id claim; null for legacy single-owner sessions.
+    private static Guid? GetUserId(ClaimsPrincipal user)
+    {
+        var raw = user.FindFirstValue("user-id");
+        return Guid.TryParse(raw, out var id) ? id : null;
     }
 
     private static async ValueTask<object?> NoCacheFilter(

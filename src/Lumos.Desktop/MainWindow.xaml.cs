@@ -13,6 +13,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         _serverUrl = serverUrl.TrimEnd('/');
+        Title = "LUMOS Personal AI";
         Loaded += OnLoaded;
     }
 
@@ -20,7 +21,8 @@ public partial class MainWindow : Window
     {
         try
         {
-            // Store WebView2 user data adjacent to the app settings directory.
+            // Store WebView2 user data adjacent to the app settings directory so session cookies
+            // persist across window closes (the user stays logged in between sessions).
             var dataDir = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "LUMOS", "Desktop", "WebView2");
@@ -29,18 +31,22 @@ public partial class MainWindow : Window
             var env = await CoreWebView2Environment.CreateAsync(userDataFolder: dataDir);
             await WebView.EnsureCoreWebView2Async(env);
 
-            WebView.CoreWebView2.Settings.IsStatusBarEnabled = false;
+            WebView.CoreWebView2.Settings.IsStatusBarEnabled         = false;
             WebView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
-            WebView.CoreWebView2.Settings.AreDevToolsEnabled = false;
-            WebView.CoreWebView2.Settings.IsZoomControlEnabled = false;
+            WebView.CoreWebView2.Settings.AreDevToolsEnabled         = false;
+            WebView.CoreWebView2.Settings.IsZoomControlEnabled       = false;
 
-            // Hide the loading overlay once WebView is ready.
-            WebView.NavigationCompleted += (_, _) => Dispatcher.Invoke(() => LoadingOverlay.Visibility = Visibility.Collapsed);
+            // Grant microphone (and camera if ever needed) permissions automatically for the
+            // server origin so the voice features work without a browser permission prompt.
+            WebView.CoreWebView2.PermissionRequested += OnPermissionRequested;
+
+            // Hide the loading overlay once the first navigation completes.
+            WebView.NavigationCompleted += OnNavigationCompleted;
             WebView.CoreWebView2.Navigate(_serverUrl);
         }
         catch
         {
-            // WebView2 runtime may not be installed; fall back to external browser.
+            // WebView2 runtime may not be installed; show a fallback message.
             LoadingOverlay.Visibility = Visibility.Collapsed;
             var label = new System.Windows.Controls.TextBlock
             {
@@ -56,4 +62,15 @@ public partial class MainWindow : Window
             ((System.Windows.Controls.Grid)Content).Children.Add(label);
         }
     }
+
+    private static void OnPermissionRequested(object? sender, CoreWebView2PermissionRequestedEventArgs e)
+    {
+        // Auto-grant microphone for LUMOS voice features.
+        // Camera and all other permissions remain at their defaults (not granted).
+        if (e.PermissionKind == CoreWebView2PermissionKind.Microphone)
+            e.State = CoreWebView2PermissionState.Allow;
+    }
+
+    private void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
+        => Dispatcher.Invoke(() => LoadingOverlay.Visibility = Visibility.Collapsed);
 }

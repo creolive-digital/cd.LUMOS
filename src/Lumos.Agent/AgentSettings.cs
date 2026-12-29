@@ -39,8 +39,25 @@ internal sealed class AgentSettings
 
     internal static AgentSettings Load(Func<string, string?> read)
     {
-        if (!Uri.TryCreate(read("LUMOS_CLOUD_URL") ?? "http://127.0.0.1:5140", UriKind.Absolute, out var address))
+        var cloudUrl  = read("LUMOS_CLOUD_URL");
+        var deviceId  = read("LUMOS_DEVICE_ID");
+        var token     = read("LUMOS_DEVICE_TOKEN");
+
+        // When running as a Windows Service, env vars are not set by the Desktop app.
+        // Fall back to the config file written by the Desktop after enrollment.
+        if (string.IsNullOrEmpty(cloudUrl) || string.IsNullOrEmpty(deviceId) || string.IsNullOrEmpty(token))
+        {
+            var fromFile = AgentConfigFile.TryLoad();
+            if (fromFile.HasValue)
+            {
+                cloudUrl = fromFile.Value.config.CloudUrl;
+                deviceId = fromFile.Value.config.DeviceId;
+                token    = fromFile.Value.token;
+            }
+        }
+
+        if (!Uri.TryCreate(cloudUrl ?? "http://127.0.0.1:5140", UriKind.Absolute, out var address))
             throw new InvalidOperationException("Agent local configuration is missing or invalid.");
-        return new(address, read("LUMOS_DEVICE_ID") ?? "", read("LUMOS_DEVICE_TOKEN") ?? "");
+        return new(address, deviceId ?? "", token ?? "");
     }
 }

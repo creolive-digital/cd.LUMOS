@@ -13,6 +13,7 @@ public sealed class MemoryRepository(LumosDbContext db) : IMemoryRepository
         if (!filter.IncludeDeleted) query = query.Where(r => !r.IsDeleted);
         if (filter.Category is not null) query = query.Where(r => r.Category == filter.Category);
         if (filter.IsOwnerConfirmed.HasValue) query = query.Where(r => r.IsOwnerConfirmed == filter.IsOwnerConfirmed.Value);
+        if (filter.UserId.HasValue) query = query.Where(r => r.UserId == filter.UserId);
         return await query.OrderByDescending(r => r.UpdatedAtUtc)
             .Skip(filter.Offset).Take(Math.Min(filter.Limit, 500))
             .ToListAsync(cancellationToken);
@@ -151,6 +152,10 @@ public sealed class MemoryRepository(LumosDbContext db) : IMemoryRepository
             .ToListAsync(cancellationToken);
 
     /// <inheritdoc />
-    public async Task<int> CountAsync(CancellationToken cancellationToken = default)
-        => await db.MemoryRecords.CountAsync(r => !r.IsDeleted && r.IsOwnerConfirmed, cancellationToken);
+    public async Task<int> CountAsync(Guid? userId = null, CancellationToken cancellationToken = default)
+    {
+        if (userId.HasValue)
+            return await db.MemoryRecords.CountAsync(r => !r.IsDeleted && r.IsOwnerConfirmed && r.UserId == userId, cancellationToken);
+        return await db.MemoryRecords.CountAsync(r => !r.IsDeleted && r.IsOwnerConfirmed, cancellationToken);
+    }
 }
