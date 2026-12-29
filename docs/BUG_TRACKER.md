@@ -1,5 +1,16 @@
 # Bug tracker
 
+## Phase 06 — fixed bugs (2026-12-29)
+
+| ID | Description | Status |
+|---|---|---|
+| BUG-040 | `WorkflowExecutionEngine.WaitForCompletionAsync` used `out` parameters in an `async` method (CS1988 build error) | FIXED — refactored to `WaitResult` record return type |
+| BUG-041 | `HealthEndpoints` used complex record types (`PersistenceConfiguration?`, `ProductionConfiguration?`) as direct minimal API handler parameters; ASP.NET Core inferred them as request body parameters, causing `InvalidOperationException` on host startup and breaking 168 tests | FIXED — switched to `HttpContext.RequestServices.GetService<T>()` for optional services |
+| BUG-042 | `ProviderManager.IsAnyProviderAvailable()` does not exist; `HealthEndpoints.cs` referenced it | FIXED — replaced with `brain.Providers is not null` check |
+| BUG-043 | `ForwardedHeadersOptions.KnownNetworks` is obsolete in ASP.NET Core 10.0 (ASPDEPR005) | FIXED — changed to `KnownIPNetworks.Clear()` |
+| BUG-032 | NuGet NU1903 warnings: transitive from EF Core 10 SQLite provider | OPEN — carry-over; non-blocking |
+| BUG-021 | Trusted localhost certificate absent (admin elevation required) | OPEN — Phase 03 carry-over |
+
 ## Phase 04 — open and noted items (2026-12-28)
 
 | ID | Description | Status |

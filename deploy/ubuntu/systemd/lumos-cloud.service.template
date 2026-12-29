@@ -1,0 +1,75 @@
+[Unit]
+Description=LUMOS Cloud API Service
+Documentation=file:///opt/lumos/current/docs/RUNBOOK.md
+After=network-online.target
+Wants=network-online.target
+# If SQL Server is running on the same host uncomment:
+# After=mssql-server.service
+
+[Service]
+Type=exec
+User=lumos
+Group=lumos
+WorkingDirectory=/opt/lumos/current
+
+# Main executable — dotnet publishes a self-contained binary
+ExecStart=/opt/lumos/current/Lumos.Cloud
+
+# Environment variables — secrets and connection strings are loaded from /etc/lumos/cloud.env
+# (file is not world-readable; owned root:lumos mode 0640)
+EnvironmentFile=/etc/lumos/cloud.env
+
+# Deployment mode (must match the env file)
+Environment="LUMOS_DEPLOY_MODE=Production"
+
+# Config files (paths relative to current release; override in cloud.env if needed)
+Environment="LUMOS_PRODUCTION_CONFIG=/etc/lumos/production.json"
+Environment="LUMOS_GEMINI_CONFIG=/opt/lumos/current/config/gemini.providers.json"
+Environment="LUMOS_CONVERSATION_CONFIG=/opt/lumos/current/config/conversation.json"
+
+# ASP.NET Core: bind to IPv4 loopback only (Nginx is the public listener)
+Environment="ASPNETCORE_URLS=http://127.0.0.1:5140"
+
+# Hardening: prevent privilege escalation
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=false
+RestrictRealtime=true
+RestrictNamespaces=true
+
+# Allow read access to config and release dirs, write access to log dir
+ReadOnlyPaths=/opt/lumos /etc/lumos
+ReadWritePaths=/var/lib/lumos /var/log/lumos
+
+# Network: restrict to IPv4/IPv6 only (no raw sockets)
+RestrictAddressFamilies=AF_INET AF_INET6
+
+# Log to journald (stdout/stderr)
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=lumos-cloud
+
+# Restart policy
+Restart=on-failure
+RestartSec=5s
+StartLimitIntervalSec=60s
+StartLimitBurst=3
+
+# Allow 30s for graceful shutdown before SIGKILL
+TimeoutStopSec=30s
+TimeoutStartSec=60s
+
+# Resource limits
+LimitNOFILE=65536
+MemoryMax=1G
+
+[Install]
+WantedBy=multi-user.target

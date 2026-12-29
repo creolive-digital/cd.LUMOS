@@ -1,5 +1,57 @@
 # Development journal
 
+## Phase 06 — Task06.01–06.09 implementation — 2026-12-29
+
+### Task06.01 — Security hardening
+
+**ActionApproval session binding**: Added `RequesterSessionIdHash` (SHA-256 of browser session ID, stored as hex; never the raw ID) and `RequestCorrelationId` to `ActionApproval` entity. `ActionApprovalCoordinator.ValidateAndConsumeAsync` now enforces that the same browser session that requested approval must consume the token, using `CryptographicOperations.FixedTimeEquals` to prevent timing side-channels. `BrowserApprovalEndpoints` extracts the `session-id` claim and hashes it before storing; `BrowserCapabilityEndpoints` re-hashes the claim and validates on consumption. Cross-session token theft and post-logout token use are now rejected.
+
+**WorkflowExecutionEngine**: New class executing workflow steps via `CapabilityCoordinator.SubmitAsync`. Background execution (StartAsync returns immediately). Per-step and total timeouts. Blocks `screen.*` capability prefix in automated workflows (L3 requires pre-staged browser approval, not automatable). 20-step limit. `ParseAndValidateSteps` validates JSON, step count, and L3 prefix. Fixed a CS1988 build error (async method with `out` parameters) by introducing a `WaitResult` record.
+
+### Task06.02 — Production configuration architecture
+
+**DeploymentMode enum**: `LocalDevelopment | Production` in `Lumos.Cloud.Configuration`.
+
+**ProductionConfiguration**: Strongly typed, fail-closed. `[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]` — unknown properties fail closed. `ValidateForProduction()` requires absolute HTTPS `publicOrigin`, valid port ranges, session timeout bounds. `GetTrustedProxyAddresses()` parses comma-separated IPs. `LoadAsync` throws if file not found (fail-closed). `Program.cs` reads `LUMOS_DEPLOY_MODE`; in Production mode, requires both `LUMOS_PRODUCTION_CONFIG` and `LUMOS_DB_CONFIG`.
+
+### Task06.03 — SQL Server 2025 integration
+
+**DesignTimeDbContextFactory**: `IDesignTimeDbContextFactory<LumosDbContext>` for `dotnet ef migrations add`. `LUMOS_EF_PROVIDER=sqlserver` → SQL Server with placeholder connection string. Default → SQLite in-memory.
+
+**SQL provisioning scripts** (deploy/ubuntu/sql/): `provision-database.sql` (CREATE DATABASE, READ_COMMITTED_SNAPSHOT ON), `create-login.sql` (SQL Server login `lumos_app`), `runtime-permissions.sql` (GRANT SELECT/INSERT/UPDATE/DELETE on schema dbo, DENY ALTER/CONTROL/BACKUP), `verify-schema.sql` (checks all 11 expected tables and SELECT access).
+
+### Task06.04 — Secure remote Windows Agent
+
+**AgentSettings.IsRemoteHttps**: Added property. Validation now allows `https://` with any hostname (for remote VPS). HTTP still restricted to loopback only. No `ServerCertificateCustomValidationCallback` bypass.
+
+**AgentReconnectPolicy**: `IRetryPolicy` with delay table `[0s, 2s, 5s, 10s, 30s, 60s]`. After table exhausted, caps at 60s. Always returns non-null (never stops retrying). Replaces the fixed delay array in `AgentRuntime.WithAutomaticReconnect`.
+
+### Task06.05 — Nginx + HTTPS
+
+**deploy/ubuntu/nginx/lumos.conf.template**: Variant A (HTTPS 443, TLS 1.2+, Let's Encrypt, HSTS, CSP with `wasm-unsafe-eval` for Blazor, WebSocket upgrade, 64k `client_max_body_size`), Variant B (HTTP-only, SSH-tunnel staging, NOT for production use with real data). WebSocket upgrade map documented.
+
+### Task06.06 — Ubuntu hosting
+
+**deploy/ubuntu/systemd/lumos-cloud.service.template**: `Type=exec`, `User=lumos`, security hardening (`NoNewPrivileges`, `PrivateTmp`, `ProtectSystem=strict`, `ProtectHome`, `PrivateDevices`, `RestrictSUIDSGID`, `LockPersonality`), `ReadOnlyPaths`, `ReadWritePaths`, `Restart=on-failure`, `TimeoutStopSec=30s`, `MemoryMax=1G`.
+
+**deploy/ubuntu/prepare-host.sh**: Creates `lumos` service user, creates `/opt/lumos`, `/etc/lumos`, `/var/lib/lumos`, `/var/log/lumos` directories with correct ownership and permissions.
+
+### Task06.07 — Logging, monitoring, backups
+
+**HealthEndpoints**: `/health/live` and `/health/ready` are anonymous and do not trigger Gemini API calls. `/health/status` (Owner) returns version, activeAgents count, provider configured flag, persistenceEnabled. `/health/db` (Owner) tests DB connectivity via `CanConnectAsync`. Initial implementation had a build error: ASP.NET Core minimal API inferred `PersistenceConfiguration?` as a request body parameter because it's a complex record type. Fixed by using `HttpContext.RequestServices.GetService<T>()` for optional services.
+
+**deploy/ubuntu/backup.sh**: Generates SQL Server `BACKUP DATABASE` statement with timestamped filename; does not execute automatically; documents retention policy (7 days).
+
+### Task06.08 — Deployment automation
+
+**deploy.sh** / **rollback.sh** / **health-check.sh**: Versioned release deploy to `/opt/lumos/releases/<version>/`, symlink at `/opt/lumos/current`. Dry-run support. health-check.sh polls `/health/live` with retry. rollback.sh warns about DB schema incompatibility.
+
+**scripts/Publish-Lumos.ps1**: `dotnet publish linux-x64 --self-contained` + `tar.gz`. **scripts/Verify-Deployment.ps1**: checks `/health/live`, `/health/ready`, `/health/status` against HTTPS URL.
+
+### Task06.09 — Final acceptance
+
+737 .NET tests pass (680 existing + 57 new Phase 06 tests), 15 JS tests pass, Release publish succeeded.
+
 ## Phase 05 — Task05.01–05.09 implementation — 2026-12-28
 
 ### Task05.01 — NuGet security overrides

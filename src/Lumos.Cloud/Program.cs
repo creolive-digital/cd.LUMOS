@@ -1,5 +1,6 @@
 using Lumos.Brain;
 using Lumos.Cloud;
+using Lumos.Cloud.Configuration;
 using Lumos.Persistence;
 
 try
@@ -16,6 +17,21 @@ try
         : null;
     if (browserPort > 0 && browserCredentials is null) throw new InvalidOperationException();
     var mobileWwwRoot = Environment.GetEnvironmentVariable("LUMOS_MOBILE_WWW_ROOT");
+
+    // Production configuration: load and validate when LUMOS_DEPLOY_MODE=Production.
+    var deployModeText = Environment.GetEnvironmentVariable("LUMOS_DEPLOY_MODE") ?? "LocalDevelopment";
+    ProductionConfiguration? productionConfig = null;
+    if (string.Equals(deployModeText, "Production", StringComparison.OrdinalIgnoreCase))
+    {
+        var productionConfigPath = Environment.GetEnvironmentVariable("LUMOS_PRODUCTION_CONFIG")
+            ?? throw new InvalidOperationException("LUMOS_PRODUCTION_CONFIG is required in Production mode.");
+        productionConfig = await ProductionConfiguration.LoadAsync(productionConfigPath, CancellationToken.None);
+        productionConfig.ValidateForProduction();
+        // In production, use the port from production config unless LUMOS_PORT explicitly overrides it.
+        if (port == 5140 && productionConfig.InternalPort != 5140)
+            port = productionConfig.InternalPort;
+    }
+
     using var stopping = new CancellationTokenSource();
     ConsoleCancelEventHandler onCancel = (_, e) => { e.Cancel = true; stopping.Cancel(); };
     Console.CancelKeyPress += onCancel;
@@ -37,10 +53,15 @@ try
             persistenceConfig = await PersistenceConfiguration.LoadAsync(dbConfigPath, stopping.Token);
             memoryConfig = await MemoryConfiguration.LoadAsync(memoryConfigPath, stopping.Token);
         }
+        // Production mode requires persistence.
+        if (productionConfig is not null && persistenceConfig is null)
+            throw new InvalidOperationException("Production mode requires LUMOS_DB_CONFIG to be configured.");
+
         using var brain = await BrainRuntime.LoadAsync(providerPath, conversationPath, stopping.Token, livePath: livePath);
         await using var app = CloudApplication.Build(credentials, port, brain: brain,
             browserCredentials: browserCredentials, browserPort: browserPort, mobileWwwRoot: mobileWwwRoot,
-            liveClient: brain.LiveClient, persistenceConfig: persistenceConfig, memoryConfig: memoryConfig);
+            liveClient: brain.LiveClient, persistenceConfig: persistenceConfig, memoryConfig: memoryConfig,
+            productionConfig: productionConfig);
         if (persistenceConfig is not null)
             await CloudApplication.InitializePersistenceAsync(app, persistenceConfig, stopping.Token);
         await app.RunAsync(stopping.Token);
@@ -52,6 +73,6 @@ try
 catch (Exception)
 {
     // Never print exception/configuration objects, which may contain external values.
-    Console.Error.WriteLine("Cloud startup failed. Check local credentials and loopback port availability.");
+    Console.Error.WriteLine("Cloud startup failed. Check local credentials, loopback port availability, and production configuration.");
     return 2;
 }

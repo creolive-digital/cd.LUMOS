@@ -57,6 +57,14 @@ internal static class BrowserApprovalEndpoints
         if (string.IsNullOrWhiteSpace(request.Description) || request.Description.Length > 500)
             return Results.Problem(statusCode: 400, title: "Description required (max 500 chars).");
 
+        // Bind approval to the requesting browser session to prevent cross-session token use.
+        var sessionId = user.FindFirstValue("session-id");
+        var sessionIdHash = ActionApprovalCoordinator.HashSessionId(sessionId);
+
+        var correlationId = request.CorrelationId;
+        if (correlationId is not null && correlationId.Length > 128)
+            correlationId = null; // Ignore oversized correlation IDs.
+
         var approvalId = await coordinator.RequestApprovalAsync(
             request.CapabilityId,
             request.TargetDeviceId,
@@ -64,6 +72,8 @@ internal static class BrowserApprovalEndpoints
             request.ResourceIdentifier,
             request.OperationName,
             request.Description,
+            sessionIdHash,
+            correlationId,
             cancellationToken);
 
         return Results.Created($"/api/browser/approvals/{approvalId}", new { approvalId, status = "Pending" });
@@ -126,4 +136,6 @@ internal sealed record RequestApprovalBody
     public IReadOnlyDictionary<string, string>? Arguments { get; init; }
     public string? ResourceIdentifier { get; init; }
     public string? OperationName { get; init; }
+    /// <summary>Optional idempotency key (max 128 chars); stored but not enforced server-side for dedup.</summary>
+    public string? CorrelationId { get; init; }
 }

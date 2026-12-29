@@ -49,6 +49,16 @@ public sealed class ActionApproval
 
     /// <summary>Capability execution ID that consumed this approval.</summary>
     public Guid? ConsumedByExecutionId { get; set; }
+
+    /// <summary>
+    /// SHA-256 hash of the browser session ID that requested this approval.
+    /// Null means legacy/unauthenticated binding — rejected in production consume validation.
+    /// Set at request creation; prevents cross-session token use.
+    /// </summary>
+    public string? RequesterSessionIdHash { get; set; }
+
+    /// <summary>Unique request correlation ID supplied by the browser for idempotency detection.</summary>
+    public string? RequestCorrelationId { get; set; }
 }
 
 /// <summary>Lifecycle status of an owner approval request.</summary>

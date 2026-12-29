@@ -1,5 +1,31 @@
 # Architecture decision log
 
+## Phase 06 decisions (2026-12-29)
+
+### ADR-060 — Nginx as TLS terminator; Kestrel remains loopback-only
+
+Kestrel binds to `127.0.0.1` only. Nginx handles TLS termination at port 443 and proxies to Kestrel over loopback HTTP. Rationale: TLS certificate management is simpler with Nginx and Let's Encrypt; Kestrel loopback restriction is preserved as a security invariant from Phase 01. `UseForwardedHeaders` processes `X-Forwarded-Proto` and `X-Forwarded-For` from the trusted Nginx proxy. `KnownIPNetworks.Clear()` prevents ASP.NET from trusting any other proxy.
+
+### ADR-061 — ProductionConfiguration as a strongly typed, fail-closed config record
+
+A single JSON file (`/etc/lumos/production.json`) holds all non-secret production settings. It uses `[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]` so unknown keys cause startup failure. `ValidateForProduction()` runs at startup before the application is built, so a misconfigured file prevents the service from starting rather than silently using bad values. Secrets (tokens, connection strings) remain in a separate env file with restricted file permissions.
+
+### ADR-062 — Session-bound approval tokens for cross-session theft prevention
+
+The `RequesterSessionIdHash` (SHA-256 of session ID) is stored on the `ActionApproval` record at creation. The same session must be active to consume the token. This binds the approval lifecycle to a single authenticated browser session, preventing token theft via CSRF (the token would be issued to the attacker's session) and post-logout replay (token cannot be used after session rotation). `CryptographicOperations.FixedTimeEquals` avoids timing side-channels.
+
+### ADR-063 — AgentReconnectPolicy caps at 60 seconds
+
+Fixed delay array `[0s, 2s, 5s, 10s, 30s, 60s]` capping at 60s, implemented as `IRetryPolicy`. Never returns null — the Agent always retries because the owner may restart Cloud at any time. 60-second cap prevents excessive reconnect storms while avoiding permanent disconnection.
+
+### ADR-064 — WorkflowExecutionEngine blocks L3 screen.* capabilities in automated workflows
+
+Automated workflow steps cannot include `screen.*` capabilities (L3). These require a pre-staged browser approval token that cannot be passed through automated dispatch. The constraint is enforced at step parsing (`ParseAndValidateSteps`) by prefix check. Rationale: screen capture in an unattended automated context is a privacy risk; it must require explicit per-use owner approval.
+
+### ADR-065 — DesignTimeDbContextFactory for EF migrations tooling
+
+The `IDesignTimeDbContextFactory<LumosDbContext>` implementation is required by `dotnet ef migrations add` tooling — it cannot use the runtime DI container. Provider selection uses a separate env var (`LUMOS_EF_PROVIDER=sqlserver`) from the runtime var (`LUMOS_DB_CONFIG`) so migrations can be generated against SQL Server without exposing the production connection string.
+
 ## Phase 04 decisions (2026-12-28)
 
 ### ADR-050 — SQLite for local dev, SQL Server 2025 for production

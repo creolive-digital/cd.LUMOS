@@ -1,5 +1,47 @@
 # Development tracker
 
+## Task06.09 — Phase 06 Final Acceptance — 2026-12-29
+
+| Check | Result |
+|---|---|
+| `dotnet restore` | Success — 0 vulnerability warnings |
+| `dotnet build` | **0 errors, 1 CS1574 doc warning** (pre-existing WorkflowExecutionEngine cref) |
+| `dotnet test` (737 tests) | **737 passed, 0 failed, 0 skipped** (43 s) |
+| `node --test Verify-MobileShell.mjs` (15 tests) | **15 passed, 0 failed** |
+| Release publish (Blazor WASM) | Succeeded |
+| DeploymentMode + ProductionConfiguration | Created — fail-closed production config loading |
+| HealthEndpoints | Created — /health/live /health/ready /health/status /health/db |
+| WorkflowExecutionEngine | Created — real workflow executor; blocks screen.* in automated workflows |
+| AgentReconnectPolicy | Created — bounded backoff capped at 60s, never stops retrying |
+| DesignTimeDbContextFactory | Created — EF migrations tooling support for SQL Server |
+| ActionApproval session binding | Added RequesterSessionIdHash + RequestCorrelationId; cross-session theft prevention |
+| AgentSettings HTTPS | Added IsRemoteHttps; allows https:// for remote VPS connectivity |
+| UseForwardedHeaders | Added — trusts only 127.0.0.1 proxy; uses KnownIPNetworks |
+| Security response headers | Added — X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy |
+| deploy/ubuntu/ scripts | Created — vps-preflight, preflight, prepare-host, deploy, rollback, health-check, backup |
+| Nginx template | Created — deploy/ubuntu/nginx/lumos.conf.template |
+| Systemd template | Created — deploy/ubuntu/systemd/lumos-cloud.service.template |
+| SQL scripts | Created — provision-database, create-login, runtime-permissions, verify-schema |
+| Publish + Verify scripts | Created — scripts/Publish-Lumos.ps1, scripts/Verify-Deployment.ps1 |
+| New test files | ProductionConfigurationTests.cs, SecurityHardeningTests.cs, HealthEndpointTests.cs, Phase06Tests.cs (57 new tests) |
+| AGENTS.md, CLAUDE.md | Phase 06 completion recorded |
+
+**Phase 06 is functionally complete.** No automatic commit or push. Owner must configure VPS, install Nginx and SQL Server 2025, copy deploy/ubuntu/ scripts, fill in /etc/lumos/cloud.env and /etc/lumos/production.json from examples, and perform live deployment.
+
+## Phase 06 task summary
+
+| Task | Deliverables | Tests | Status |
+|---|---|---|---|
+| 06.01 Security hardening | ActionApproval session binding (RequesterSessionIdHash), constant-time comparison, RequestCorrelationId | SecurityHardeningTests.cs | Complete |
+| 06.02 Production configuration | DeploymentMode enum, ProductionConfiguration record, fail-closed loading, ValidateForProduction | ProductionConfigurationTests.cs | Complete |
+| 06.03 SQL Server 2025 | DesignTimeDbContextFactory, SQL provisioning scripts (4 files), runtime-permissions (least privilege) | ProductionConfigurationTests.cs | Complete |
+| 06.04 Secure remote Agent | AgentSettings.IsRemoteHttps (HTTPS allowed), no SSL bypass; AgentReconnectPolicy bounded at 60s | Phase06Tests.cs | Complete |
+| 06.05 Nginx + HTTPS | lumos.conf.template (Variant A HTTPS, Variant B staging-only), security headers, WebSocket proxy | — (template) | Complete |
+| 06.06 Ubuntu hosting | prepare-host.sh (lumos user + dirs), systemd service template with security hardening | — (scripts) | Complete |
+| 06.07 Logging, monitoring, backups | HealthEndpoints (/health/live /health/ready /health/status /health/db), backup.sh | HealthEndpointTests.cs | Complete |
+| 06.08 Deployment automation | deploy.sh, rollback.sh, health-check.sh, Publish-Lumos.ps1, Verify-Deployment.ps1; dry-run support | — (scripts) | Complete |
+| 06.09 Final acceptance | 737 .NET tests + 15 JS tests + Release publish | — | **Complete** |
+
 ## Task05.09 — Phase 05 Final Acceptance — 2026-12-29
 
 | Check | Result |

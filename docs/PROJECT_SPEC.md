@@ -1,5 +1,25 @@
 # Project specification — baseline v0.1
 
+## Phase 06 scope — Ubuntu production infrastructure (2026-12-29)
+
+Owner-authorized Phase 06 delivers all infrastructure required to run LUMOS Cloud on the owner's Ubuntu VPS with Nginx, SQL Server 2025, and remote Windows Agent connectivity.
+
+**Phase 06 deliverables:**
+
+- Security hardening — ActionApproval session binding (RequesterSessionIdHash), constant-time comparison, cross-session theft prevention
+- Production configuration architecture — DeploymentMode enum, ProductionConfiguration (fail-closed), startup validation
+- SQL Server 2025 integration — DesignTimeDbContextFactory for migrations, SQL provisioning scripts (provision-database, create-login, runtime-permissions, verify-schema)
+- Secure remote Windows Agent — AgentSettings HTTPS support, AgentReconnectPolicy (bounded 60s cap)
+- Nginx configuration — lumos.conf.template (Variant A HTTPS, Variant B staging-only), security headers, WebSocket proxy
+- Ubuntu hosting — prepare-host.sh (lumos service user, directories), systemd service template with security hardening
+- Monitoring and logging — HealthEndpoints (/health/live /health/ready /health/status /health/db), backup.sh
+- Deployment automation — deploy.sh, rollback.sh, health-check.sh, Publish-Lumos.ps1, Verify-Deployment.ps1; dry-run support
+- WorkflowExecutionEngine — real step execution via CapabilityCoordinator; L3 screen.* blocked in automated workflows
+
+**New files:** `deploy/ubuntu/` (8 bash scripts), `deploy/ubuntu/nginx/lumos.conf.template`, `deploy/ubuntu/systemd/lumos-cloud.service.template`, `deploy/ubuntu/config/production.example.json`, `deploy/ubuntu/config/cloud.env.example`, `deploy/ubuntu/sql/` (4 SQL scripts), `scripts/Publish-Lumos.ps1`, `scripts/Verify-Deployment.ps1`.  
+**New env vars:** `LUMOS_DEPLOY_MODE`, `LUMOS_PRODUCTION_CONFIG`, `LUMOS_EF_PROVIDER` (design-time only).  
+**Tests:** 737 .NET pass, 15 JS pass (up from 680/15). 57 new Phase 06 tests.
+
 ## Phase 04 scope — Persistent storage, memory and personalization (2026-12-28)
 
 Owner-authorized Phase 04 introduces durable persistence, long-term memory and owner personalization to the LUMOS platform.

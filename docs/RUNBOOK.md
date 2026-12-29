@@ -1,5 +1,131 @@
 # Setup and operations runbook
 
+## Phase 06 — Production deployment (Ubuntu VPS)
+
+### Prerequisites
+
+Install these on the Ubuntu VPS before deploying:
+- Ubuntu 22.04 LTS or 24.04 LTS
+- .NET Runtime 10.0 (or deploy self-contained binary — Publish-Lumos.ps1 uses `--self-contained`)
+- Nginx 1.18+
+- SQL Server 2025 for Linux (or use SQLite for local dev only)
+
+### VPS diagnostic (read-only, no changes)
+
+```bash
+# Run from the repo on dev machine, then scp to VPS (or run inline)
+bash deploy/ubuntu/vps-preflight.sh
+```
+
+### First-time host preparation
+
+```bash
+# Run as root on VPS (creates lumos user and directory structure)
+sudo bash deploy/ubuntu/prepare-host.sh
+```
+
+### Production configuration
+
+```bash
+# 1. Copy and fill in the env template (NEVER commit real values)
+sudo cp deploy/ubuntu/config/cloud.env.example /etc/lumos/cloud.env
+sudo chown root:lumos /etc/lumos/cloud.env
+sudo chmod 0640 /etc/lumos/cloud.env
+sudo nano /etc/lumos/cloud.env   # fill in tokens, DB password
+
+# 2. Copy and fill in the production JSON config
+sudo cp deploy/ubuntu/config/production.example.json /etc/lumos/production.json
+sudo chown root:lumos /etc/lumos/production.json
+sudo chmod 0640 /etc/lumos/production.json
+sudo nano /etc/lumos/production.json  # set publicOrigin, schedulerEnabled, etc.
+```
+
+### SQL Server setup
+
+```bash
+# Run these SQL scripts in order as a sysadmin (sa or equivalent):
+# 1. Create database
+sqlcmd -S 127.0.0.1,1433 -U sa -P <password> -i deploy/ubuntu/sql/provision-database.sql
+# 2. Create application login
+sqlcmd -S 127.0.0.1,1433 -U sa -P <password> -i deploy/ubuntu/sql/create-login.sql
+# 3. Run EF Core migrations (from dev machine; requires LUMOS_DB_CONFIG set)
+#    LUMOS_EF_PROVIDER=sqlserver dotnet ef database update --project src/Lumos.Persistence --startup-project src/Lumos.Cloud
+# 4. Grant runtime permissions (run AFTER migrations)
+sqlcmd -S 127.0.0.1,1433 -U sa -P <password> -d LUMOS -i deploy/ubuntu/sql/runtime-permissions.sql
+# 5. Verify
+sqlcmd -S 127.0.0.1,1433 -U lumos_app -P <password> -d LUMOS -i deploy/ubuntu/sql/verify-schema.sql
+```
+
+### Nginx setup
+
+```bash
+# Copy template and replace PLACEHOLDER_DOMAIN and LUMOS_INTERNAL_PORT
+sudo cp deploy/ubuntu/nginx/lumos.conf.template /etc/nginx/sites-available/lumos
+sudo sed -i 's/PLACEHOLDER_DOMAIN/your-domain.example.com/g' /etc/nginx/sites-available/lumos
+sudo sed -i 's/LUMOS_INTERNAL_PORT/5140/g' /etc/nginx/sites-available/lumos
+sudo ln -sf /etc/nginx/sites-available/lumos /etc/nginx/sites-enabled/lumos
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+### Systemd service installation
+
+```bash
+# Copy template and install
+sudo cp deploy/ubuntu/systemd/lumos-cloud.service.template /etc/systemd/system/lumos-cloud.service
+sudo systemctl daemon-reload
+sudo systemctl enable lumos-cloud
+```
+
+### Deploy a new release
+
+```powershell
+# On dev machine: build and package
+.\scripts\Publish-Lumos.ps1 -Version 6.0.0
+
+# Copy to VPS
+scp artifacts/publish/6.0.0/lumos-cloud-6.0.0-linux-x64.tar.gz user@vps:/tmp/
+
+# On VPS: deploy (--dry-run first to verify)
+bash deploy/ubuntu/deploy.sh --version 6.0.0 --artifact /tmp/lumos-cloud-6.0.0-linux-x64.tar.gz --dry-run
+bash deploy/ubuntu/deploy.sh --version 6.0.0 --artifact /tmp/lumos-cloud-6.0.0-linux-x64.tar.gz
+```
+
+### Verify production deployment
+
+```powershell
+# On dev machine (requires LUMOS_OWNER_TOKEN env var)
+.\scripts\Verify-Deployment.ps1 -BaseUrl https://your-domain.example.com
+```
+
+### Rollback
+
+```bash
+# On VPS
+bash deploy/ubuntu/rollback.sh          # dry-run first recommended
+bash deploy/ubuntu/rollback.sh --dry-run
+```
+
+### Backup (SQL Server)
+
+```bash
+# backup.sh generates the SQL statement; run with a DBA account
+bash deploy/ubuntu/backup.sh
+# Then execute the printed BACKUP DATABASE statement with appropriate credentials
+```
+
+### Remote Windows Agent setup (Phase 06)
+
+Set the Cloud URL to the HTTPS domain on the Windows host before starting Agent:
+
+```powershell
+$env:LUMOS_CLOUD_URL   = 'https://your-domain.example.com'
+$env:LUMOS_DEVICE_TOKEN = [Environment]::GetEnvironmentVariable('LUMOS_DEVICE_TOKEN', 'User')
+$env:LUMOS_DEVICE_ID    = [Environment]::GetEnvironmentVariable('LUMOS_DEVICE_ID',    'User')
+dotnet run --project src/Lumos.Agent/Lumos.Agent.csproj --no-build --no-restore
+```
+
+Agent validates that the URL is HTTPS before connecting. No `ServerCertificateCustomValidationCallback` bypass.
+
 ## Phase 05 — Windows capability engine setup
 
 ### Application registry (config/applications.json)

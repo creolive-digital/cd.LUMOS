@@ -72,8 +72,11 @@ internal static class BrowserCapabilityEndpoints
         var now = DateTimeOffset.UtcNow;
 
         // If an approval token was supplied, validate and consume it before dispatching.
+        // Session binding: the same browser session that requested approval must consume it.
         if (!string.IsNullOrEmpty(request.ApprovalToken) && approvals is not null)
         {
+            var sessionId = user.FindFirstValue("session-id");
+            var sessionIdHash = ActionApprovalCoordinator.HashSessionId(sessionId);
             var (_, err) = await approvals.ValidateAndConsumeAsync(
                 request.ApprovalToken,
                 request.CapabilityId,
@@ -81,6 +84,7 @@ internal static class BrowserCapabilityEndpoints
                 request.Arguments,
                 resourceIdentifier: null,
                 operationName: null,
+                requesterSessionIdHash: sessionIdHash,
                 cancellationToken);
             if (err != CapabilityErrorCode.None)
                 return Results.Problem(statusCode: 403,

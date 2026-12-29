@@ -1,5 +1,55 @@
 # Security requirements
 
+## Phase 06 — production infrastructure security (2026-12-29)
+
+### Production configuration security
+
+- `ProductionConfiguration` is loaded from `/etc/lumos/production.json` (file not world-readable, `root:lumos 0640`).
+- `ProductionConfiguration` does NOT contain secrets (tokens, passwords, connection strings). Those remain in `/etc/lumos/cloud.env`.
+- `JsonUnmappedMemberHandling.Disallow`: unknown JSON properties cause startup failure (fail-closed).
+- `ValidateForProduction()` requires `publicOrigin` to be an absolute HTTPS URI. HTTP origins are rejected.
+- Never commit `/etc/lumos/cloud.env` to git. The file uses `root:lumos 0640` permissions.
+
+### Forwarded headers and proxy trust
+
+- `UseForwardedHeaders` is applied only when `ProductionConfiguration` is non-null (i.e., in Production mode).
+- Trusted proxies are explicitly listed in `ProductionConfiguration.TrustedProxies` (default: "127.0.0.1").
+- `ForwardedHeadersOptions.KnownIPNetworks.Clear()` is called before adding trusted proxies — prevents ambient/inherited trust.
+- `ForwardLimit = 1`: only one proxy hop is trusted. Multi-hop chains are not supported.
+- In production, `Request.IsHttps` is set by `X-Forwarded-Proto` from Nginx. HTTPS enforcement middleware reads this value.
+- In local development, `Request.IsHttps` reflects the actual TLS socket — no forwarded header processing.
+
+### Security response headers
+
+Applied to ALL responses by middleware in `CloudApplication.Build()`:
+- `X-Content-Type-Options: nosniff` — prevents MIME-type sniffing
+- `X-Frame-Options: DENY` — prevents embedding in iframes
+- `Referrer-Policy: strict-origin-when-cross-origin` — limits referrer leakage
+- `Permissions-Policy: microphone=(), camera=(), geolocation=()` — disables sensitive browser features
+
+Nginx adds additionally:
+- `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`
+- `Content-Security-Policy` (with `wasm-unsafe-eval` required for Blazor WASM)
+
+### Session-bound approval tokens (Phase 06)
+
+- `ActionApproval.RequesterSessionIdHash`: SHA-256 hex digest of the browser session ID stored at approval creation.
+- `ActionApprovalCoordinator.ValidateAndConsumeAsync` uses `CryptographicOperations.FixedTimeEquals` to compare session hashes.
+- If `RequesterSessionIdHash` is set on the approval record, only the same browser session can consume the token.
+- Cross-session token theft is rejected with `CapabilityErrorCode.ApprovalDenied`.
+- Post-logout reuse: if the session is invalidated and a new session does not carry the original session ID, consumption fails.
+
+### Remote Windows Agent security
+
+- `AgentSettings` rejects HTTP connections to non-loopback addresses. Only loopback HTTP or HTTPS to any host is allowed.
+- No `ServerCertificateCustomValidationCallback` is set on the Agent's HTTP client — standard certificate validation applies.
+- `TrustServerCertificate=false` is required in production SQL Server connection strings. The database uses an Encrypt=true CA-trusted certificate.
+- SQL Server port 1433 must NOT be exposed publicly. Firewall must restrict 1433 to loopback or private network only.
+
+### Codex production gate (unchanged)
+
+- Codex generation and repository review are unconditionally disabled in production. No configuration override exists. `ProductionConfiguration` does not add an enable mechanism.
+
 ## Phase 04 — memory, database and embedding security (2026-12-28)
 
 ### Database and connection string security

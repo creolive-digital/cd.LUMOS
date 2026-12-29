@@ -1,5 +1,51 @@
 # Architecture — implemented foundation and proposed runtime
 
+## Phase 06 — Ubuntu production infrastructure (2026-12-29)
+
+Phase 06 adds production deployment support without changing the nine-project structure. New classes in `Lumos.Cloud.Configuration` (DeploymentMode, ProductionConfiguration), `Lumos.Cloud.Health` (HealthEndpoints), and `Lumos.Cloud.Workflow` (WorkflowStepDefinition, WorkflowExecutionEngine). New classes in `Lumos.Agent` (AgentReconnectPolicy). New class in `Lumos.Persistence` (DesignTimeDbContextFactory).
+
+**Production stack (Ubuntu VPS):**
+
+```
+Client Browser / Remote Agent (Windows)
+        ↓ HTTPS 443 (TLS 1.2+, Let's Encrypt)
+     Nginx (reverse proxy, security headers, WebSocket upgrade)
+        ↓ HTTP 127.0.0.1:5140 (loopback only)
+   Kestrel / Lumos.Cloud (UseForwardedHeaders → KnownIPNetworks = 127.0.0.1)
+        ↓ EF Core 10 / SQL Server 2025
+   SQL Server (127.0.0.1:1433, Encrypt=true, never publicly exposed)
+```
+
+**ProductionConfiguration** (loaded from `/etc/lumos/production.json`, fail-closed):
+- `publicOrigin`: required absolute HTTPS URI
+- `trustedProxies`: comma-separated IPs to trust for forwarded headers (default "127.0.0.1")
+- `schedulerEnabled`: whether SchedulerService background service starts
+- `deploymentVersion`: surfaced in `/health/status` response
+- `JsonUnmappedMemberHandling.Disallow`: unknown JSON properties fail closed
+
+**Health endpoints** (src/Lumos.Cloud/Health/HealthEndpoints.cs):
+- `GET /health/live` — anonymous; always 200 if process is running
+- `GET /health/ready` — anonymous; 503 if BrainRuntime not initialized
+- `GET /health/status` — Owner auth; version, activeAgents, providerStatus, persistenceEnabled
+- `GET /health/db` — Owner auth; tests `LumosDbContext.Database.CanConnectAsync`
+
+**WorkflowExecutionEngine** (src/Lumos.Cloud/Workflow/WorkflowExecutionEngine.cs):
+- Executes `WorkflowDefinition` steps via `CapabilityCoordinator.SubmitAsync`
+- Background execution (StartAsync returns immediately, RunAsync in background Task)
+- Blocks `screen.*` capabilities in automated workflows (L3 requires pre-staged browser approval)
+- 20-step maximum; per-step timeout 1–300s
+
+**Session-bound approval tokens** (Phase 06 security addition):
+- `ActionApproval.RequesterSessionIdHash`: SHA-256 hex of browser session ID; stored on creation
+- `ActionApproval.RequestCorrelationId`: caller-supplied correlation ID
+- `ValidateAndConsumeAsync` enforces same session must consume via `CryptographicOperations.FixedTimeEquals`
+- Prevents cross-session token theft and post-logout token use
+
+**Remote Windows Agent** (Phase 06):
+- `AgentSettings.IsRemoteHttps`: allows `https://` scheme for remote VPS; HTTP restricted to loopback
+- `AgentReconnectPolicy`: bounded backoff `[0s, 2s, 5s, 10s, 30s, 60s]`, caps at 60s, never stops retrying
+- No `ServerCertificateCustomValidationCallback` bypass
+
 ## Phase 05 — Lumos.Windows and capability engine (2026-12-28)
 
 Phase 05 adds `Lumos.Windows` as a ninth project and wires it into `Lumos.Agent`. The Windows capability engine runs on the Agent host (a standard Windows user) and executes bounded, policy-checked OS operations in response to capability requests dispatched from Cloud via SignalR.

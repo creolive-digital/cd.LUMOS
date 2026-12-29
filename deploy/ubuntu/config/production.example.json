@@ -1,0 +1,14 @@
+{
+  "_comment": "LUMOS production configuration — nonsecret values only. Copy to /etc/lumos/production.json and adjust.",
+  "_note": "Secrets (tokens, connection strings) go in /etc/lumos/cloud.env, not here.",
+  "publicOrigin": "https://your-domain.example.com",
+  "trustedProxies": "127.0.0.1",
+  "internalPort": 5140,
+  "requireHttps": true,
+  "sessionTimeoutMinutes": 60,
+  "absoluteSessionTimeoutMinutes": 480,
+  "logLevel": "Information",
+  "deploymentVersion": "6.0.0",
+  "healthDetailPublic": false,
+  "schedulerEnabled": true
+}

@@ -1,11 +1,15 @@
 using System.Net;
 using System.Security.Cryptography.X509Certificates;
+using Lumos.Cloud.Configuration;
+using Lumos.Cloud.Health;
+using Lumos.Cloud.Workflow;
 using Lumos.Contracts;
 using Lumos.Brain;
 using Lumos.Persistence;
 using Lumos.Persistence.Search;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.FileProviders;
 
 namespace Lumos.Cloud;
@@ -19,7 +23,8 @@ internal static class CloudApplication
         int browserPort = 0, string? mobileWwwRoot = null, bool bindHttpsListener = true,
         X509Certificate2? browserCertificate = null, IGeminiLiveClientFactory? liveClient = null,
         PersistenceConfiguration? persistenceConfig = null, MemoryConfiguration? memoryConfig = null,
-        EmbeddingConfiguration? embeddingConfig = null)
+        EmbeddingConfiguration? embeddingConfig = null,
+        ProductionConfiguration? productionConfig = null)
     {
         ArgumentNullException.ThrowIfNull(credentials);
         if (port is < 0 or > 65535) throw new InvalidOperationException("Invalid local port.");
@@ -76,7 +81,11 @@ internal static class CloudApplication
             sp.GetRequiredService<ToolExecutionCoordinator>(), runtime.Configuration.Tools, clock));
         if (runtime.Providers is { } providers) builder.Services.AddSingleton(providers);
         // BrowserGatewayOptions is always registered; HasBrowserPort = false when browserPort = 0.
-        builder.Services.AddSingleton(new BrowserGatewayOptions(browserPort));
+        // In production, include the public origin for reverse-proxy-compatible origin validation.
+        var gatewayOpts = productionConfig is not null
+            ? BrowserGatewayOptions.FromProduction(productionConfig)
+            : new BrowserGatewayOptions(browserPort);
+        builder.Services.AddSingleton(gatewayOpts);
         // Live voice services (optional; registered only when LUMOS_LIVE_CONFIG is loaded successfully).
         if (liveClient is not null)
         {
@@ -91,6 +100,9 @@ internal static class CloudApplication
             builder.Services.AddSingleton<BrowserLoginLimiter>();
             builder.Services.AddSingleton<BrowserPreAuthStore>();
         }
+        // Production configuration (optional; absent in LocalDevelopment).
+        if (productionConfig is not null)
+            builder.Services.AddSingleton(productionConfig);
         // Persistence and memory services (optional; absent when LUMOS_DB_CONFIG not set).
         if (persistenceConfig is not null)
         {
@@ -105,7 +117,10 @@ internal static class CloudApplication
             if (persistenceConfig.Provider == "sqlserver")
                 builder.Services.AddScoped<IVectorSearchProvider, SqlServerVectorSearchProvider>();
             builder.Services.AddSingleton<ActionApprovalCoordinator>();
-            builder.Services.AddHostedService<SchedulerService>();
+            builder.Services.AddSingleton<WorkflowExecutionEngine>();
+            var schedulerEnabled = productionConfig?.SchedulerEnabled ?? true;
+            if (schedulerEnabled)
+                builder.Services.AddHostedService<SchedulerService>();
         }
         var authBuilder = builder.Services.AddAuthentication("Local")
             .AddScheme<AuthenticationSchemeOptions, LocalAuthenticationHandler>("Local", _ => { });
@@ -128,6 +143,25 @@ internal static class CloudApplication
             options.HandshakeTimeout = TimeSpan.FromSeconds(5);
         });
         var app = builder.Build();
+        // In production behind a trusted reverse proxy (e.g. Nginx on the same host), apply forwarded headers
+        // so Request.IsHttps and Request.Host reflect the client-facing values.
+        // Only trusted from configured proxy IPs (default: 127.0.0.1). Never trust arbitrary clients.
+        if (productionConfig is not null)
+        {
+            var proxyAddresses = productionConfig.GetTrustedProxyAddresses();
+            var fwdOptions = new ForwardedHeadersOptions
+            {
+                ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost,
+                RequireHeaderSymmetry = false,
+                ForwardLimit = 1
+            };
+            fwdOptions.KnownProxies.Clear();
+            fwdOptions.KnownIPNetworks.Clear();
+            foreach (var proxyAddr in proxyAddresses)
+                fwdOptions.KnownProxies.Add(proxyAddr);
+            app.UseForwardedHeaders(fwdOptions);
+        }
+
         ((ConversationService)runtime.Conversations).ConfigureTools(app.Services.GetRequiredService<FunctionCallOrchestrator>());
         // Wire memory context factory into ConversationService (singleton safe via scope factory).
         if (persistenceConfig is not null)
@@ -140,6 +174,17 @@ internal static class CloudApplication
                 return await svc.BuildMemoryContextAsync(query, false, true, ct);
             });
         }
+
+        // Security response headers on all responses.
+        app.Use(async (context, next) =>
+        {
+            context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            context.Response.Headers["X-Frame-Options"] = "DENY";
+            context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+            context.Response.Headers["Permissions-Policy"] = "microphone=(), camera=(), geolocation=()";
+            await next(context);
+        });
+
         app.Use(async (context, next) =>
         {
             // Text JSON may expand Sinhala characters; task/hub limits remain unchanged.
@@ -161,20 +206,28 @@ internal static class CloudApplication
             await next(context);
         });
         // HTTPS-only browser surface: block /api/browser/* and WASM static paths on the HTTP port.
-        // Disabled gateway denies the same surface; configured gateway requires TLS on its dedicated port.
+        // In production behind Nginx, IsHttps is set via X-Forwarded-Proto. BrowserPort=0 disables TLS listener
+        // but the scheme enforcement still checks the forwarded scheme.
         {
             var localBrowserPort = browserPort;
+            var isProduction = productionConfig is not null;
             app.Use(async (context, next) =>
             {
                 var isBrowserSurface = context.Request.Path.StartsWithSegments("/api/browser") ||
                     (!context.Request.Path.StartsWithSegments("/api") &&
-                     !context.Request.Path.StartsWithSegments("/agentHub"));
+                     !context.Request.Path.StartsWithSegments("/agentHub") &&
+                     !context.Request.Path.StartsWithSegments("/health"));
                 if (context.Request.Path.StartsWithSegments("/api/browser"))
                 {
                     context.Response.Headers.CacheControl = "no-store";
                     context.Response.Headers.Pragma = "no-cache";
                 }
-                if (isBrowserSurface && (browserPort == 0 || !context.Request.IsHttps || context.Connection.LocalPort != localBrowserPort))
+                // In production, TLS is terminated at Nginx; IsHttps is set via X-Forwarded-Proto.
+                // In development, check the actual TLS port.
+                var httpsOk = isProduction
+                    ? context.Request.IsHttps
+                    : (localBrowserPort > 0 && context.Request.IsHttps && context.Connection.LocalPort == localBrowserPort);
+                if (isBrowserSurface && (localBrowserPort == 0 && !isProduction || !httpsOk))
                 {
                     context.Response.StatusCode = 403;
                     return;
@@ -192,6 +245,8 @@ internal static class CloudApplication
         app.UseWebSockets();
         app.UseAuthentication();
         app.UseAuthorization();
+        // Health endpoints: live/ready are anonymous; status/db require Owner auth.
+        HealthEndpoints.Map(app, productionConfig);
         CodexEndpoints.Map(app);
         app.MapGet("/api/agents", (TaskCoordinator tasks) => Results.Ok(tasks.Agents())).RequireAuthorization("Owner");
         app.MapPost("/api/tasks", SubmitAsync).RequireAuthorization("Owner");

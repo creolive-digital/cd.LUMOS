@@ -19,6 +19,8 @@ internal sealed class ActionApprovalCoordinator(
 
     /// <summary>
     /// Creates a pending approval record for an L3 capability action.
+    /// <paramref name="requesterSessionIdHash"/> is a SHA-256 hash of the browser session ID; stored to
+    /// prevent cross-session token use. Null only in legacy contexts without browser auth.
     /// Returns the approval ID for the owner to decide on.
     /// </summary>
     internal async Task<Guid> RequestApprovalAsync(
@@ -28,6 +30,8 @@ internal sealed class ActionApprovalCoordinator(
         string? resourceIdentifier,
         string? operationName,
         string description,
+        string? requesterSessionIdHash,
+        string? requestCorrelationId,
         CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
@@ -43,7 +47,9 @@ internal sealed class ActionApprovalCoordinator(
             Description = description,
             Status = ApprovalStatus.Pending,
             RequestedAtUtc = now,
-            ExpiresAtUtc = now.Add(DefaultTtl)
+            ExpiresAtUtc = now.Add(DefaultTtl),
+            RequesterSessionIdHash = requesterSessionIdHash,
+            RequestCorrelationId = requestCorrelationId
         };
 
         await using var scope = scopeFactory.CreateAsyncScope();
@@ -91,6 +97,7 @@ internal sealed class ActionApprovalCoordinator(
 
     /// <summary>
     /// Validates and atomically consumes an approval token before dispatching to Agent.
+    /// <paramref name="requesterSessionIdHash"/> is validated against the stored value to prevent cross-session use.
     /// Returns the approval ID on success; null with an error code on any failure.
     /// </summary>
     internal async Task<(Guid? ApprovalId, CapabilityErrorCode Error)> ValidateAndConsumeAsync(
@@ -100,6 +107,7 @@ internal sealed class ActionApprovalCoordinator(
         IReadOnlyDictionary<string, string>? arguments,
         string? resourceIdentifier,
         string? operationName,
+        string? requesterSessionIdHash,
         CancellationToken cancellationToken)
     {
         var hash = HashToken(rawToken);
@@ -121,6 +129,16 @@ internal sealed class ActionApprovalCoordinator(
         if (approval.ArgumentsHash != HashArguments(arguments))
             return (null, CapabilityErrorCode.ApprovalDenied);
 
+        // Session binding: when the approval was bound to a specific session, the same session must consume it.
+        // Prevents cross-session token theft and post-logout token use.
+        if (approval.RequesterSessionIdHash is not null)
+        {
+            if (requesterSessionIdHash is null || !CryptographicOperations.FixedTimeEquals(
+                    Encoding.UTF8.GetBytes(approval.RequesterSessionIdHash),
+                    Encoding.UTF8.GetBytes(requesterSessionIdHash)))
+                return (null, CapabilityErrorCode.ApprovalDenied);
+        }
+
         // Atomic consume — prevents replay.
         var consumed = await repo.ConsumeAsync(approval.Id, clock.GetUtcNow(), cancellationToken);
         if (!consumed) return (null, CapabilityErrorCode.ApprovalReplay);
@@ -141,6 +159,13 @@ internal sealed class ActionApprovalCoordinator(
 
     // --- Helpers ---
 
+    internal static string? HashSessionId(string? sessionId)
+    {
+        if (sessionId is null) return null;
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(sessionId));
+        return Convert.ToHexStringLower(bytes);
+    }
+
     private static string GenerateToken()
     {
         Span<byte> bytes = stackalloc byte[32];
@@ -154,7 +179,7 @@ internal sealed class ActionApprovalCoordinator(
         return Convert.ToHexStringLower(bytes);
     }
 
-    private static string HashArguments(IReadOnlyDictionary<string, string>? arguments)
+    internal static string HashArguments(IReadOnlyDictionary<string, string>? arguments)
     {
         if (arguments is null || arguments.Count == 0) return string.Empty;
         // Sort keys for deterministic hash regardless of dictionary order.

@@ -247,11 +247,14 @@ public sealed class LumosDbContext : DbContext
             e.Property(a => a.ResourceIdentifier).HasMaxLength(1024).IsRequired();
             e.Property(a => a.OperationName).HasMaxLength(100).IsRequired();
             e.Property(a => a.Description).HasMaxLength(2000).IsRequired();
+            e.Property(a => a.RequesterSessionIdHash).HasMaxLength(128).IsRequired(false);
+            e.Property(a => a.RequestCorrelationId).HasMaxLength(128).IsRequired(false);
             // SQLite treats NULL values as distinct in UNIQUE indexes, so multiple pending rows (null hash) are permitted.
             e.HasIndex(a => a.TokenHash).IsUnique();
             e.HasIndex(a => a.Status);
             e.HasIndex(a => a.ExpiresAtUtc);
             e.HasIndex(a => a.IsConsumed);
+            e.HasIndex(a => a.RequesterSessionIdHash);
         });
 
         modelBuilder.Entity<ExecutionAuditLog>(e =>

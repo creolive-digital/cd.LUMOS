@@ -1,12 +1,12 @@
 # CLAUDE.md
 
-Autonomous Full-Phase Development Policy is now active (see AGENTS.md). Phase 05 complete (Task05.09 — 2026-12-29); 680 .NET pass, 15 JS pass, Release publish OK; Lumos.Windows added (system info, apps, files, screen capture; L1–L3; L4 disabled); ActionApproval, ScheduledTask, Reminder, WorkflowDefinition/Execution, CapabilityExecution entities; BrowserCapabilityEndpoints, BrowserApprovalEndpoints, BrowserWorkflowEndpoints, BrowserSchedulerEndpoints; 15 new docs; NuGet vulnerability advisories resolved. Phase 04 (Lumos.Persistence, EF Core 10, SQLite/SQL Server 2025) complete at Tasks 04.01–04.09. Task03.03 voice corrections and Task03.02 corrections supersede older claims. Use docs/RUNBOOK.md current secure commands. Browser tools are disabled; actual trusted-browser/owner acceptance remains pending. Do not commit or push automatically.
+Autonomous Full-Phase Development Policy is now active (see AGENTS.md). Phase 06 complete (Task06.09 — 2026-12-29); 737 .NET pass, 15 JS pass, Release publish OK; DeploymentMode + ProductionConfiguration (fail-closed, ValidateForProduction); HealthEndpoints (/health/live /health/ready /health/status /health/db); WorkflowExecutionEngine (real executor, blocks screen.* in automated workflows); AgentReconnectPolicy (bounded 60s cap); DesignTimeDbContextFactory (EF migrations tooling); ActionApproval session binding (RequesterSessionIdHash, cross-session theft prevention); AgentSettings.IsRemoteHttps; UseForwardedHeaders (KnownIPNetworks 127.0.0.1); security response headers; deploy/ubuntu/ scripts (vps-preflight, preflight, prepare-host, deploy, rollback, health-check, backup); nginx + systemd templates; SQL provisioning scripts (4); Publish-Lumos.ps1 + Verify-Deployment.ps1; 16 new docs. Phase 05 (Lumos.Windows, capability engine, scheduler, automation, approval) complete at Task05.09. Phase 04 (Lumos.Persistence, EF Core 10, SQLite/SQL Server 2025) complete at Tasks 04.01–04.09. Task03.03 voice corrections and Task03.02 corrections supersede older claims. Use docs/RUNBOOK.md current secure commands. Browser tools are disabled; actual trusted-browser/owner acceptance remains pending. Do not commit or push automatically.
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## Critical reading
 
-Before changing code, read `AGENTS.md`, `docs/ARCHITECTURE.md`, the active phase doc (`docs/PHASE_05.md`), and `docs/RUNBOOK.md`. Record actual results in `docs/PROGRESS.md` and `docs/DEV_LOG.md`. Update `docs/CODE_REFERENCE*.md` for every new or changed public member.
+Before changing code, read `AGENTS.md`, `docs/ARCHITECTURE.md`, the active phase doc (`docs/PHASE_06.md`), and `docs/RUNBOOK.md`. Record actual results in `docs/PROGRESS.md` and `docs/DEV_LOG.md`. Update `docs/CODE_REFERENCE*.md` for every new or changed public member.
 
 ## SDK and toolchain
 

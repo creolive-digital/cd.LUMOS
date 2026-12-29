@@ -1,5 +1,11 @@
 # Code reference
 
+Phase 06 (Tasks 06.01–06.09) full API catalog: **[CODE_REFERENCE_TASK_06.md](CODE_REFERENCE_TASK_06.md)**
+
+Covers: DeploymentMode, ProductionConfiguration, HealthEndpoints, WorkflowStepDefinition, WorkflowExecutionEngine, AgentReconnectPolicy, DesignTimeDbContextFactory, ActionApproval session-binding fields, AgentSettings.IsRemoteHttps, BrowserGatewayOptions.FromProduction, ActionApprovalCoordinator.HashSessionId/HashArguments.
+
+Phase 05 (Tasks 05.01–05.09) full API catalog: [CODE_REFERENCE_TASK_05.md](CODE_REFERENCE_TASK_05.md)
+
 Phase 04 (Tasks 04.01–04.09) full API catalog: **[CODE_REFERENCE_TASK_04.md](CODE_REFERENCE_TASK_04.md)**
 
 Covers: Lumos.Persistence (entities, DbContext, repositories, search), Lumos.Brain (IEmbeddingProvider, GeminiEmbeddingProvider, SyntheticEmbeddingProvider, MemoryRetrievalService), Lumos.Cloud (BrowserMemoryEndpoints, BrowserProfileEndpoints, BrowserPersistentConversationEndpoints), Lumos.Mobile (MemoryApiDtos, Memory.razor, ConversationHistory.razor, BrowserApiClient Phase 04 methods).

@@ -17,7 +17,7 @@ The owner has authorized complete major-phase development rather than individual
 2. Do not run the full regression suite after every small implementation change — perform lightweight compilation checks when necessary.
 3. Write and maintain automated tests alongside implementation, even when their execution is deferred.
 4. Run focused tests when necessary for critical security, authentication, audio processing, data integrity or architectural changes.
-5. Run the complete unit, integration, JavaScript and regression test suites at the end of each major phase (Task03.09 for Phase 03; Task04.09 for Phase 04; Task05.09 for Phase 05).
+5. Run the complete unit, integration, JavaScript and regression test suites at the end of each major phase (Task03.09 for Phase 03; Task04.09 for Phase 04; Task05.09 for Phase 05; Task06.09 for Phase 06).
 6. Perform real Gemini API and end-to-end testing at appropriate milestone boundaries with explicit owner authorization.
 7. Record untested functionality as "implemented but unverified" — never as passing.
 8. Preserve all existing tests and security controls; deferred testing does not authorize unsafe production execution or deployment.
@@ -27,6 +27,12 @@ The owner has authorized complete major-phase development rather than individual
 **Stop conditions:** Only interrupt when a genuinely essential owner decision, missing dependency, licensing issue, or security prerequisite prevents further progress. Stop at the end of each major phase with one consolidated report covering implementation, tests, documentation, unresolved blockers and proposed next-phase architecture. Do not start the next phase automatically.
 
 **Reporting:** Produce one consolidated phase-end report covering: (a) all implemented features with evidence; (b) full test results; (c) documentation status; (d) unresolved blockers; (e) proposed next-phase architecture.
+
+## Phase 06 complete (Task06.09 — 2026-12-29)
+
+**Test results**: 737 .NET pass (680 existing + 57 new), 15 JS pass. Release publish succeeded. 0 build errors. 16 new docs created. No commit/push; owner acceptance and live VPS deployment pending.
+
+**Phase 06** introduces Ubuntu production infrastructure: `DeploymentMode` enum, `ProductionConfiguration` (fail-closed, `ValidateForProduction`), `HealthEndpoints` (/health/live /health/ready /health/status /health/db), `WorkflowExecutionEngine` (real step execution via CapabilityCoordinator, blocks L3 screen.* in automated workflows), `AgentReconnectPolicy` (bounded backoff capped at 60s), `DesignTimeDbContextFactory` (EF migrations tooling), session-bound `ActionApproval` tokens (`RequesterSessionIdHash` + cross-session theft prevention via constant-time comparison), `AgentSettings.IsRemoteHttps` (HTTPS allowed for remote VPS), `UseForwardedHeaders` with `KnownIPNetworks` (trusts 127.0.0.1 proxy only), security response headers on all responses. Deploy scripts: `deploy/ubuntu/` (vps-preflight, preflight, prepare-host, deploy, rollback, health-check, backup), nginx template, systemd template, SQL provisioning scripts (4 files). PowerShell automation: `Publish-Lumos.ps1`, `Verify-Deployment.ps1`. Codex production execution remains unconditionally disabled.
 
 ## Phase 05 complete (Task05.09 — 2026-12-29)
 

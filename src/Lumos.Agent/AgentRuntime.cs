@@ -42,11 +42,19 @@ internal sealed class AgentRuntime
                 options.Transports = HttpTransportType.WebSockets;
                 options.HttpMessageHandlerFactory = handler =>
                 {
-                    if (handler is HttpClientHandler client) client.AllowAutoRedirect = false;
+                    if (handler is HttpClientHandler client)
+                    {
+                        client.AllowAutoRedirect = false;
+                        // For HTTPS remote connections, use system certificate trust store.
+                        // Certificate validation bypass is never permitted.
+                        // No ServerCertificateCustomValidationCallback is set — default validation applies.
+                    }
                     return handler;
                 };
             })
-            .WithAutomaticReconnect([TimeSpan.Zero, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5)])
+            // Bounded reconnect backoff: 0s, 2s, 5s, 10s, 30s, then cap at 60s.
+            // Prevents unbounded reconnect storms while ensuring timely recovery.
+            .WithAutomaticReconnect(new AgentReconnectPolicy())
             .Build();
         _connection.On<TaskRequest>("ReceiveTask", ReceiveAsync);
         _connection.On("GetCodexInfo", () => _codex.GetInfoAsync(_stopping));

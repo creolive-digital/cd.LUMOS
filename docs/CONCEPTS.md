@@ -1,5 +1,18 @@
 # Engineering concepts — living learning notes
 
+## Phase 06 — production infrastructure concepts (2026-12-29)
+
+| Concept | Implementation and consequence |
+|---|---|
+| **Reverse proxy pattern** | Nginx terminates TLS at port 443 and forwards HTTP to Kestrel on `127.0.0.1:5140`. Kestrel never binds a public address. The forwarded header chain (`X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`) tells Kestrel the original client IP and scheme. Only the trusted proxy (127.0.0.1) is allowed to set these headers. |
+| **Fail-closed configuration** | `ProductionConfiguration.LoadAsync` throws if the config file is missing. `ValidateForProduction()` throws if `publicOrigin` is not an absolute HTTPS URI. Unknown JSON keys cause deserialization failure (`JsonUnmappedMemberHandling.Disallow`). The service refuses to start rather than start with broken configuration. |
+| **Session-bound single-use token** | An `ActionApproval` token is bound to the browser session that requested it via `RequesterSessionIdHash`. The same session must consume the token. Constant-time comparison prevents timing attacks. The token hash is stored; the raw token is returned once and discarded. |
+| **Bounded reconnect backoff** | The Agent uses a fixed delay table `[0s, 2s, 5s, 10s, 30s, 60s]` capping at 60s. Caps prevent reconnect storms when Cloud is briefly unavailable. Never returning null ensures the Agent always retries — the owner may restart Cloud at any time. |
+| **Versioned release deploy** | Each release is extracted to `/opt/lumos/releases/<version>/`. A symlink at `/opt/lumos/current` points to the active version. Rollback switches the symlink without re-uploading the binary. This separates artifact delivery from activation and enables instant rollback. |
+| **Least-privilege DB account** | `lumos_app` SQL Server login has `SELECT/INSERT/UPDATE/DELETE` on the `dbo` schema only. `ALTER`, `CONTROL`, `BACKUP` are explicitly denied. EF Core migrations are run with a privileged account separately; the runtime account cannot modify the schema. |
+| **Background workflow execution** | `WorkflowExecutionEngine.StartAsync` registers an execution record and fires a background `Task`. The caller returns before steps execute. This prevents workflow latency from blocking HTTP responses. L3 screen.* capabilities are blocked in this context because there is no interactive session to present the approval dialog. |
+| **DesignTimeDbContextFactory** | The EF Core tooling (`dotnet ef migrations add`) cannot use the ASP.NET Core DI container at design time. `IDesignTimeDbContextFactory<LumosDbContext>` provides a code-constructed `DbContext` using a separate env var (`LUMOS_EF_PROVIDER=sqlserver`). This decouples migration generation from the runtime configuration. |
+
 ## Phase 04 — memory, embedding and persistence concepts (2026-12-28)
 
 | Concept | Implementation and consequence |

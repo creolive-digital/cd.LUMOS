@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Lumos.Cloud.Workflow;
 using Lumos.Contracts;
 using Lumos.Persistence.Entities;
 using Lumos.Persistence.Repositories;
@@ -22,9 +23,12 @@ internal static class BrowserWorkflowEndpoints
         group.MapPut("/{id:guid}", UpdateDefinitionAsync);
         group.MapDelete("/{id:guid}", DeleteDefinitionAsync);
 
-        // Workflow executions (read-only from browser — execution is initiated by scheduler/AI)
+        // Workflow executions
         group.MapGet("/{id:guid}/executions", ListExecutionsAsync);
         group.MapGet("/executions/{execId:guid}", GetExecutionAsync);
+        // Owner-initiated workflow execution and cancellation
+        group.MapPost("/{id:guid}/execute", ExecuteWorkflowAsync);
+        group.MapPost("/executions/{execId:guid}/cancel", CancelExecutionAsync);
     }
 
     private static async Task<IResult> ListDefinitionsAsync(
@@ -108,6 +112,48 @@ internal static class BrowserWorkflowEndpoints
     {
         var exec = await repo.GetExecutionAsync(execId, cancellationToken);
         return exec is null ? Results.NotFound() : Results.Ok(ExecutionView(exec));
+    }
+
+    private static async Task<IResult> ExecuteWorkflowAsync(
+        Guid id,
+        IWorkflowRepository repo,
+        WorkflowExecutionEngine? engine,
+        ClaimsPrincipal user, HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        if (!BrowserEndpoints.IsAntiforgeryValid(context, user))
+            return Results.Problem(statusCode: 403, title: "Antiforgery validation failed.");
+        if (engine is null)
+            return Results.Problem(statusCode: 503, title: "Workflow execution engine not configured.");
+        var def = await repo.GetDefinitionAsync(id, cancellationToken);
+        if (def is null) return Results.NotFound();
+        if (!def.IsActive || def.IsDeleted)
+            return Results.Problem(statusCode: 409, title: "Workflow is not active.");
+
+        try
+        {
+            var execId = await engine.StartAsync(def, "owner", cancellationToken);
+            return Results.Accepted($"/api/browser/workflows/executions/{execId}",
+                new { executionId = execId, status = "Dispatched" });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Results.Problem(statusCode: 400, title: ex.Message);
+        }
+    }
+
+    private static async Task<IResult> CancelExecutionAsync(
+        Guid execId,
+        WorkflowExecutionEngine? engine,
+        ClaimsPrincipal user, HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        if (!BrowserEndpoints.IsAntiforgeryValid(context, user))
+            return Results.Problem(statusCode: 403, title: "Antiforgery validation failed.");
+        if (engine is null)
+            return Results.Problem(statusCode: 503, title: "Workflow execution engine not configured.");
+        var cancelled = await engine.CancelAsync(execId, "Owner requested cancellation.", cancellationToken);
+        return cancelled ? Results.NoContent() : Results.NotFound();
     }
 
     private static object DefinitionView(WorkflowDefinition d) => new

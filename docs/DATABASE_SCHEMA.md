@@ -105,6 +105,35 @@ Lightweight audit trail for memory record lifecycle events.
 
 Actor type "system" is used when `SourceType == "ai_suggestion"` creates a record. All owner-initiated actions use "owner". Audit logs are hard-deleted when their parent `MemoryRecord` is deleted (cascade).
 
+## ActionApprovals
+
+Single-use action approval tokens for L3 capability execution. `TokenHash` is null while pending; set only on owner approval.
+
+| Column | Type | Constraints |
+|---|---|---|
+| `Id` | `Guid` | PK |
+| `TokenHash` | `string?` | Max 128; unique (non-null only); SHA-256 hex of the raw token |
+| `CapabilityId` | `string` | Required, max 128 |
+| `TargetDeviceId` | `string` | Required, max 64 |
+| `ArgumentsHash` | `string` | Required, max 128; SHA-256 hex of sorted argument key=value pairs |
+| `ResourceIdentifier` | `string` | Required, max 256 |
+| `OperationName` | `string` | Required, max 128 |
+| `Description` | `string` | Required, max 512 |
+| `Status` | `ApprovalStatus` | Required; `Pending`, `Approved`, `Denied`, `Expired`, `Consumed` |
+| `IsConsumed` | `bool` | Required; set by `ConsumeAsync` atomically |
+| `RequestedAtUtc` | `DateTimeOffset` | Required |
+| `ExpiresAtUtc` | `DateTimeOffset` | Required |
+| `DecidedAtUtc` | `DateTimeOffset?` | Nullable; set when owner approves or denies |
+| `ConsumedAtUtc` | `DateTimeOffset?` | Nullable; set when token is consumed |
+| `RequesterSessionIdHash` | `string?` | Max 128; SHA-256 hex of the browser session ID; `null` for non-session-bound approvals *(Phase 06)* |
+| `RequestCorrelationId` | `string?` | Max 128; optional caller-supplied correlation ID *(Phase 06)* |
+
+**Indexes**:
+- Unique on `TokenHash` (non-null values only). SQLite UNIQUE index treats NULLs as distinct; multiple NULL values allowed.
+- Non-unique on `RequesterSessionIdHash` (Phase 06, for query performance).
+
+**Session binding (Phase 06)**: when `RequesterSessionIdHash` is non-null, `ActionApprovalCoordinator.ValidateAndConsumeAsync` enforces that the same browser session that requested the approval must also consume it. This prevents cross-session token theft and post-logout token use. Comparison uses `CryptographicOperations.FixedTimeEquals`.
+
 ## Notes on schema evolution
 
 For SQLite development instances, `EnsureCreated` is used; schema changes require dropping and recreating the database. For SQL Server 2025 production, EF Core migrations are applied. If `AutoMigrate = true` and the schema is ahead of the migration history, `Migrate` will fail — this is intentional; run migrations manually or use `AutoMigrate = false` for DBA-managed environments.

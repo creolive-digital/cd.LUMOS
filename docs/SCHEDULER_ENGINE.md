@@ -1,6 +1,6 @@
 # Scheduler engine
 
-The scheduler engine provides durable scheduled capability execution. It persists schedule definitions and execution history in `Lumos.Persistence` via the `ScheduledTask` entity and `ISchedulerRepository`.
+The scheduler engine provides durable scheduled capability execution. It persists schedule definitions and execution history in `Lumos.Persistence` via the `ScheduledTask` entity and `ISchedulerRepository`. The runtime service is `SchedulerService` (a `BackgroundService`) in `src/Lumos.Cloud/`.
 
 ## ScheduledTask entity
 
@@ -39,6 +39,23 @@ UTC is always authoritative for scheduling. `TimeZoneId` is stored for display p
 |---|---|
 | `"skip"` | If a scheduled fire was missed (e.g., Agent was offline), skip to the next fire time. |
 | `"run-once"` | If a fire was missed, execute once immediately upon resumption, then advance to the next scheduled time. |
+
+## SchedulerService (Phase 06 update)
+
+`SchedulerService` is a `BackgroundService` registered as a hosted service. As of Phase 06, it is **conditional**: it is only started when `ProductionConfiguration.SchedulerEnabled = true` (the default). In `LocalDevelopment` mode (no `ProductionConfiguration`), the scheduler starts unconditionally.
+
+This allows disabling the scheduler without recompilation:
+
+```json
+// /etc/lumos/production.json
+{ "schedulerEnabled": false }
+```
+
+Restart Cloud to apply the change.
+
+### Crash-safety
+
+If `SchedulerService.ExecuteAsync` throws an unhandled exception, the ASP.NET Core host calls `IHostApplicationLifetime.StopApplication`, which triggers systemd's `Restart=on-failure` policy. The service restarts automatically with a 5-second delay (`RestartSec=5s`).
 
 ## ISchedulerRepository
 

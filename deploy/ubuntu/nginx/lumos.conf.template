@@ -1,0 +1,134 @@
+# LUMOS Cloud — Nginx reverse proxy configuration template
+# Replace PLACEHOLDER_DOMAIN with the actual domain name.
+# Replace LUMOS_INTERNAL_PORT (default: 5140) with the configured Kestrel port.
+#
+# Two variants are provided below:
+#   Variant A: Domain-based HTTPS with Let's Encrypt (recommended for production)
+#   Variant B: HTTP-only staging (for internal access; NOT for production use with real data)
+#
+# Review the security headers and adjust Content-Security-Policy for your use case.
+# NEVER expose the internal Kestrel port (LUMOS_INTERNAL_PORT) directly to the internet.
+# NEVER open SQL Server port (1433) to the internet.
+
+# ============================================================
+# VARIANT A: Domain-based HTTPS (production, requires domain + TLS certificate)
+# ============================================================
+
+# HTTP redirect to HTTPS
+server {
+    listen 80;
+    listen [::]:80;
+    server_name PLACEHOLDER_DOMAIN;
+
+    # Allow Let's Encrypt ACME challenge
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name PLACEHOLDER_DOMAIN;
+
+    # TLS certificate (replace with your cert paths from Let's Encrypt or CA)
+    ssl_certificate     /etc/letsencrypt/live/PLACEHOLDER_DOMAIN/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/PLACEHOLDER_DOMAIN/privkey.pem;
+    ssl_trusted_certificate /etc/letsencrypt/live/PLACEHOLDER_DOMAIN/chain.pem;
+
+    # TLS settings (use current Mozilla Intermediate compatibility profile)
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:DHE-RSA-AES128-GCM-SHA256;
+    ssl_prefer_server_ciphers off;
+    ssl_session_timeout 1d;
+    ssl_session_cache shared:SSL:10m;
+    ssl_stapling on;
+    ssl_stapling_verify on;
+    resolver 8.8.8.8 8.8.4.4 valid=300s;
+    resolver_timeout 5s;
+
+    # Security headers
+    add_header Strict-Transport-Security "max-age=63072000; includeSubDomains; preload" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    # Adjust CSP for the WASM PWA; script-src 'wasm-unsafe-eval' required for Blazor.
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' wss://PLACEHOLDER_DOMAIN; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';" always;
+
+    # Request limits
+    client_max_body_size 64k;
+    client_body_timeout 30s;
+    client_header_timeout 10s;
+
+    # Rate limiting (define zones in nginx.conf http block)
+    # limit_req zone=lumos_api burst=20 nodelay;
+
+    # ---- Proxy to Kestrel ----
+    location / {
+        proxy_pass http://127.0.0.1:LUMOS_INTERNAL_PORT;
+        proxy_http_version 1.1;
+
+        # Forwarded headers (Kestrel reads these to set Request.IsHttps and Request.Host)
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header Host $host;
+        proxy_set_header Connection "";
+
+        # WebSocket support (SignalR Agent + Gemini Live browser voice)
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_read_timeout 86400s;
+        proxy_send_timeout 60s;
+        proxy_buffering off;
+
+        # Remove internal headers from upstream responses
+        proxy_hide_header X-Powered-By;
+
+        # Prevent caching of authenticated API responses (defense-in-depth; app also sets no-store)
+        proxy_no_cache $http_authorization;
+        proxy_cache_bypass $http_authorization;
+    }
+
+    # Health liveness endpoint: allow external monitoring without auth
+    location /health/live {
+        proxy_pass http://127.0.0.1:LUMOS_INTERNAL_PORT;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header Host $host;
+        # Shorter timeout for health probes
+        proxy_read_timeout 10s;
+    }
+}
+
+# WebSocket upgrade map (add to nginx.conf http block if not present)
+# map $http_upgrade $connection_upgrade {
+#     default upgrade;
+#     ''      close;
+# }
+
+
+# ============================================================
+# VARIANT B: HTTP-only staging (SSH-tunnel access only; NOT for real credentials or data)
+# ============================================================
+# Use only for initial diagnostics via SSH port forwarding.
+# Access via: ssh -L 8080:127.0.0.1:8080 user@vps  then http://127.0.0.1:8080
+# NEVER expose this to the public internet.
+#
+# server {
+#     listen 8080;
+#     server_name 127.0.0.1 localhost;
+#
+#     location / {
+#         proxy_pass http://127.0.0.1:LUMOS_INTERNAL_PORT;
+#         proxy_http_version 1.1;
+#         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+#         proxy_set_header Host $host;
+#         proxy_set_header Upgrade $http_upgrade;
+#         proxy_set_header Connection $connection_upgrade;
+#     }
+# }

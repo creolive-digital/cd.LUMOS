@@ -1,5 +1,30 @@
 # Backup and restore
 
+## Phase 06 — backup automation (Ubuntu VPS)
+
+The `deploy/ubuntu/backup.sh` script generates the SQL Server `BACKUP DATABASE` statement with a timestamped filename. It does not execute automatically — the generated SQL must be run by a DBA account with `BACKUP DATABASE` permission.
+
+```bash
+# Run on VPS to get the BACKUP DATABASE statement:
+bash deploy/ubuntu/backup.sh
+```
+
+**Backup directory**: `/var/lib/lumos/backups/` (owned `lumos:lumos`, mode `0750`).
+
+**Backup file naming**: `lumos-<YYYYMMDDTHHMMSSZ>.bak`.
+
+**Retention**: keep last 7 daily backups. Remove older files:
+```bash
+find /var/lib/lumos/backups -name 'lumos-*.bak' -mtime +7 -delete
+```
+
+**Verify after backup**:
+```sql
+RESTORE VERIFYONLY FROM DISK = N'/var/lib/lumos/backups/lumos-<timestamp>.bak';
+```
+
+**Rollback and schema**: `deploy/ubuntu/rollback.sh` rolls back application code only. If the new version added EF Core migrations, the old application code may be incompatible with the new schema. Database schema rollback must be coordinated with a DBA separately.
+
 ## SQLite (local development)
 
 SQLite stores the entire database in a single file. The file path is specified in `PersistenceConfiguration.ConnectionString`, e.g. `Data Source=/var/lumos/lumos.db`.

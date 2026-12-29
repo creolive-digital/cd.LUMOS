@@ -1,5 +1,26 @@
 # Database architecture
 
+## Phase 06 — EF Core migrations tooling (SQL Server 2025)
+
+Phase 06 adds `DesignTimeDbContextFactory` (`src/Lumos.Persistence/DesignTimeDbContextFactory.cs`) required by `dotnet ef migrations add`. The runtime DI container is not available at design time; the factory constructs `LumosDbContext` directly.
+
+**Provider selection for migrations:**
+- `LUMOS_EF_PROVIDER=sqlserver` → SQL Server with placeholder connection string `Server=localhost,1433;Database=LUMOS;...`
+- Default (env var absent) → SQLite `:memory:` (suitable for model inspection, not live migrations)
+
+**Migration commands:**
+```bash
+# Generate a new migration against SQL Server schema
+LUMOS_EF_PROVIDER=sqlserver dotnet ef migrations add <Name> \
+  --project src/Lumos.Persistence \
+  --startup-project src/Lumos.Cloud
+
+# Apply to production DB (LUMOS_DB_CONFIG must be set to production connection string)
+dotnet ef database update --project src/Lumos.Persistence --startup-project src/Lumos.Cloud
+```
+
+**Phase 06 migration content:** Adds `RequesterSessionIdHash NVARCHAR(128) NULL` and `RequestCorrelationId NVARCHAR(128) NULL` to `ActionApprovals`. Adds non-unique index `IX_ActionApprovals_RequesterSessionIdHash` for query performance.
+
 ## Provider selection
 
 LUMOS uses EF Core 10 with two provider targets:

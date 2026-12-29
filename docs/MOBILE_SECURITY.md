@@ -1,5 +1,15 @@
 # Mobile security boundary — Task03.01
 
+## Phase 06 — HTTPS requirement and production configuration (2026-12-29)
+
+| Control | Implementation |
+|---|---|
+| HTTPS-only browser surface | In production (`DeploymentMode.Production`), `Request.IsHttps` is set by `X-Forwarded-Proto` from Nginx. HTTPS enforcement middleware returns 403 on `/api/browser/*` if the forwarded scheme is not HTTPS. |
+| `ProductionConfiguration` server-side only | `ProductionConfiguration` is registered in DI but never serialized to any HTTP response or WASM bundle. The `publicOrigin` and version are surfaced only in owner-authenticated `/health/status`. |
+| Security response headers on all responses | `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: microphone=(), camera=(), geolocation=()` |
+| No secrets in nginx template | `deploy/ubuntu/nginx/lumos.conf.template` contains no credentials; uses `PLACEHOLDER_DOMAIN` and `LUMOS_INTERNAL_PORT` placeholders |
+| No secrets in WASM assets | Verification: Blazor WASM publish does not include connection strings, tokens, or production config |
+
 ## Phase 04 — memory and persistence security controls (2026-12-28)
 
 | Control | Implementation |
