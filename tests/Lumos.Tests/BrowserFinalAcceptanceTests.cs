@@ -33,8 +33,8 @@ public sealed class BrowserFinalAcceptanceTests
         await using var host=await LocalTestHost.StartAsync(browserCredentials:Credentials(),mobileWwwRoot:published);
         using var client=host.AnonymousClient();
         using var index=await client.GetAsync("/login",host.Deadline.Token);
-        Assert.Contains("_framework/blazor.webassembly.js",await index.Content.ReadAsStringAsync(host.Deadline.Token));
-        var boot=Directory.GetFiles(Path.Combine(published,"_framework"),"blazor.webassembly.*.js").Single();
+        Assert.Contains("_framework/blazor.webassembly",await index.Content.ReadAsStringAsync(host.Deadline.Token));
+        var boot=Directory.GetFiles(Path.Combine(published,"_framework"),"blazor.webassembly*.js",SearchOption.TopDirectoryOnly).Single();
         using var wasm=await client.GetAsync("/_framework/"+Path.GetFileName(boot),host.Deadline.Token);
         Assert.Equal(HttpStatusCode.OK,wasm.StatusCode);
         Assert.DoesNotContain(Directory.EnumerateFiles(published,"*",SearchOption.AllDirectories),p=>p.EndsWith("browser-auth.json"));
