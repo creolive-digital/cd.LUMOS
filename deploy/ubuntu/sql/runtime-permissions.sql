@@ -35,8 +35,10 @@ PRINT 'Added lumos_app to lumos_runtime_role.';
 GO
 
 -- Explicitly deny dangerous operations.
+-- Note: DENY CONTROL is omitted — CONTROL implies CONNECT in SQL Server's permission
+-- hierarchy, so DENY CONTROL would override GRANT CONNECT and block the login entirely.
+-- Not granting CONTROL in the first place is sufficient; there is no need to DENY it.
 DENY ALTER TO [lumos_app];
-DENY CONTROL TO [lumos_app];
 DENY CREATE TABLE TO [lumos_app];
 DENY CREATE VIEW TO [lumos_app];
 DENY CREATE PROCEDURE TO [lumos_app];
