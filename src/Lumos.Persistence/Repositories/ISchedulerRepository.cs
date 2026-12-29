@@ -10,8 +10,17 @@ public interface ISchedulerRepository
     Task<ScheduledTask?> GetScheduledTaskAsync(Guid id, CancellationToken cancellationToken = default);
     /// <summary>Returns all scheduled tasks, optionally filtered by active state.</summary>
     Task<IReadOnlyList<ScheduledTask>> ListScheduledTasksAsync(bool? activeOnly = null, CancellationToken cancellationToken = default);
-    /// <summary>Returns active tasks whose NextFireAtUtc is on or before <paramref name="now"/>.</summary>
+    /// <summary>
+    /// Returns active tasks whose NextFireAtUtc is on or before <paramref name="now"/> and
+    /// whose ClaimedAtUtc is null or stale (older than the claim timeout, default 10 minutes).
+    /// </summary>
     Task<IReadOnlyList<ScheduledTask>> GetDueTasksAsync(DateTimeOffset now, int limit = 50, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Atomically marks a task as claimed by setting ClaimedAtUtc. Only claims unclaimed tasks.
+    /// Returns true if the task was claimed by this call; false if already claimed (duplicate protection).
+    /// </summary>
+    Task<bool> ClaimTaskAsync(Guid id, DateTimeOffset claimedAtUtc, CancellationToken cancellationToken = default);
     /// <summary>Persists a new scheduled task. Assigns a new ID if the record has an empty one.</summary>
     Task<ScheduledTask> CreateScheduledTaskAsync(ScheduledTask task, CancellationToken cancellationToken = default);
     /// <summary>Saves changes to an existing scheduled task.</summary>

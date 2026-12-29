@@ -28,7 +28,8 @@ Environment="LUMOS_GEMINI_CONFIG=/opt/lumos/current/config/gemini.providers.json
 Environment="LUMOS_CONVERSATION_CONFIG=/opt/lumos/current/config/conversation.json"
 
 # ASP.NET Core: bind to IPv4 loopback only (Nginx is the public listener)
-Environment="ASPNETCORE_URLS=http://127.0.0.1:5140"
+# LUMOS_INTERNAL_PORT is replaced by bootstrap.sh (default: 5140)
+Environment="ASPNETCORE_URLS=http://127.0.0.1:LUMOS_INTERNAL_PORT"
 
 # Hardening: prevent privilege escalation
 NoNewPrivileges=true

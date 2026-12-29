@@ -1,5 +1,84 @@
 # Development journal
 
+## Phase 07 — Task07.01–07.09 implementation — 2026-12-29
+
+### Task07.01 — Production blocker fixes
+
+**Forwarded-headers ordering (critical)**: `UseForwardedHeaders` processes `X-Forwarded-For` and replaces `Connection.RemoteIpAddress` with the client's real IP. The existing loopback guard that ran *after* this would then see the client IP (non-loopback) and return 403 for all remote connections. Fixed by inserting a physical-connection check middleware *before* `UseForwardedHeaders` — it checks the wire address before any header transformation. The subsequent loopback guard was removed from the body-size middleware to prevent double-enforcement.
+
+**Permissions-Policy microphone**: Changed from `microphone=()` (blocks all) to `microphone=(self)` (allows same-origin). This is required for the owner's browser voice interface. Camera and geolocation remain disabled via `camera=(), geolocation=()`.
+
+**Browser auth in production**: When Nginx handles TLS (`browserPort=0`), `browserCredentials` was set to null and browser auth was silently disabled. Fixed in `Program.cs`: `browserAuthRequired = browserPort > 0 || productionConfig is not null`. Now throws `InvalidOperationException` if `LUMOS_BROWSER_AUTH_CONFIG` is missing in production, instead of silently skipping auth.
+
+**ScheduledTask.ClaimedAtUtc**: Added column to `ScheduledTask` entity. `SchedulerRepository.ClaimTaskAsync` performs an atomic `ExecuteUpdateAsync` that claims the task only if not already claimed within the last 10 minutes. `GetDueTasksAsync` excludes tasks claimed within the timeout window. `SchedulerService` now calls `ClaimTaskAsync` before firing and clears `ClaimedAtUtc` after a successful schedule advance. Added a DB index on `ClaimedAtUtc`. This prevents duplicate execution when multiple workers race to process the same due task.
+
+**ProductionConfiguration example corrections**: `deploy/ubuntu/config/production.example.json` previously contained `_comment` and `_note` JSON fields. `ProductionConfiguration` uses `[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]`, so these would throw on startup. Removed all comment fields; also added `schedulerEnabled: true` and `healthDetailPublic: false`.
+
+**cloud.env.example corrections**: `LUMOS_DEVICE_TOKENS` was shown as a comma-separated string — it must be a JSON object `{"deviceId":"token"}`. `LUMOS_DB_CONFIG` was shown as a connection string — it must be a file path to a JSON config file. Added `LUMOS_BROWSER_AUTH_CONFIG`, `LUMOS_MOBILE_WWW_ROOT`, `LUMOS_LIVE_CONFIG`. Added `persistence.example.json` to document the JSON format expected at `LUMOS_DB_CONFIG`.
+
+**verify-schema.sql corrections**: Fixed table names (`ConversationMessages` not `ConversationTurns`, `MemoryRecords` not `MemoryEntries`). Added `MemoryEmbeddings`, `MemoryAuditLogs`, `ExecutionAuditLogs`. Added Phase 06 column checks (`RequesterSessionIdHash`, `RequestCorrelationId`) and Phase 07 column check (`ClaimedAtUtc`).
+
+### Task07.02 — Application integration verification
+
+Full test suite passed: **760 .NET + 15 JS**. 23 new Phase07Tests cover all Task07.01 fixes: forwarded-headers logic (via ProductionConfiguration), Permissions-Policy header value, production field names (accept + reject), LocalCredentials token and device-tokens format, scheduler claim/double-execution prevention, release tag validation, sslip.io hostname derivation, production origin validation.
+
+### Task07.03 — VPS discovery
+
+Extended `deploy/ubuntu/vps-preflight.sh` with:
+- Docker container listing (names, images, status, ports — no env vars)
+- SQL Server container detection via `docker ps | grep mssql` and host port 1433 check
+- Port availability scan for the 5100–5200 range (shows available ports + status of preferred 5150/5140)
+- sslip.io DNS resolution test for `207-180-224-129.sslip.io`
+- LUMOS directory and service status checks (`/opt/lumos`, `lumos-cloud` systemd unit)
+
+### Task07.04 — Port selection
+
+Selected public port **5150** (HTTPS, exposed through Nginx and VPS firewall) and internal port **5140** (Kestrel loopback, never exposed). These are recorded in `bootstrap.sh` defaults and `deploy-state.json` after provisioning.
+
+### Task07.05 — IP-based HTTPS
+
+Let's Encrypt does not issue certificates for bare IP addresses. Approach: use `sslip.io` free wildcard DNS — `207-180-224-129.sslip.io` resolves to `207.180.224.129`. Obtain a Let's Encrypt certificate for the sslip.io hostname with `certbot certonly --nginx -d 207-180-224-129.sslip.io`. `publicOrigin` in `production.json` becomes `https://207-180-224-129.sslip.io:5150`. CSP `connect-src` in Nginx template updated to include `wss://PLACEHOLDER_DOMAIN:LUMOS_PUBLIC_PORT`.
+
+### Task07.06 — SQL Server Docker integration
+
+`bootstrap.sh` detects the existing SQL Server container by scanning `docker ps` for port 1433. It does not create or modify the container — it only verifies it is running and prints the provisioning SQL commands for the owner to run manually. `persistence.example.json` documents the expected connection string format with `Encrypt=true;TrustServerCertificate=false` (no SSL bypass). SQL Server port 1433 must remain private (loopback-only); firewall must block external access.
+
+### Task07.07 — Production deployment layout
+
+Directory structure provisioned by `bootstrap.sh`:
+- `/opt/lumos/releases/` — versioned release directories
+- `/opt/lumos/current` → symlink to active release
+- `/etc/lumos/` — config files (root:lumos, 0750)
+- `/var/lib/lumos/` — runtime data (lumos:lumos, 0750)
+- `/var/lib/lumos/backups/` — database backups
+- `/var/log/lumos/` — structured logs
+- `/tmp/lumos-deploy/` — staging area for GitHub Actions artifact transfer
+
+Service account `lumos` (system, no shell) owns the runtime. Deploy account `lumos-deploy` (system, bash login) used by GitHub Actions SSH. Sudoers rule allows `lumos-deploy` to run `deploy-helper.sh` as root with no password.
+
+### Task07.08 — GitHub Actions CI/CD
+
+`.github/workflows/lumos-release-deploy.yml` triggers on `v[0-9]+.[0-9]+.[0-9]+` tags (stable semver only, no pre-release). Build job: validates tag format, verifies commit is on main, installs .NET SDK from `global.json`, scans for critical/high NuGet vulnerabilities (fails if found), builds Release, runs all tests, publishes Cloud (linux-x64 self-contained), Mobile (Blazor WASM), and Agent (win-x64 self-contained + single-file), creates checksum files and release manifest. Deploy job: protected `production` environment (requires manual approval gate), SSH transfer of artifact to `/tmp/lumos-deploy/`, invokes `deploy-helper.sh` via sudo, verifies `/health/live` returns HTTP 200, creates GitHub Release with artifacts attached. Concurrency group `production-deploy` with `cancel-in-progress: false`. All third-party action SHAs pinned. SSH uses `StrictHostKeyChecking=yes` with an owner-provided known-hosts secret.
+
+Per Phase 07 Amendment: the workflow handles **recurring deployment only**. It never re-provisions infrastructure, never re-scans ports, never recreates databases, never modifies firewall rules. If provisioned infrastructure is missing, it fails safely rather than auto-remediating.
+
+`deploy-helper.sh` (VPS-side): flock deployment lock, disk space check (500 MB minimum), SHA-256 checksum verification, extract artifact, stop service, atomic symlink swap, start service, health check with rollback if unhealthy, prune releases (keep 5 newest).
+
+### Task07.09 — Final acceptance
+
+**760 .NET** + **15 JS** tests pass. 11 documentation files created. CLAUDE.md updated to reference `docs/PHASE_07.md` as active phase doc. AGENTS.md updated with Phase 07 completion and Task07.09 in rule 5. PROGRESS.md updated with final acceptance table and Phase 07 task summary.
+
+**Remaining owner actions before first production deployment:**
+1. Run `vps-preflight.sh` on the VPS and review output
+2. Obtain Let's Encrypt cert: `certbot certonly --nginx -d 207-180-224-129.sslip.io`
+3. Run `bootstrap.sh --hostname 207-180-224-129.sslip.io` on the VPS
+4. Run SQL provisioning scripts with SA credentials
+5. Run EF Core migrations
+6. Create `/etc/lumos/cloud.env` and `/etc/lumos/production.json` from examples
+7. Run `Setup-BrowserAuth.sh` for browser credentials
+8. Add GitHub Actions secrets and variables
+9. Push `git tag v7.0.0 && git push origin v7.0.0` to trigger first deployment
+
 ## Phase 06 — Task06.01–06.09 implementation — 2026-12-29
 
 ### Task06.01 — Security hardening

@@ -143,8 +143,22 @@ internal static class CloudApplication
             options.HandshakeTimeout = TimeSpan.FromSeconds(5);
         });
         var app = builder.Build();
-        // In production behind a trusted reverse proxy (e.g. Nginx on the same host), apply forwarded headers
-        // so Request.IsHttps and Request.Host reflect the client-facing values.
+        // FIRST middleware: enforce that the physical TCP connection arrives from loopback only.
+        // This check runs BEFORE UseForwardedHeaders so we validate the actual TCP peer (Nginx on 127.0.0.1),
+        // not the forwarded client IP. After UseForwardedHeaders runs, Connection.RemoteIpAddress becomes
+        // the client's real IP, which would incorrectly fail an IsLoopback check for remote browsers.
+        app.Use(async (context, next) =>
+        {
+            if (context.Connection.RemoteIpAddress is not { } physical || !IPAddress.IsLoopback(physical))
+            {
+                context.Response.StatusCode = 403;
+                return;
+            }
+            await next(context);
+        });
+
+        // Apply forwarded headers from the trusted reverse proxy (Nginx on 127.0.0.1).
+        // After this middleware, Request.IsHttps and Request.Host reflect the client-facing values.
         // Only trusted from configured proxy IPs (default: 127.0.0.1). Never trust arbitrary clients.
         if (productionConfig is not null)
         {
@@ -176,12 +190,14 @@ internal static class CloudApplication
         }
 
         // Security response headers on all responses.
+        // microphone=(self): allow mic access from the application's own origin (required for voice).
+        // camera and geolocation remain disabled; they are not part of the LUMOS feature set.
         app.Use(async (context, next) =>
         {
             context.Response.Headers["X-Content-Type-Options"] = "nosniff";
             context.Response.Headers["X-Frame-Options"] = "DENY";
             context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
-            context.Response.Headers["Permissions-Policy"] = "microphone=(), camera=(), geolocation=()";
+            context.Response.Headers["Permissions-Policy"] = "microphone=(self), camera=(), geolocation=()";
             await next(context);
         });
 
@@ -192,11 +208,6 @@ internal static class CloudApplication
                  context.Request.Path.StartsWithSegments("/api/browser/conversations"))
                 && context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } bodyLimit)
                 bodyLimit.MaxRequestBodySize = 65536;
-            if (context.Connection.RemoteIpAddress is not { } remote || !IPAddress.IsLoopback(remote))
-            {
-                context.Response.StatusCode = 403;
-                return;
-            }
             // The .NET client sends headers. Query-string bearer credentials are never accepted.
             if (context.Request.Query.ContainsKey("access_token"))
             {

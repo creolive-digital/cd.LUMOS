@@ -12,10 +12,6 @@ try
     var browserPortText = Environment.GetEnvironmentVariable("LUMOS_BROWSER_PORT") ?? "0";
     if (!int.TryParse(browserPortText, out var browserPort) || browserPort is < 0 or > 65535) throw new InvalidOperationException();
     var browserConfigPath = Environment.GetEnvironmentVariable("LUMOS_BROWSER_AUTH_CONFIG");
-    var browserCredentials = browserPort > 0
-        ? BrowserCredentials.LoadFile(browserConfigPath, Environment.GetEnvironmentVariable("LUMOS_MOBILE_WWW_ROOT"))
-        : null;
-    if (browserPort > 0 && browserCredentials is null) throw new InvalidOperationException();
     var mobileWwwRoot = Environment.GetEnvironmentVariable("LUMOS_MOBILE_WWW_ROOT");
 
     // Production configuration: load and validate when LUMOS_DEPLOY_MODE=Production.
@@ -31,6 +27,15 @@ try
         if (port == 5140 && productionConfig.InternalPort != 5140)
             port = productionConfig.InternalPort;
     }
+
+    // Browser auth: required when browserPort > 0 (dev TLS) OR in production mode (behind Nginx TLS).
+    // In production, Nginx terminates TLS so browserPort=0, but browser auth credentials are still required.
+    var browserAuthRequired = browserPort > 0 || productionConfig is not null;
+    var browserCredentials = browserAuthRequired
+        ? BrowserCredentials.LoadFile(browserConfigPath, mobileWwwRoot)
+        : null;
+    if (browserAuthRequired && browserCredentials is null)
+        throw new InvalidOperationException("Browser auth credentials required (LUMOS_BROWSER_AUTH_CONFIG must point to a valid browser-auth.json).");
 
     using var stopping = new CancellationTokenSource();
     ConsoleCancelEventHandler onCancel = (_, e) => { e.Cancel = true; stopping.Cancel(); };

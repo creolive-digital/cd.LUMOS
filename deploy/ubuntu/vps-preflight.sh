@@ -1,13 +1,19 @@
 #!/usr/bin/env bash
-# LUMOS VPS Preflight Diagnostic
+# LUMOS VPS Preflight Diagnostic — Task 07.03
 # Read-only: collects nonsecret environment information only.
 # Does NOT collect: secrets, passwords, SSH keys, existing application credentials.
 # Does NOT modify the server.
+# Does NOT print existing environment variables.
+#
 # Run as: bash vps-preflight.sh > lumos-preflight-report.txt 2>&1
 set -euo pipefail
 
 SEP="======================================================================"
 print_section() { echo ""; echo "$SEP"; echo "  $1"; echo "$SEP"; }
+
+print_section "LUMOS VPS Preflight Report"
+echo "Generated: $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+echo "Host: $(hostname -f 2>/dev/null || hostname)"
 
 print_section "Ubuntu Release"
 lsb_release -a 2>/dev/null || cat /etc/os-release 2>/dev/null || echo "Cannot determine OS release."
@@ -17,15 +23,16 @@ uname -m
 echo "CPU cores: $(nproc 2>/dev/null || echo unknown)"
 
 print_section "Available Resources"
-echo "--- CPU ---"
-grep -c ^processor /proc/cpuinfo 2>/dev/null && echo "processors" || true
 echo "--- Memory ---"
 free -h 2>/dev/null || echo "Cannot read memory info."
 echo "--- Disk ---"
 df -h / 2>/dev/null || echo "Cannot read disk info."
+echo "--- /opt disk ---"
+df -h /opt 2>/dev/null || echo "/opt not separately mounted."
 
 print_section "Installed .NET Runtimes"
 if command -v dotnet &>/dev/null; then
+    echo "dotnet path: $(command -v dotnet)"
     dotnet --list-runtimes 2>/dev/null || echo ".NET found but cannot list runtimes."
     echo "SDK versions:"
     dotnet --list-sdks 2>/dev/null || echo "No SDKs found."
@@ -35,46 +42,154 @@ fi
 
 print_section "Nginx"
 if command -v nginx &>/dev/null; then
+    echo "nginx version:"
     nginx -v 2>&1 || true
+    echo ""
+    echo "Nginx config test:"
     nginx -t 2>&1 || echo "Nginx configuration test: check status above."
+    echo ""
     echo "Nginx enabled sites:"
     ls /etc/nginx/sites-enabled/ 2>/dev/null || echo "Cannot list sites-enabled."
+    echo ""
+    echo "Nginx listening addresses (from config):"
+    grep -h "listen" /etc/nginx/sites-enabled/* 2>/dev/null | grep -v "#" | sed 's/^[[:space:]]*/  /' | sort -u | head -20 || echo "Cannot parse listen directives."
+    echo ""
+    echo "Nginx service status:"
+    systemctl is-active nginx 2>/dev/null || echo "Cannot check nginx service."
 else
     echo "Nginx not found in PATH."
 fi
 
-print_section "Existing Service Status (non-sensitive)"
-systemctl list-units --type=service --state=running --no-pager 2>/dev/null | head -40 || echo "Cannot list services."
+print_section "Existing Service Status"
+systemctl list-units --type=service --state=running --no-pager 2>/dev/null | grep -v "^$\|UNIT\|LOAD\|ACTIVE\|SUB\|DESCRIPTION\|Legend" | head -40 || echo "Cannot list services."
 
-print_section "Listening Ports"
-ss -tlnp 2>/dev/null | head -40 || netstat -tlnp 2>/dev/null | head -40 || echo "Cannot list listening ports."
+print_section "Listening Ports (TCP)"
+ss -tlnp 2>/dev/null | head -60 || netstat -tlnp 2>/dev/null | head -60 || echo "Cannot list listening ports."
+
+print_section "Available Ports (5100-5200 range)"
+echo "Checking which ports in 5100-5200 are currently in use..."
+USED_PORTS=$(ss -tlnp 2>/dev/null | awk '{print $4}' | grep -oP ':\K\d+$' | sort -n | uniq || echo "")
+echo "In-use ports (all): $(ss -tlnp 2>/dev/null | awk '{print $4}' | grep -oP ':\K\d+$' | sort -n | uniq | tr '\n' ' ' | xargs || echo "unknown")"
+echo ""
+echo "Available in 5100-5200:"
+for PORT in $(seq 5100 5200); do
+    if ! echo "$USED_PORTS" | grep -qw "$PORT"; then
+        printf "%d " "$PORT"
+    fi
+done
+echo ""
+echo ""
+echo "Preferred port 5150: $(echo "$USED_PORTS" | grep -qw "5150" && echo "IN USE" || echo "AVAILABLE")"
+echo "Preferred port 5140 (internal): $(echo "$USED_PORTS" | grep -qw "5140" && echo "IN USE" || echo "AVAILABLE")"
 
 print_section "Firewall Status"
 if command -v ufw &>/dev/null; then
-    ufw status 2>/dev/null || echo "Cannot read ufw status (may need sudo)."
+    echo "Firewall: ufw"
+    ufw status verbose 2>/dev/null || echo "Cannot read ufw status (may need sudo)."
 elif command -v firewall-cmd &>/dev/null; then
+    echo "Firewall: firewalld"
     firewall-cmd --list-all 2>/dev/null || echo "Cannot read firewalld status."
+elif command -v iptables &>/dev/null; then
+    echo "Firewall: iptables"
+    iptables -L INPUT --line-numbers -n 2>/dev/null | head -30 || echo "Cannot read iptables (may need sudo)."
 else
     echo "No recognized firewall command found."
 fi
+echo ""
+echo "Note: Contabo VPS may have an additional network-layer firewall in the customer portal."
+echo "Ensure the selected public port (e.g. 5150) is allowed there too."
 
-print_section "DNS Resolution Check"
-# Check if the server can resolve external DNS.
-nslookup google.com 2>/dev/null | head -5 || host google.com 2>/dev/null | head -3 || echo "Cannot resolve external DNS."
+print_section "Docker"
+if command -v docker &>/dev/null; then
+    echo "Docker version:"
+    docker --version 2>/dev/null || echo "Docker version check failed."
+    echo ""
+    echo "Running containers (names, images, status, ports — no env vars):"
+    docker ps --format "table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}" 2>/dev/null | head -30 || echo "Cannot list containers (may need sudo or docker group)."
+    echo ""
+    echo "Docker networks:"
+    docker network ls --format "table {{.Name}}\t{{.Driver}}\t{{.Scope}}" 2>/dev/null | head -20 || echo "Cannot list networks."
+    echo ""
+    echo "Docker volumes (names only):"
+    docker volume ls --format "{{.Name}}" 2>/dev/null | head -20 || echo "Cannot list volumes."
+else
+    echo "Docker not found in PATH."
+fi
 
-print_section "SQL Server Version (requires authorized DB access)"
-echo "To check SQL Server version, run as a DBA:"
-echo "  sqlcmd -S localhost -Q 'SELECT @@VERSION'"
-echo "  mssql-cli -S localhost -Q 'SELECT @@VERSION'"
-echo "Or via system service:"
-systemctl status mssql-server 2>/dev/null | head -20 || echo "Cannot check mssql-server service."
+print_section "SQL Server Container"
+if command -v docker &>/dev/null; then
+    echo "SQL Server containers (image contains 'mssql' or 'sqlserver'):"
+    docker ps -a --format "table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}" 2>/dev/null | \
+        grep -i "mssql\|sqlserver\|NAMES" | head -10 || echo "No SQL Server containers found."
+    echo ""
+    # Check if SQL Server is accessible from host (without credentials)
+    SS_CONTAINER=$(docker ps --format "{{.Names}}" 2>/dev/null | xargs -I{} docker inspect {} --format "{{.Name}} {{range .NetworkSettings.Ports}}{{range .}}{{.HostIP}}:{{.HostPort}} {{end}}{{end}}" 2>/dev/null | grep -i "1433" | head -1 || echo "")
+    if [ -n "$SS_CONTAINER" ]; then
+        echo "SQL Server appears bound to: $SS_CONTAINER"
+    fi
+    echo ""
+    echo "Host TCP port 1433 status:"
+    ss -tlnp 2>/dev/null | grep ":1433" | head -5 || echo "Port 1433 not found in listening sockets."
+    echo ""
+    echo "IMPORTANT: Port 1433 must NEVER be publicly exposed."
+    echo "Verify that firewall blocks external access to port 1433."
+else
+    echo "Docker not found — cannot check SQL Server container."
+    echo ""
+    echo "mssql-server systemd service:"
+    systemctl status mssql-server 2>/dev/null | head -20 || echo "mssql-server systemd service not found."
+fi
 
-print_section "Certificate Check"
+print_section "Existing LUMOS Installation"
+if [ -d "/opt/lumos" ]; then
+    echo "LUMOS directory exists: /opt/lumos"
+    ls -la /opt/lumos/ 2>/dev/null | head -20 || true
+    echo ""
+    echo "Current release symlink:"
+    ls -la /opt/lumos/current 2>/dev/null || echo "No 'current' symlink."
+    echo ""
+    echo "Existing releases:"
+    ls /opt/lumos/releases/ 2>/dev/null | head -10 || echo "No releases directory."
+    echo ""
+    echo "lumos-cloud service:"
+    systemctl status lumos-cloud 2>/dev/null | head -15 || echo "lumos-cloud service not found."
+else
+    echo "No existing LUMOS installation found at /opt/lumos."
+fi
+
+print_section "lumos User"
+if id lumos &>/dev/null; then
+    echo "lumos user exists: $(id lumos)"
+else
+    echo "lumos user does not exist. Run prepare-host.sh to create it."
+fi
+
+print_section "TLS Certificates"
 echo "Let's Encrypt certificates (if present):"
 ls /etc/letsencrypt/live/ 2>/dev/null || echo "No Let's Encrypt certs found."
-echo "Self-signed or other certs in /etc/ssl/certs:"
-ls /etc/ssl/certs/*.crt 2>/dev/null | head -10 || echo "No .crt files in /etc/ssl/certs."
+echo ""
+echo "Note for IP-based HTTPS:"
+echo "  Let's Encrypt does NOT issue certificates for bare IP addresses."
+echo "  Recommended: use sslip.io or nip.io free wildcard DNS."
+echo "  Example: 207-180-224-129.sslip.io → resolves to 207.180.224.129"
+echo "  Then obtain a Let's Encrypt cert for the sslip.io hostname."
+echo ""
+echo "Existing TLS certs in /etc/ssl/certs (first 10):"
+ls /etc/ssl/certs/*.crt 2>/dev/null | head -10 || echo "No .crt files found."
+
+print_section "DNS Resolution"
+nslookup google.com 2>/dev/null | head -5 || host google.com 2>/dev/null | head -3 || echo "Cannot resolve external DNS."
+echo ""
+echo "sslip.io resolution test:"
+nslookup 207-180-224-129.sslip.io 2>/dev/null | head -5 || host 207-180-224-129.sslip.io 2>/dev/null | head -3 || echo "Cannot resolve sslip.io hostname."
 
 print_section "Preflight Complete"
-echo "Review the output above and provide it to the LUMOS deployment documentation."
+echo "Review the output above and record findings in docs/VPS_PREFLIGHT_REPORT.md."
 echo "No secrets, credentials, or configuration values were collected."
+echo ""
+echo "Next steps:"
+echo "  1. Record selected public port (prefer 5150) and internal port (5140)"
+echo "  2. Check Contabo network firewall for selected public port"
+echo "  3. Configure sslip.io hostname for Let's Encrypt TLS"
+echo "  4. Run prepare-host.sh to create lumos user and directories"
+echo "  5. Configure /etc/lumos/cloud.env and /etc/lumos/production.json"

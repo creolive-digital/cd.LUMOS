@@ -48,6 +48,13 @@ public sealed class ScheduledTask
     /// <summary>Soft delete flag.</summary>
     public bool IsDeleted { get; set; }
 
+    /// <summary>
+    /// UTC time when this task was claimed for execution by the scheduler.
+    /// Null when the task is unclaimed. Set atomically before dispatching to prevent duplicate execution
+    /// on restart. Cleared after successful schedule advance. Claims older than 10 minutes are ignored.
+    /// </summary>
+    public DateTimeOffset? ClaimedAtUtc { get; set; }
+
     /// <summary>Execution history (navigation).</summary>
     public List<CapabilityExecution> Executions { get; set; } = [];
 }

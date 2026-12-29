@@ -17,7 +17,7 @@ The owner has authorized complete major-phase development rather than individual
 2. Do not run the full regression suite after every small implementation change — perform lightweight compilation checks when necessary.
 3. Write and maintain automated tests alongside implementation, even when their execution is deferred.
 4. Run focused tests when necessary for critical security, authentication, audio processing, data integrity or architectural changes.
-5. Run the complete unit, integration, JavaScript and regression test suites at the end of each major phase (Task03.09 for Phase 03; Task04.09 for Phase 04; Task05.09 for Phase 05; Task06.09 for Phase 06).
+5. Run the complete unit, integration, JavaScript and regression test suites at the end of each major phase (Task03.09 for Phase 03; Task04.09 for Phase 04; Task05.09 for Phase 05; Task06.09 for Phase 06; Task07.09 for Phase 07).
 6. Perform real Gemini API and end-to-end testing at appropriate milestone boundaries with explicit owner authorization.
 7. Record untested functionality as "implemented but unverified" — never as passing.
 8. Preserve all existing tests and security controls; deferred testing does not authorize unsafe production execution or deployment.
@@ -27,6 +27,12 @@ The owner has authorized complete major-phase development rather than individual
 **Stop conditions:** Only interrupt when a genuinely essential owner decision, missing dependency, licensing issue, or security prerequisite prevents further progress. Stop at the end of each major phase with one consolidated report covering implementation, tests, documentation, unresolved blockers and proposed next-phase architecture. Do not start the next phase automatically.
 
 **Reporting:** Produce one consolidated phase-end report covering: (a) all implemented features with evidence; (b) full test results; (c) documentation status; (d) unresolved blockers; (e) proposed next-phase architecture.
+
+## Phase 07 complete (Task07.09 — 2026-12-29)
+
+**Test results**: 760 .NET pass (737 existing + 23 new), 15 JS pass. Release publish succeeded. 0 build errors. 11 new docs created. No commit/push; owner acceptance and live deployment pending.
+
+**Phase 07** delivers final integration and production infrastructure corrections: forwarded-headers ordering fix (physical loopback check runs BEFORE UseForwardedHeaders so the loopback guard sees the wire address, not the client IP); Permissions-Policy corrected to `microphone=(self)` to allow browser voice; browser credentials now required when `productionConfig ≠ null` (Nginx-TLS path); `ScheduledTask.ClaimedAtUtc` column with 10-minute claim timeout and `ClaimTaskAsync` for atomic duplicate-execution protection; `ProductionConfiguration` example field names corrected (removed JSON comment fields that caused `JsonUnmappedMemberHandling.Disallow` to throw); cloud.env.example corrected (`LUMOS_DEVICE_TOKENS` as JSON object, `LUMOS_DB_CONFIG` as file path); sslip.io IP-based HTTPS (`207-180-224-129.sslip.io:5150`); `bootstrap.sh` one-time VPS provisioning separated from `deploy-helper.sh` recurring deployment; `.github/workflows/lumos-release-deploy.yml` version-tag CI/CD pipeline; Nginx template updated for custom public port with LUMOS_PUBLIC_PORT placeholder. Codex production execution remains unconditionally disabled.
 
 ## Phase 06 complete (Task06.09 — 2026-12-29)
 

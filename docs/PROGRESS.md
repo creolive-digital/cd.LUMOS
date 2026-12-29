@@ -1,5 +1,48 @@
 # Development tracker
 
+## Task07.09 — Phase 07 Final Acceptance — 2026-12-29
+
+| Check | Result |
+|---|---|
+| `dotnet restore` | Success — 0 vulnerability warnings |
+| `dotnet build` | **0 errors, 1 CS1574 doc warning** (pre-existing) |
+| `dotnet test` (760 tests) | **760 passed, 0 failed, 0 skipped** (48 s) |
+| `node --test Verify-MobileShell.mjs` (15 tests) | **15 passed, 0 failed** |
+| Forwarded-headers ordering fix | Physical loopback check added BEFORE UseForwardedHeaders in CloudApplication.cs |
+| Permissions-Policy correction | Changed `microphone=()` → `microphone=(self)` to allow browser voice |
+| Browser auth in production | `browserCredentials` now required when `productionConfig ≠ null` (Nginx-TLS path) |
+| ScheduledTask.ClaimedAtUtc | Column + index + ClaimTaskAsync (atomic, 10-min timeout) added to prevent double-execution |
+| ProductionConfiguration example | Removed `_comment`/`_note` fields that caused `JsonUnmappedMemberHandling.Disallow` to throw |
+| cloud.env.example corrections | LUMOS_DEVICE_TOKENS as JSON object; LUMOS_DB_CONFIG as file path; added LUMOS_BROWSER_AUTH_CONFIG |
+| persistence.example.json | New file — shows the JSON format for LUMOS_DB_CONFIG with Encrypt=true |
+| verify-schema.sql corrections | Table name fixes (ConversationMessages, MemoryRecords); added MemoryEmbeddings, MemoryAuditLogs, ExecutionAuditLogs; Phase 06/07 column checks |
+| vps-preflight.sh extended | Docker listing, SQL Server detection, port scan 5100-5200, sslip.io DNS test, LUMOS service checks |
+| sslip.io IP-based HTTPS | 207-180-224-129.sslip.io:5150 — Let's Encrypt does not support bare IPs |
+| bootstrap.sh | One-time VPS provisioning: service accounts, dirs, firewall, Nginx, systemd, deploy-helper, SSH deploy key, deploy-state.json guard |
+| deploy-helper.sh | Recurring deployment: flock, checksum verify, extract, stop→symlink→start, health check, rollback, prune 5 releases |
+| .github/workflows/lumos-release-deploy.yml | Version-tag CI/CD: stable semver only, main-branch validation, build/test/publish, SSH transfer, deploy-helper invocation, GitHub Release |
+| Setup-BrowserAuth.sh | Linux browser auth setup script: PBKDF2-SHA256 via Python3, 0640 permissions |
+| Nginx template | Updated with LUMOS_PUBLIC_PORT placeholder, CSP wss:// on custom port, Variant A/B docs |
+| Phase07Tests.cs | 23 new tests covering all Phase 07 fixes |
+| docs/ (11 files) | PHASE_07, VPS_PREFLIGHT_REPORT, PRODUCTION_READINESS, GITHUB_ACTIONS_DEPLOYMENT, RELEASE_VERSIONING, SSH_DEPLOYMENT_SECURITY, IP_HTTPS_CONFIGURATION, SQL_SERVER_DOCKER_INTEGRATION, DEPLOYMENT_SAFETY, OWNER_INSTALLATION_GUIDE, CODE_REFERENCE_TASK_07 |
+| AGENTS.md, CLAUDE.md | Phase 07 completion recorded |
+
+**Phase 07 is functionally complete.** No automatic commit or push. Owner must run bootstrap.sh on the VPS, configure /etc/lumos/cloud.env and /etc/lumos/production.json, run EF Core migrations, add GitHub Actions secrets (VPS_SSH_PRIVATE_KEY, VPS_SSH_KNOWN_HOSTS) and variables (VPS_HOST, VPS_SSH_PORT, VPS_DEPLOY_USER, LUMOS_PUBLIC_URL), then push a release tag to trigger the first deployment.
+
+## Phase 07 task summary
+
+| Task | Deliverables | Tests | Status |
+|---|---|---|---|
+| 07.01 Production blocker fixes | Forwarded-headers ordering; Permissions-Policy microphone=(self); browser auth production fix; ScheduledTask.ClaimedAtUtc; ProductionConfiguration example corrections; cloud.env.example corrections | Phase07Tests.cs | Complete |
+| 07.02 Application integration verification | 760 .NET + 15 JS test pass confirmed | Phase07Tests.cs | Complete |
+| 07.03 VPS discovery | vps-preflight.sh extended: Docker, SQL Server, port scan 5100-5200, sslip.io, LUMOS dirs/service | — (script) | Complete |
+| 07.04 Port selection | Public 5150, internal 5140 — no port conflicts | — | Complete |
+| 07.05 IP-based HTTPS | sslip.io approach: 207-180-224-129.sslip.io → Let's Encrypt cert; port 5150 | — | Complete |
+| 07.06 SQL Server Docker | bootstrap.sh provisions DB; persistence.example.json with Encrypt=true; verify-schema.sql fixes | — | Complete |
+| 07.07 Production deployment layout | /opt/lumos/releases/, /opt/lumos/current symlink, /etc/lumos/, /var/lib/lumos/ | — (bootstrap.sh) | Complete |
+| 07.08 GitHub Actions CI/CD | lumos-release-deploy.yml: build→test→publish→deploy; version-tag trigger; protected environment | — (workflow) | Complete |
+| 07.09 Final acceptance | 760 .NET + 15 JS pass; 11 new docs; phase docs updated | — | **Complete** — 760 .NET pass, 15 JS pass |
+
 ## Task06.09 — Phase 06 Final Acceptance — 2026-12-29
 
 | Check | Result |

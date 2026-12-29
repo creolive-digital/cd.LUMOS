@@ -19,13 +19,31 @@ public sealed class SchedulerRepository(LumosDbContext db) : ISchedulerRepositor
         return await query.OrderBy(t => t.NextFireAtUtc).ToListAsync(cancellationToken);
     }
 
+    // Claims older than this are considered stale (e.g. from a crashed process) and ignored.
+    private static readonly TimeSpan ClaimTimeout = TimeSpan.FromMinutes(10);
+
     /// <inheritdoc/>
     public async Task<IReadOnlyList<ScheduledTask>> GetDueTasksAsync(DateTimeOffset now, int limit = 50, CancellationToken cancellationToken = default)
-        => await db.ScheduledTasks
-            .Where(t => !t.IsDeleted && t.IsActive && t.NextFireAtUtc <= now)
+    {
+        var claimCutoff = now - ClaimTimeout;
+        return await db.ScheduledTasks
+            .Where(t => !t.IsDeleted && t.IsActive && t.NextFireAtUtc <= now
+                        && (t.ClaimedAtUtc == null || t.ClaimedAtUtc < claimCutoff))
             .OrderBy(t => t.NextFireAtUtc)
             .Take(Math.Clamp(limit, 1, 200))
             .ToListAsync(cancellationToken);
+    }
+
+    /// <inheritdoc/>
+    public async Task<bool> ClaimTaskAsync(Guid id, DateTimeOffset claimedAtUtc, CancellationToken cancellationToken = default)
+    {
+        var claimCutoff = claimedAtUtc - ClaimTimeout;
+        var updated = await db.ScheduledTasks
+            .Where(t => t.Id == id && t.IsActive && !t.IsDeleted
+                        && (t.ClaimedAtUtc == null || t.ClaimedAtUtc < claimCutoff))
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.ClaimedAtUtc, claimedAtUtc), cancellationToken);
+        return updated > 0;
+    }
 
     /// <inheritdoc/>
     public async Task<ScheduledTask> CreateScheduledTaskAsync(ScheduledTask task, CancellationToken cancellationToken = default)

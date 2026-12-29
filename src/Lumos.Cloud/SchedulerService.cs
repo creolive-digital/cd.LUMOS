@@ -42,7 +42,12 @@ internal sealed class SchedulerService(
 
             var dueTasks = await repo.GetDueTasksAsync(now, limit: 20, stoppingToken);
             foreach (var task in dueTasks)
-                await FireScheduledTaskAsync(task, repo, stoppingToken);
+            {
+                // Atomically claim before firing to prevent duplicate execution on restart.
+                var claimed = await repo.ClaimTaskAsync(task.Id, now, stoppingToken);
+                if (!claimed) continue; // Another scheduler instance already claimed it.
+                await FireScheduledTaskAsync(task, repo, now, stoppingToken);
+            }
 
             var dueReminders = await repo.GetDueRemindersAsync(now, limit: 50, stoppingToken);
             foreach (var reminder in dueReminders)
@@ -55,7 +60,7 @@ internal sealed class SchedulerService(
     }
 
     private async Task FireScheduledTaskAsync(
-        ScheduledTask task, ISchedulerRepository repo, CancellationToken stoppingToken)
+        ScheduledTask task, ISchedulerRepository repo, DateTimeOffset claimedAt, CancellationToken stoppingToken)
     {
         try
         {
@@ -84,6 +89,8 @@ internal sealed class SchedulerService(
                 task.NextFireAtUtc = nextFire.Value;
             else
                 task.IsActive = false;
+            // Clear the claim after successful schedule advance.
+            task.ClaimedAtUtc = null;
             await repo.UpdateScheduledTaskAsync(task, stoppingToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
