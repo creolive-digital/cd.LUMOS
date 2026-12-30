@@ -46,6 +46,10 @@ public sealed class ConversationState(BrowserApiClient api)
         LastError = null;
         Changed?.Invoke();
         var revision = _revision;
+        // Ensure the session (and antiforgery token) is initialized before the POST.
+        // On page reload the in-memory token is lost; GetSessionAsync restores it from the cookie.
+        if (!api.HasSession)
+            await api.GetSessionAsync(cancellationToken);
         var outcome = await api.CreateConversationAsync(cancellationToken);
         if (revision != _revision) return;
         if (outcome?.Session is not null)
