@@ -1,6 +1,9 @@
+using System.Text.Json.Serialization;
+
 namespace Lumos.Mobile.Conversation;
 
 /// <summary>Client-side conversation status mirror; must match the server's JSON enum values.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<BrowserConversationStatus>))]
 public enum BrowserConversationStatus
 {
     /// <summary>Operation completed successfully.</summary>
@@ -26,6 +29,7 @@ public enum BrowserConversationStatus
 }
 
 /// <summary>Client-side role mirror.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<BrowserConversationRole>))]
 public enum BrowserConversationRole
 {
     /// <summary>Owner-submitted message.</summary>
